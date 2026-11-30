@@ -9,6 +9,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AnimalDatabase.Api.Tests", "tests\AnimalDatabase.Api.Tests\AnimalDatabase.Api.Tests.csproj", "{87DF5ED4-6335-4315-B22F-EB46E5389D3A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IucnTaxonIdBackfill", "tools\IucnTaxonIdBackfill\IucnTaxonIdBackfill.csproj", "{FBD3EE4A-0C4D-4F91-83EA-A0A690C7CF1B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -39,6 +41,10 @@ Global
 		{87DF5ED4-6335-4315-B22F-EB46E5389D3A}.Debug|x86.Build.0 = Debug|Any CPU
 		{87DF5ED4-6335-4315-B22F-EB46E5389D3A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{87DF5ED4-6335-4315-B22F-EB46E5389D3A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FBD3EE4A-0C4D-4F91-83EA-A0A690C7CF1B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FBD3EE4A-0C4D-4F91-83EA-A0A690C7CF1B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FBD3EE4A-0C4D-4F91-83EA-A0A690C7CF1B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FBD3EE4A-0C4D-4F91-83EA-A0A690C7CF1B}.Release|Any CPU.Build.0 = Release|Any CPU
 		{87DF5ED4-6335-4315-B22F-EB46E5389D3A}.Release|x64.ActiveCfg = Release|Any CPU
 		{87DF5ED4-6335-4315-B22F-EB46E5389D3A}.Release|x64.Build.0 = Release|Any CPU
 		{87DF5ED4-6335-4315-B22F-EB46E5389D3A}.Release|x86.ActiveCfg = Release|Any CPU

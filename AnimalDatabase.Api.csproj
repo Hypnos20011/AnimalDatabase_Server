@@ -18,6 +18,10 @@
         <Content Remove="tests\**"/>
         <None Remove="tests\**"/>
         <EmbeddedResource Remove="tests\**"/>
+        <Compile Remove="tools\**"/>
+        <Content Remove="tools\**"/>
+        <None Remove="tools\**"/>
+        <EmbeddedResource Remove="tools\**"/>
     </ItemGroup>
 
     <ItemGroup>

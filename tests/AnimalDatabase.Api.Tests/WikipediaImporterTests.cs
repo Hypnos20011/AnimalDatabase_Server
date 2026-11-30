@@ -17,6 +17,7 @@ public class WikipediaImporterTests
         Assert.Equal("Giraffidae", result.Family);
         Assert.Equal("mammal", result.TaxonomicClass);
         Assert.Equal("endangered", result.IucnStatus);
+        Assert.Null(result.IucnTaxonId);
         Assert.Equal<decimal?>(200000m, result.WeightGramsMin);
         Assert.Equal<decimal?>(300000m, result.WeightGramsMax);
         Assert.Equal<decimal?>(2500m, result.LengthMmMin);

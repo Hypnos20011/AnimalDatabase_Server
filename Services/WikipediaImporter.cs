@@ -364,6 +364,12 @@ public class WikipediaImporter
         WikipediaImportResult result)
     {
         result.ScientificName = Truncate(GetStringClaims(claims, "P225").FirstOrDefault(), 150);
+        var taxonId = GetStringClaims(claims, "P627").FirstOrDefault();
+        if (int.TryParse(taxonId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedTaxonId)
+            && parsedTaxonId > 0)
+        {
+            result.IucnTaxonId = parsedTaxonId;
+        }
 
         var status = GetItemClaims(claims, "P141").FirstOrDefault();
         if (status is not null)

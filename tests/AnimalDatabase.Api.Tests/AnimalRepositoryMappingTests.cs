@@ -17,7 +17,8 @@ public class AnimalRepositoryMappingTests
             WeightGramsMin = 2m,
             WeightGramsMax = 136000000m,
             LifespanMonthsMin = 0.1m,
-            LifespanMonthsMax = 99999.9m
+            LifespanMonthsMax = 99999.9m,
+            IucnTaxonId = 22697583
         };
 
         var parameters = AnimalRepository.ToParameters(request);
@@ -30,5 +31,6 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.WeightGramsMax, parameters.Get<decimal?>("WeightGramsMax"));
         Assert.Equal(request.LifespanMonthsMin, parameters.Get<decimal?>("LifespanMonthsMin"));
         Assert.Equal(request.LifespanMonthsMax, parameters.Get<decimal?>("LifespanMonthsMax"));
+        Assert.Equal(request.IucnTaxonId, parameters.Get<int?>("IucnTaxonId"));
     }
 }

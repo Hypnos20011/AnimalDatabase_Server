@@ -84,8 +84,23 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
 
         if (uri.Host.Equals("query.wikidata.org", StringComparison.OrdinalIgnoreCase))
         {
-            var qid = Regex.Match(query["query"] ?? string.Empty, @"wd:(Q\d+)").Groups[1].Value;
+            var sparql = query["query"] ?? string.Empty;
+            if (Regex.IsMatch(sparql, "wdt:P225\\s+\""))
+            {
+                var name = Regex.Match(sparql, "wdt:P225\\s+\"(?<name>(?:\\\\.|[^\"\\\\])*)\"")
+                    .Groups["name"].Value.Replace("\\\"", "\"", StringComparison.Ordinal)
+                    .Replace("\\\\", "\\", StringComparison.Ordinal);
+                return $"sparql/p225/{Clean(name)}";
+            }
+
+            var qid = Regex.Match(sparql, @"wd:(Q\d+)").Groups[1].Value;
             return $"sparql/{qid}";
+        }
+
+        if (uri.Host.Equals("www.iucnredlist.org", StringComparison.OrdinalIgnoreCase))
+        {
+            var taxonId = Regex.Match(uri.AbsolutePath, @"^/species/(\d+)$").Groups[1].Value;
+            return $"iucn/{taxonId}";
         }
 
         if (uri.Host.Equals("www.wikidata.org", StringComparison.OrdinalIgnoreCase))

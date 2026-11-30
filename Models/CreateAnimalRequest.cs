@@ -35,6 +35,8 @@ public class CreateAnimalRequest : IValidatableObject
         "extinct in the wild", "extinct", "data deficient", null)]
     public string? IucnStatus { get; set; }
 
+    [Range(1, int.MaxValue)] public int? IucnTaxonId { get; set; }
+
     [MaxLength(255)] public string? Habitat { get; set; }
 
     [AllowedValues("forest", "grassland", "desert", "mountains", "wetland", "freshwater", "ocean", "deep sea",

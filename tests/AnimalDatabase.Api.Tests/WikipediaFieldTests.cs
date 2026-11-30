@@ -21,6 +21,7 @@ public class WikipediaFieldTests
         Assert.Equal("Hyalinobatrachium fleischmanni", result.ScientificName);
         Assert.Equal("Centrolenidae", result.Family);
         Assert.Equal("amphibian", result.TaxonomicClass);
+        Assert.Equal(55014, result.IucnTaxonId);
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -28,6 +29,7 @@ public class WikipediaFieldTests
     public async Task Glass_frog_keeps_the_typed_name_when_it_matches_a_common_name()
     {
         var (importer, handler) = TestImporter.Create();
+        handler.FailNext("iucn/55014", HttpStatusCode.NotFound);
 
         var result = await importer.ImportByNameAsync("fleischmann's glass frog");
 
@@ -35,6 +37,7 @@ public class WikipediaFieldTests
         Assert.Equal("Fleischmann's glass frog", result.CommonName);
         Assert.Equal<decimal?>(19m, result.LengthMmMin);
         Assert.Equal<decimal?>(32m, result.LengthMmMax);
+        Assert.DoesNotContain("iucn/55014", handler.RequestedKeys);
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -127,6 +130,7 @@ public class WikipediaFieldTests
         Assert.Equal<decimal?>(7000m, result.WeightGramsMax);
         Assert.Equal("Freshwater swamps", result.Habitat);
         Assert.Equal("Central tropical Africa", result.RangeRegion);
+        Assert.Equal(22697583, result.IucnTaxonId);
         Assert.Empty(handler.MissingKeys);
     }
 

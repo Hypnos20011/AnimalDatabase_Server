@@ -1,5 +1,7 @@
+using System.Data;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
+using Dapper;
 
 namespace AnimalDatabase.Api.Tests;
 
@@ -52,15 +54,57 @@ public class AnimalRepositoryMappingTests
     }
 
     [Fact]
+    public void Habitat_type_row_parser_maps_unsigned_tinyint_sort_order()
+    {
+        var table = new DataTable();
+        table.Columns.Add("animal_id", typeof(int));
+        table.Columns.Add("habitat_type", typeof(string));
+        table.Columns.Add("sort_order", typeof(byte));
+        table.Rows.Add(42, "ocean", (byte)0);
+        table.Rows.Add(42, "freshwater", (byte)1);
+
+        var matchNamesWithUnderscores = DefaultTypeMap.MatchNamesWithUnderscores;
+        DefaultTypeMap.MatchNamesWithUnderscores = true;
+        try
+        {
+            using var reader = table.CreateDataReader();
+            var parse = reader.GetRowParser<AnimalHabitatTypeRow>();
+            var rows = new List<AnimalHabitatTypeRow>();
+            while (reader.Read())
+            {
+                rows.Add(parse(reader));
+            }
+
+            Assert.Collection(rows,
+                row =>
+                {
+                    Assert.Equal(42, row.AnimalId);
+                    Assert.Equal("ocean", row.HabitatType);
+                    Assert.Equal(0, row.SortOrder);
+                },
+                row =>
+                {
+                    Assert.Equal(42, row.AnimalId);
+                    Assert.Equal("freshwater", row.HabitatType);
+                    Assert.Equal(1, row.SortOrder);
+                });
+        }
+        finally
+        {
+            DefaultTypeMap.MatchNamesWithUnderscores = matchNamesWithUnderscores;
+        }
+    }
+
+    [Fact]
     public void Habitat_type_rows_are_grouped_by_animal_in_sort_order()
     {
         var animals = new[] { new Animal { Id = 1 }, new Animal { Id = 2 }, new Animal { Id = 3 } };
         AnimalHabitatTypeRow[] rows =
         [
-            new(2, "freshwater", 1),
-            new(1, "forest", 2),
-            new(2, "ocean", 0),
-            new(1, "wetland", 1)
+            new() { AnimalId = 2, HabitatType = "freshwater", SortOrder = 1 },
+            new() { AnimalId = 1, HabitatType = "forest", SortOrder = 2 },
+            new() { AnimalId = 2, HabitatType = "ocean", SortOrder = 0 },
+            new() { AnimalId = 1, HabitatType = "wetland", SortOrder = 1 }
         ];
 
         var grouped = AnimalRepository.GroupHabitatTypes(animals.Select(animal => animal.Id), rows);

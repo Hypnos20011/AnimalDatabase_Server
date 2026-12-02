@@ -449,7 +449,12 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
     internal static IReadOnlyList<AnimalHabitatTypeRow> BuildHabitatTypeRows(
         int animalId,
         IReadOnlyList<string> habitatTypes) =>
-        habitatTypes.Select((habitatType, sortOrder) => new AnimalHabitatTypeRow(animalId, habitatType, sortOrder))
+        habitatTypes.Select((habitatType, sortOrder) => new AnimalHabitatTypeRow
+        {
+            AnimalId = animalId,
+            HabitatType = habitatType,
+            SortOrder = sortOrder
+        })
             .ToList();
 
     private static async Task LoadHabitatTypesAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
@@ -506,4 +511,9 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
     }
 }
 
-internal sealed record AnimalHabitatTypeRow(int AnimalId, string HabitatType, int SortOrder);
+internal sealed class AnimalHabitatTypeRow
+{
+    public int AnimalId { get; set; }
+    public string HabitatType { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+}

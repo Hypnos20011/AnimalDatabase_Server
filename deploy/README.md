@@ -303,9 +303,11 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 | `Database/source_url.sql`             | Adds `animals.source_url`                                                 |
 | `Database/animal_status.sql`          | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`      |
 | `Database/iucn_taxon_id.sql`          | Adds `animals.iucn_taxon_id`                                              |
+| `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                      |
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and deploying this API version.
 Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backup and explicit approval, and deploy this API before the UI. Export missing IDs with `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill SQL, then apply it manually.
+Run `Database/animal_wingspan.sql` locally first; apply it live only after a backup and Leo's explicit approval, then deploy this API before the UI.
 
 ```powershell
 dotnet run --project tools/IucnTaxonIdBackfill -- --input animals-iucn-taxon-id.json --sql-out tools/iucn-taxon-id-backfill.sql [--check-urls]

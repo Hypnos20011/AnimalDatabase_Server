@@ -18,6 +18,10 @@ public class CreateAnimalRequest : IValidatableObject
 
     [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? LengthMmMax { get; set; }
 
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? WingspanMmMin { get; set; }
+
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? WingspanMmMax { get; set; }
+
     [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? HeightMmMin { get; set; }
 
     [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? HeightMmMax { get; set; }
@@ -58,6 +62,7 @@ public class CreateAnimalRequest : IValidatableObject
         (string Label, decimal? Min, decimal? Max, string Member)[] ranges =
         [
             ("Length", LengthMmMin, LengthMmMax, nameof(LengthMmMin)),
+            ("Wingspan", WingspanMmMin, WingspanMmMax, nameof(WingspanMmMin)),
             ("Height", HeightMmMin, HeightMmMax, nameof(HeightMmMin)),
             ("Weight", WeightGramsMin, WeightGramsMax, nameof(WeightGramsMin)),
             ("Lifespan", LifespanMonthsMin, LifespanMonthsMax, nameof(LifespanMonthsMin))

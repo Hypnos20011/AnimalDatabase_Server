@@ -12,6 +12,8 @@ public class AnimalRepositoryMappingTests
         {
             LengthMmMin = 12.34m,
             LengthMmMax = 56.78m,
+            WingspanMmMin = 78.9m,
+            WingspanMmMax = 123.45m,
             HeightMmMin = 9.01m,
             HeightMmMax = 10.02m,
             WeightGramsMin = 2m,
@@ -25,6 +27,8 @@ public class AnimalRepositoryMappingTests
 
         Assert.Equal(request.LengthMmMin, parameters.Get<decimal?>("LengthMmMin"));
         Assert.Equal(request.LengthMmMax, parameters.Get<decimal?>("LengthMmMax"));
+        Assert.Equal(request.WingspanMmMin, parameters.Get<decimal?>("WingspanMmMin"));
+        Assert.Equal(request.WingspanMmMax, parameters.Get<decimal?>("WingspanMmMax"));
         Assert.Equal(request.HeightMmMin, parameters.Get<decimal?>("HeightMmMin"));
         Assert.Equal(request.HeightMmMax, parameters.Get<decimal?>("HeightMmMax"));
         Assert.Equal(request.WeightGramsMin, parameters.Get<decimal?>("WeightGramsMin"));

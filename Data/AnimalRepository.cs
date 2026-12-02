@@ -20,6 +20,8 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         " a.is_domesticated," +
         "a.length_mm_min," +
         " a.length_mm_max," +
+        " a.wingspan_mm_min," +
+        " a.wingspan_mm_max," +
         " a.height_mm_min," +
         " a.height_mm_max," +
         "a.weight_grams_min," +
@@ -89,13 +91,13 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
             """
             INSERT INTO animals (
                 common_name, scientific_name, family, taxonomic_class, is_domesticated,
-                length_mm_min, length_mm_max, height_mm_min, height_mm_max,
+                length_mm_min, length_mm_max, wingspan_mm_min, wingspan_mm_max, height_mm_min, height_mm_max,
                 weight_grams_min, weight_grams_max, lifespan_months_min, lifespan_months_max,
                 iucn_status, iucn_taxon_id, habitat, habitat_type, range_region, profile, source_url,
                 status, submitted_by, reviewed_at)
             VALUES (
                 @CommonName, @ScientificName, @Family, @TaxonomicClass, @IsDomesticated,
-                @LengthMmMin, @LengthMmMax, @HeightMmMin, @HeightMmMax,
+                @LengthMmMin, @LengthMmMax, @WingspanMmMin, @WingspanMmMax, @HeightMmMin, @HeightMmMax,
                 @WeightGramsMin, @WeightGramsMax, @LifespanMonthsMin, @LifespanMonthsMax,
                 @IucnStatus, @IucnTaxonId, @Habitat, @HabitatType, @RangeRegion, @Profile, @SourceUrl,
                 @Status, @SubmittedBy, NULL);
@@ -144,6 +146,8 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
                 is_domesticated = @IsDomesticated,
                 length_mm_min = @LengthMmMin,
                 length_mm_max = @LengthMmMax,
+                wingspan_mm_min = @WingspanMmMin,
+                wingspan_mm_max = @WingspanMmMax,
                 height_mm_min = @HeightMmMin,
                 height_mm_max = @HeightMmMax,
                 weight_grams_min = @WeightGramsMin,
@@ -360,6 +364,8 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         parameters.Add("IsDomesticated", request.IsDomesticated);
         parameters.Add("LengthMmMin", request.LengthMmMin);
         parameters.Add("LengthMmMax", request.LengthMmMax);
+        parameters.Add("WingspanMmMin", request.WingspanMmMin);
+        parameters.Add("WingspanMmMax", request.WingspanMmMax);
         parameters.Add("HeightMmMin", request.HeightMmMin);
         parameters.Add("HeightMmMax", request.HeightMmMax);
         parameters.Add("WeightGramsMin", request.WeightGramsMin);

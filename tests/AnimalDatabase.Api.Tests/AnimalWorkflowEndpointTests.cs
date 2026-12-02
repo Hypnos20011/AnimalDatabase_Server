@@ -24,6 +24,8 @@ public class AnimalWorkflowEndpointTests
             CommonName = "Canonical animal",
             LengthMmMin = 12.34m,
             LengthMmMax = 56.78m,
+            WingspanMmMin = 78.9m,
+            WingspanMmMax = 123.45m,
             HeightMmMin = 9.01m,
             HeightMmMax = 10.02m,
             WeightGramsMin = 2m,
@@ -38,7 +40,8 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var createdAnimal = createdDocument.RootElement;
-        AssertCanonicalMeasurements(createdAnimal, 12.34m, 56.78m, 9.01m, 10.02m, 2m, 136000000m, 0.1m, 99999.9m);
+        AssertCanonicalMeasurements(createdAnimal, 12.34m, 56.78m, 78.9m, 123.45m, 9.01m, 10.02m, 2m,
+            136000000m, 0.1m, 99999.9m);
         var id = createdAnimal.GetProperty("id").GetInt32();
 
         var update = new CreateAnimalRequest
@@ -46,6 +49,8 @@ public class AnimalWorkflowEndpointTests
             CommonName = "Updated canonical animal",
             LengthMmMin = 87.65m,
             LengthMmMax = 98.76m,
+            WingspanMmMin = 111.11m,
+            WingspanMmMax = 222.22m,
             HeightMmMin = 1.23m,
             HeightMmMax = 4.56m,
             WeightGramsMin = 0.001m,
@@ -59,8 +64,8 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
-        AssertCanonicalMeasurements(updatedDocument.RootElement, 87.65m, 98.76m, 1.23m, 4.56m, 0.001m,
-            2000.005m, 1.1m, 12.9m);
+        AssertCanonicalMeasurements(updatedDocument.RootElement, 87.65m, 98.76m, 111.11m, 222.22m, 1.23m, 4.56m,
+            0.001m, 2000.005m, 1.1m, 12.9m);
     }
 
     [Fact]
@@ -406,11 +411,13 @@ public class AnimalWorkflowEndpointTests
     }
 
     private static void AssertCanonicalMeasurements(JsonElement animal, decimal lengthMin, decimal lengthMax,
-        decimal heightMin, decimal heightMax, decimal weightMin, decimal weightMax, decimal lifespanMin,
-        decimal lifespanMax)
+        decimal wingspanMin, decimal wingspanMax, decimal heightMin, decimal heightMax, decimal weightMin,
+        decimal weightMax, decimal lifespanMin, decimal lifespanMax)
     {
         Assert.Equal(lengthMin, animal.GetProperty("lengthMmMin").GetDecimal());
         Assert.Equal(lengthMax, animal.GetProperty("lengthMmMax").GetDecimal());
+        Assert.Equal(wingspanMin, animal.GetProperty("wingspanMmMin").GetDecimal());
+        Assert.Equal(wingspanMax, animal.GetProperty("wingspanMmMax").GetDecimal());
         Assert.Equal(heightMin, animal.GetProperty("heightMmMin").GetDecimal());
         Assert.Equal(heightMax, animal.GetProperty("heightMmMax").GetDecimal());
         Assert.Equal(weightMin, animal.GetProperty("weightGramsMin").GetDecimal());
@@ -513,6 +520,8 @@ public class AnimalWorkflowEndpointTests
                 CommonName = request.CommonName,
                 LengthMmMin = request.LengthMmMin,
                 LengthMmMax = request.LengthMmMax,
+                WingspanMmMin = request.WingspanMmMin,
+                WingspanMmMax = request.WingspanMmMax,
                 HeightMmMin = request.HeightMmMin,
                 HeightMmMax = request.HeightMmMax,
                 WeightGramsMin = request.WeightGramsMin,
@@ -542,6 +551,8 @@ public class AnimalWorkflowEndpointTests
             animal.CommonName = request.CommonName;
             animal.LengthMmMin = request.LengthMmMin;
             animal.LengthMmMax = request.LengthMmMax;
+            animal.WingspanMmMin = request.WingspanMmMin;
+            animal.WingspanMmMax = request.WingspanMmMax;
             animal.HeightMmMin = request.HeightMmMin;
             animal.HeightMmMax = request.HeightMmMax;
             animal.WeightGramsMin = request.WeightGramsMin;

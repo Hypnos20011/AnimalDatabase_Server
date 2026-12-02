@@ -18,6 +18,7 @@ public class HabitatTypeValidationTests
     [InlineData("forest")]
     [InlineData("tropical rainforest")]
     [InlineData("grassland")]
+    [InlineData("savanna")]
     [InlineData("desert")]
     [InlineData("mountains")]
     [InlineData("wetland")]
@@ -40,6 +41,8 @@ public class HabitatTypeValidationTests
     [InlineData("banana")]
     [InlineData("Forest")]
     [InlineData("rainforest")]
+    [InlineData("Savanna")]
+    [InlineData("savannah")]
     [InlineData("")]
     public void Anything_outside_the_list_is_rejected(string habitatType)
     {

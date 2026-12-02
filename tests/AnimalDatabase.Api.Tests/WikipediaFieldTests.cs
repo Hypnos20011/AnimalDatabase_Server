@@ -74,6 +74,43 @@ public class WikipediaFieldTests
     }
 
     [Fact]
+    public async Task Wikidata_not_evaluated_status_is_imported()
+    {
+        var (importer, handler) = TestImporter.Create();
+        var claims = JsonNode.Parse(Fixture("claims/Q82037"))!;
+        var status = claims["entities"]!["Q82037"]!["claims"]!["P141"]![0]!["mainsnak"]!["datavalue"]!["value"]!;
+        status["id"] = "Q3350324";
+        status["numeric-id"] = 3350324;
+        handler.Override("claims/Q82037", claims.ToJsonString());
+
+        var result = await importer.ImportByNameAsync("okapi");
+
+        Assert.NotNull(result);
+        Assert.Equal("not evaluated", result.IucnStatus);
+        Assert.Empty(handler.MissingKeys);
+    }
+
+    [Fact]
+    public async Task Infobox_not_evaluated_status_is_imported()
+    {
+        var (importer, handler) = TestImporter.Create();
+        var revisions = JsonNode.Parse(Fixture("revisions/Mata_mata"))!;
+        var content = revisions["query"]!["pages"]![0]!["revisions"]![0]!["slots"]!["main"]!["content"]!
+            .GetValue<string>();
+        var updatedContent = System.Text.RegularExpressions.Regex.Replace(
+            content, @"(\|\s*status\s*=\s*)[A-Z]{2}", "${1}NE");
+        Assert.NotEqual(content, updatedContent);
+        revisions["query"]!["pages"]![0]!["revisions"]![0]!["slots"]!["main"]!["content"] = updatedContent;
+        handler.Override("revisions/Mata_mata", revisions.ToJsonString());
+
+        var result = await importer.ImportByNameAsync("mata mata");
+
+        Assert.NotNull(result);
+        Assert.Equal("not evaluated", result.IucnStatus);
+        Assert.Empty(handler.MissingKeys);
+    }
+
+    [Fact]
     public async Task Infobox_status_outside_IUCN_3_1_is_ignored()
     {
         var (importer, handler) = TestImporter.Create();

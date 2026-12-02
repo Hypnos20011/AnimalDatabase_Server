@@ -32,7 +32,7 @@ public class CreateAnimalRequest : IValidatableObject
 
     [MaxLength(40)]
     [AllowedValues("least concern", "near threatened", "vulnerable", "endangered", "critically endangered",
-        "extinct in the wild", "extinct", "data deficient", null)]
+        "extinct in the wild", "extinct", "data deficient", "not evaluated", null)]
     public string? IucnStatus { get; set; }
 
     [Range(1, int.MaxValue)] public int? IucnTaxonId { get; set; }

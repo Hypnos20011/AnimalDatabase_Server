@@ -26,7 +26,8 @@ public class WikipediaImporter
         ["Q219127"] = "critically endangered",
         ["Q239509"] = "extinct in the wild",
         ["Q237350"] = "extinct",
-        ["Q3245245"] = "data deficient"
+        ["Q3245245"] = "data deficient",
+        ["Q3350324"] = "not evaluated"
     };
 
     private static readonly Dictionary<string, string> IucnCodes = new(StringComparer.OrdinalIgnoreCase)
@@ -38,7 +39,8 @@ public class WikipediaImporter
         ["CR"] = "critically endangered",
         ["EW"] = "extinct in the wild",
         ["EX"] = "extinct",
-        ["DD"] = "data deficient"
+        ["DD"] = "data deficient",
+        ["NE"] = "not evaluated"
     };
 
     private static readonly (string Class, string[] Taxa)[] ClassRules =

@@ -20,7 +20,8 @@ public class AnimalRepositoryMappingTests
             WeightGramsMax = 136000000m,
             LifespanMonthsMin = 0.1m,
             LifespanMonthsMax = 99999.9m,
-            IucnTaxonId = 22697583
+            IucnTaxonId = 22697583,
+            HabitatTypes = ["ocean", "freshwater"]
         };
 
         var parameters = AnimalRepository.ToParameters(request);
@@ -36,5 +37,36 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.LifespanMonthsMin, parameters.Get<decimal?>("LifespanMonthsMin"));
         Assert.Equal(request.LifespanMonthsMax, parameters.Get<decimal?>("LifespanMonthsMax"));
         Assert.Equal(request.IucnTaxonId, parameters.Get<int?>("IucnTaxonId"));
+        Assert.DoesNotContain("HabitatType", parameters.ParameterNames);
+        Assert.DoesNotContain("HabitatTypes", parameters.ParameterNames);
+    }
+
+    [Fact]
+    public void Habitat_type_rows_keep_the_requested_order()
+    {
+        var rows = AnimalRepository.BuildHabitatTypeRows(42, ["ocean", "freshwater", "wetland"]);
+
+        Assert.Equal([0, 1, 2], rows.Select(row => row.SortOrder));
+        Assert.All(rows, row => Assert.Equal(42, row.AnimalId));
+        Assert.Equal(["ocean", "freshwater", "wetland"], rows.Select(row => row.HabitatType));
+    }
+
+    [Fact]
+    public void Habitat_type_rows_are_grouped_by_animal_in_sort_order()
+    {
+        var animals = new[] { new Animal { Id = 1 }, new Animal { Id = 2 }, new Animal { Id = 3 } };
+        AnimalHabitatTypeRow[] rows =
+        [
+            new(2, "freshwater", 1),
+            new(1, "forest", 2),
+            new(2, "ocean", 0),
+            new(1, "wetland", 1)
+        ];
+
+        var grouped = AnimalRepository.GroupHabitatTypes(animals.Select(animal => animal.Id), rows);
+
+        Assert.Equal(["wetland", "forest"], grouped[1]);
+        Assert.Equal(["ocean", "freshwater"], grouped[2]);
+        Assert.Empty(grouped[3]);
     }
 }

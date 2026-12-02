@@ -43,10 +43,7 @@ public class CreateAnimalRequest : IValidatableObject
 
     [MaxLength(255)] public string? Habitat { get; set; }
 
-    [AllowedValues("forest", "tropical rainforest", "grassland", "savanna", "desert", "mountains", "wetland", "freshwater", "ocean", "deep sea",
-        "underground", null)]
-    [MaxLength(30)]
-    public string? HabitatType { get; set; }
+    public List<string> HabitatTypes { get; set; } = new();
 
     [MaxLength(255)] public string? RangeRegion { get; set; }
 
@@ -59,6 +56,29 @@ public class CreateAnimalRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (HabitatTypes is null)
+        {
+            yield return new ValidationResult("Habitat types must be provided as an array.", [nameof(HabitatTypes)]);
+        }
+        else if (HabitatTypes.Count > HabitatTypeCatalog.MaxPerAnimal)
+        {
+            yield return new ValidationResult(
+                $"No more than {HabitatTypeCatalog.MaxPerAnimal} habitat types are allowed.", [nameof(HabitatTypes)]);
+        }
+
+        if (HabitatTypes is not null && HabitatTypes.Any(habitatType => !HabitatTypeCatalog.IsAllowed(habitatType)))
+        {
+            yield return new ValidationResult(
+                $"Each habitat type must exactly match one of: {string.Join(", ", HabitatTypeCatalog.Allowed)}.",
+                [nameof(HabitatTypes)]);
+        }
+
+        var seenHabitatTypes = new HashSet<string?>(StringComparer.Ordinal);
+        if (HabitatTypes is not null && HabitatTypes.Any(habitatType => !seenHabitatTypes.Add(habitatType)))
+        {
+            yield return new ValidationResult("Habitat types must not contain duplicates.", [nameof(HabitatTypes)]);
+        }
+
         (string Label, decimal? Min, decimal? Max, string Member)[] ranges =
         [
             ("Length", LengthMmMin, LengthMmMax, nameof(LengthMmMin)),

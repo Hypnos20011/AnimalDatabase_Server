@@ -28,7 +28,7 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         " a.weight_grams_max," +
         " a.lifespan_months_min," +
         " a.lifespan_months_max,a.iucn_status, a.iucn_taxon_id," +
-        " COALESCE(t.habitat, a.habitat) AS habitat, a.habitat_type, " +
+        " COALESCE(t.habitat, a.habitat) AS habitat, " +
         "COALESCE(t.range_region, a.range_region) AS range_region, " +
         "COALESCE(t.profile, a.profile) AS profile, " +
         "a.source_url, " +
@@ -50,15 +50,24 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         await using var connection = new MySqlConnection(_connectionString);
         var rows = await connection.QueryAsync<Animal>($"{SelectAnimals} WHERE a.status IN @Statuses ORDER BY common_name",
             new { Language = language, Statuses = AnimalVisibility.StatusesFor(viewer) });
-        return rows.ToList();
+        var animals = rows.ToList();
+        await LoadHabitatTypesAsync(connection, animals);
+        return animals;
     }
 
     public async Task<Animal?> GetByIdAsync(int id, string language, Role? viewer)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        return await connection.QuerySingleOrDefaultAsync<Animal>(
+        var animal = await connection.QuerySingleOrDefaultAsync<Animal>(
             $"{SelectAnimals} WHERE a.id = @Id AND a.status IN @Statuses",
             new { Id = id, Language = language, Statuses = AnimalVisibility.StatusesFor(viewer) });
+        if (animal is null)
+        {
+            return null;
+        }
+
+        await LoadHabitatTypesAsync(connection, [animal]);
+        return animal;
     }
 
     public async Task<bool> IsVisibleAsync(int id, Role? viewer)
@@ -93,13 +102,13 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
                 common_name, scientific_name, family, taxonomic_class, is_domesticated,
                 length_mm_min, length_mm_max, wingspan_mm_min, wingspan_mm_max, height_mm_min, height_mm_max,
                 weight_grams_min, weight_grams_max, lifespan_months_min, lifespan_months_max,
-                iucn_status, iucn_taxon_id, habitat, habitat_type, range_region, profile, source_url,
+                iucn_status, iucn_taxon_id, habitat, range_region, profile, source_url,
                 status, submitted_by, reviewed_at)
             VALUES (
                 @CommonName, @ScientificName, @Family, @TaxonomicClass, @IsDomesticated,
                 @LengthMmMin, @LengthMmMax, @WingspanMmMin, @WingspanMmMax, @HeightMmMin, @HeightMmMax,
                 @WeightGramsMin, @WeightGramsMax, @LifespanMonthsMin, @LifespanMonthsMax,
-                @IucnStatus, @IucnTaxonId, @Habitat, @HabitatType, @RangeRegion, @Profile, @SourceUrl,
+                @IucnStatus, @IucnTaxonId, @Habitat, @RangeRegion, @Profile, @SourceUrl,
                 @Status, @SubmittedBy, NULL);
             SELECT LAST_INSERT_ID();
             """,
@@ -107,6 +116,7 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
             transaction);
 
         await InsertImagesAsync(connection, transaction, id, request.Images);
+        await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
 
         await transaction.CommitAsync();
         return (await GetByIdAsync(id, SupportedLanguages.Default, Role.Admin))!;
@@ -157,7 +167,6 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
                 iucn_status = @IucnStatus,
                 iucn_taxon_id = @IucnTaxonId,
                 habitat = @Habitat,
-                habitat_type = @HabitatType,
                 range_region = @RangeRegion,
                 profile = @Profile,
                 source_url = @SourceUrl
@@ -171,6 +180,11 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
             new { Id = id },
             transaction);
         await InsertImagesAsync(connection, transaction, id, request.Images);
+        await connection.ExecuteAsync(
+            "DELETE FROM animal_habitat_types WHERE animal_id = @Id",
+            new { Id = id },
+            transaction);
+        await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
 
         await transaction.CommitAsync();
         return new AnimalWriteResult(
@@ -184,7 +198,9 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         var rows = await connection.QueryAsync<Animal>(
             $"{SelectAnimals} WHERE a.status = @Status ORDER BY a.created_at, a.id",
             new { Language = language, Status = AnimalStatus.Pending });
-        return rows.ToList();
+        var animals = rows.ToList();
+        await LoadHabitatTypesAsync(connection, animals);
+        return animals;
     }
 
     public async Task<bool> SaveTranslationAsync(int id, string language, AnimalTexts texts)
@@ -375,7 +391,6 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         parameters.Add("IucnStatus", request.IucnStatus);
         parameters.Add("IucnTaxonId", request.IucnTaxonId);
         parameters.Add("Habitat", request.Habitat);
-        parameters.Add("HabitatType", request.HabitatType);
         parameters.Add("RangeRegion", request.RangeRegion);
         parameters.Add("Profile", request.Profile);
         parameters.Add("SourceUrl", request.SourceUrl);
@@ -413,6 +428,64 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         }
     }
 
+    internal static IReadOnlyDictionary<int, List<string>> GroupHabitatTypes(
+        IEnumerable<int> animalIds,
+        IEnumerable<AnimalHabitatTypeRow> rows)
+    {
+        var habitatTypesByAnimal = animalIds.Distinct().ToDictionary(id => id, _ => new List<string>());
+        foreach (var row in rows.OrderBy(row => row.AnimalId)
+                     .ThenBy(row => row.SortOrder)
+                     .ThenBy(row => row.HabitatType, StringComparer.Ordinal))
+        {
+            if (habitatTypesByAnimal.TryGetValue(row.AnimalId, out var habitatTypes))
+            {
+                habitatTypes.Add(row.HabitatType);
+            }
+        }
+
+        return habitatTypesByAnimal;
+    }
+
+    internal static IReadOnlyList<AnimalHabitatTypeRow> BuildHabitatTypeRows(
+        int animalId,
+        IReadOnlyList<string> habitatTypes) =>
+        habitatTypes.Select((habitatType, sortOrder) => new AnimalHabitatTypeRow(animalId, habitatType, sortOrder))
+            .ToList();
+
+    private static async Task LoadHabitatTypesAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
+    {
+        if (animals.Count == 0)
+        {
+            return;
+        }
+
+        var rows = await connection.QueryAsync<AnimalHabitatTypeRow>(
+            "SELECT animal_id AS AnimalId, habitat_type AS HabitatType, sort_order AS SortOrder " +
+            "FROM animal_habitat_types WHERE animal_id IN @Ids ORDER BY animal_id, sort_order, habitat_type",
+            new { Ids = animals.Select(animal => animal.Id).ToArray() });
+        var habitatTypesByAnimal = GroupHabitatTypes(animals.Select(animal => animal.Id), rows);
+        foreach (var animal in animals)
+        {
+            animal.HabitatTypes = habitatTypesByAnimal[animal.Id];
+        }
+    }
+
+    private static async Task InsertHabitatTypesAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        int animalId,
+        IReadOnlyList<string> habitatTypes)
+    {
+        foreach (var row in BuildHabitatTypeRows(animalId, habitatTypes))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO animal_habitat_types (animal_id, habitat_type, sort_order) " +
+                "VALUES (@AnimalId, @HabitatType, @SortOrder)",
+                row,
+                transaction);
+        }
+    }
+
     private sealed class TranslationListRow
     {
         public int Id { get; set; }
@@ -432,3 +505,5 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         public string? FrProfile { get; set; }
     }
 }
+
+internal sealed record AnimalHabitatTypeRow(int AnimalId, string HabitatType, int SortOrder);

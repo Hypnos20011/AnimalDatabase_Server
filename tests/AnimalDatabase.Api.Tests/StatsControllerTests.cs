@@ -38,6 +38,22 @@ public class StatsControllerTests
     }
 
     [Fact]
+    public async Task Habitat_type_counts_can_exceed_the_total_animal_count()
+    {
+        var repository = new FakeStatsRepository();
+        repository.Result.TotalAnimals = 2;
+        repository.Result.ByHabitatType = new() { ["ocean"] = 2, ["forest"] = 2 };
+        var controller = new StatsController(repository);
+
+        var response = await controller.Get();
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var stats = Assert.IsType<AnimalStats>(ok.Value);
+        Assert.Equal(2, stats.TotalAnimals);
+        Assert.Equal(4, stats.ByHabitatType.Values.Sum());
+    }
+
+    [Fact]
     public async Task Stats_endpoint_sends_every_number_as_json()
     {
         using var factory = new ApiFactory().WithWebHostBuilder(builder =>

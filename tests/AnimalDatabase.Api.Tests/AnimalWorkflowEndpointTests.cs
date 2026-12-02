@@ -69,6 +69,65 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
+    public async Task Habitat_types_round_trip_in_order_and_can_be_cleared()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest { CommonName = "Habitat animal", HabitatTypes = ["ocean", "freshwater"] }));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = createdDocument.RootElement.GetProperty("id").GetInt32();
+        Assert.Equal(["ocean", "freshwater"], createdDocument.RootElement.GetProperty("habitatTypes")
+            .EnumerateArray().Select(habitatType => habitatType.GetString()));
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest { CommonName = "Habitat animal", HabitatTypes = ["forest", "savanna"] }));
+        using var updated = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+        Assert.Equal(["forest", "savanna"], updatedDocument.RootElement.GetProperty("habitatTypes")
+            .EnumerateArray().Select(habitatType => habitatType.GetString()));
+
+        using var clearRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest { CommonName = "Habitat animal", HabitatTypes = [] }));
+        using var cleared = await client.SendAsync(clearRequest);
+
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        using var clearedDocument = JsonDocument.Parse(await cleared.Content.ReadAsStringAsync());
+        Assert.Empty(clearedDocument.RootElement.GetProperty("habitatTypes").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Invalid_or_duplicate_habitat_types_are_rejected_before_repository_calls()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        CreateAnimalRequest[] invalidRequests =
+        [
+            new() { CommonName = "Invalid habitat", HabitatTypes = ["banana"] },
+            new() { CommonName = "Duplicate habitat", HabitatTypes = ["forest", "forest"] }
+        ];
+
+        foreach (var invalidRequest in invalidRequests)
+        {
+            using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+                JsonContent.Create(invalidRequest));
+            using var response = await client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        Assert.Empty(repository.CreateRoles);
+        Assert.Empty(repository.Animals);
+    }
+
+    [Fact]
     public async Task Get_all_passes_the_viewer_role_and_treats_invalid_keys_as_visitors()
     {
         var repository = new FakeAnimalRepository
@@ -518,6 +577,7 @@ public class AnimalWorkflowEndpointTests
             {
                 Id = id,
                 CommonName = request.CommonName,
+                HabitatTypes = request.HabitatTypes.ToList(),
                 LengthMmMin = request.LengthMmMin,
                 LengthMmMax = request.LengthMmMax,
                 WingspanMmMin = request.WingspanMmMin,
@@ -549,6 +609,7 @@ public class AnimalWorkflowEndpointTests
             }
 
             animal.CommonName = request.CommonName;
+            animal.HabitatTypes = request.HabitatTypes.ToList();
             animal.LengthMmMin = request.LengthMmMin;
             animal.LengthMmMax = request.LengthMmMax;
             animal.WingspanMmMin = request.WingspanMmMin;

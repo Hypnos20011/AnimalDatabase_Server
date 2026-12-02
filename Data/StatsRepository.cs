@@ -29,8 +29,16 @@ public class StatsRepository : IStatsRepository
             "SELECT COALESCE(iucn_status, 'unknown'), COUNT(*) FROM animals WHERE status = 'approved' GROUP BY 1");
         stats.ByIucnStatus = iucnRows.ToDictionary(row => row.Name, row => (int)row.Count);
         var habitatRows = await connection.QueryAsync<(string Name, long Count)>(
-            "SELECT COALESCE(habitat_type, 'unknown'), COUNT(*) FROM animals WHERE status = 'approved' GROUP BY 1");
+            "SELECT h.habitat_type, COUNT(*) FROM animal_habitat_types h " +
+            "JOIN animals a ON a.id = h.animal_id WHERE a.status = 'approved' GROUP BY h.habitat_type");
         stats.ByHabitatType = habitatRows.ToDictionary(row => row.Name, row => (int)row.Count);
+        var animalsWithoutHabitatTypes = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM animals a WHERE a.status = 'approved' " +
+            "AND NOT EXISTS (SELECT 1 FROM animal_habitat_types h WHERE h.animal_id = a.id)");
+        if (animalsWithoutHabitatTypes > 0)
+        {
+            stats.ByHabitatType["unknown"] = animalsWithoutHabitatTypes;
+        }
 
         return stats;
     }

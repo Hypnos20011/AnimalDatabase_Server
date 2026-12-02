@@ -16,6 +16,7 @@ public class HabitatTypeValidationTests
 
     [Theory]
     [InlineData("forest")]
+    [InlineData("tropical rainforest")]
     [InlineData("grassland")]
     [InlineData("desert")]
     [InlineData("mountains")]

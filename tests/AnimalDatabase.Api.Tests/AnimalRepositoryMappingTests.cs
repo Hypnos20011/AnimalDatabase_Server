@@ -1,5 +1,7 @@
+using System.Data;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
+using Dapper;
 
 namespace AnimalDatabase.Api.Tests;
 
@@ -20,7 +22,8 @@ public class AnimalRepositoryMappingTests
             WeightGramsMax = 136000000m,
             LifespanMonthsMin = 0.1m,
             LifespanMonthsMax = 99999.9m,
-            IucnTaxonId = 22697583
+            IucnTaxonId = 22697583,
+            HabitatTypes = ["ocean", "freshwater"]
         };
 
         var parameters = AnimalRepository.ToParameters(request);
@@ -36,5 +39,78 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.LifespanMonthsMin, parameters.Get<decimal?>("LifespanMonthsMin"));
         Assert.Equal(request.LifespanMonthsMax, parameters.Get<decimal?>("LifespanMonthsMax"));
         Assert.Equal(request.IucnTaxonId, parameters.Get<int?>("IucnTaxonId"));
+        Assert.DoesNotContain("HabitatType", parameters.ParameterNames);
+        Assert.DoesNotContain("HabitatTypes", parameters.ParameterNames);
+    }
+
+    [Fact]
+    public void Habitat_type_rows_keep_the_requested_order()
+    {
+        var rows = AnimalRepository.BuildHabitatTypeRows(42, ["ocean", "freshwater", "wetland"]);
+
+        Assert.Equal([0, 1, 2], rows.Select(row => row.SortOrder));
+        Assert.All(rows, row => Assert.Equal(42, row.AnimalId));
+        Assert.Equal(["ocean", "freshwater", "wetland"], rows.Select(row => row.HabitatType));
+    }
+
+    [Fact]
+    public void Habitat_type_row_parser_maps_unsigned_tinyint_sort_order()
+    {
+        var table = new DataTable();
+        table.Columns.Add("animal_id", typeof(int));
+        table.Columns.Add("habitat_type", typeof(string));
+        table.Columns.Add("sort_order", typeof(byte));
+        table.Rows.Add(42, "ocean", (byte)0);
+        table.Rows.Add(42, "freshwater", (byte)1);
+
+        var matchNamesWithUnderscores = DefaultTypeMap.MatchNamesWithUnderscores;
+        DefaultTypeMap.MatchNamesWithUnderscores = true;
+        try
+        {
+            using var reader = table.CreateDataReader();
+            var parse = reader.GetRowParser<AnimalHabitatTypeRow>();
+            var rows = new List<AnimalHabitatTypeRow>();
+            while (reader.Read())
+            {
+                rows.Add(parse(reader));
+            }
+
+            Assert.Collection(rows,
+                row =>
+                {
+                    Assert.Equal(42, row.AnimalId);
+                    Assert.Equal("ocean", row.HabitatType);
+                    Assert.Equal(0, row.SortOrder);
+                },
+                row =>
+                {
+                    Assert.Equal(42, row.AnimalId);
+                    Assert.Equal("freshwater", row.HabitatType);
+                    Assert.Equal(1, row.SortOrder);
+                });
+        }
+        finally
+        {
+            DefaultTypeMap.MatchNamesWithUnderscores = matchNamesWithUnderscores;
+        }
+    }
+
+    [Fact]
+    public void Habitat_type_rows_are_grouped_by_animal_in_sort_order()
+    {
+        var animals = new[] { new Animal { Id = 1 }, new Animal { Id = 2 }, new Animal { Id = 3 } };
+        AnimalHabitatTypeRow[] rows =
+        [
+            new() { AnimalId = 2, HabitatType = "freshwater", SortOrder = 1 },
+            new() { AnimalId = 1, HabitatType = "forest", SortOrder = 2 },
+            new() { AnimalId = 2, HabitatType = "ocean", SortOrder = 0 },
+            new() { AnimalId = 1, HabitatType = "wetland", SortOrder = 1 }
+        ];
+
+        var grouped = AnimalRepository.GroupHabitatTypes(animals.Select(animal => animal.Id), rows);
+
+        Assert.Equal(["wetland", "forest"], grouped[1]);
+        Assert.Equal(["ocean", "freshwater"], grouped[2]);
+        Assert.Empty(grouped[3]);
     }
 }

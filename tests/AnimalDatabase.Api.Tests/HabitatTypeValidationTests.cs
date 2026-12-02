@@ -6,35 +6,61 @@ namespace AnimalDatabase.Api.Tests;
 
 public class HabitatTypeValidationTests
 {
-    private static List<ValidationResult> Validate(string? habitatType)
+    public static IEnumerable<object[]> AllowedHabitatTypes =>
+        HabitatTypeCatalog.Allowed.Select(habitatType => new object[] { habitatType });
+
+    private static List<ValidationResult> Validate(List<string>? habitatTypes = null)
     {
-        var request = new CreateAnimalRequest { CommonName = "Okapi", HabitatType = habitatType };
+        var request = new CreateAnimalRequest { CommonName = "Okapi", HabitatTypes = habitatTypes ?? new() };
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;
     }
 
     [Theory]
-    [InlineData("forest")]
-    [InlineData("tropical rainforest")]
-    [InlineData("grassland")]
-    [InlineData("savanna")]
-    [InlineData("desert")]
-    [InlineData("mountains")]
-    [InlineData("wetland")]
-    [InlineData("freshwater")]
-    [InlineData("ocean")]
-    [InlineData("deep sea")]
-    [InlineData("underground")]
+    [MemberData(nameof(AllowedHabitatTypes))]
     public void Every_listed_habitat_type_is_accepted(string habitatType)
     {
-        Assert.Empty(Validate(habitatType));
+        Assert.Empty(Validate([habitatType]));
     }
 
     [Fact]
-    public void An_animal_without_a_habitat_type_is_accepted()
+    public void Several_different_habitat_types_are_accepted()
     {
-        Assert.Empty(Validate(null));
+        Assert.Empty(Validate(["ocean", "freshwater"]));
+    }
+
+    [Fact]
+    public void An_empty_habitat_type_list_is_accepted()
+    {
+        Assert.Empty(Validate([]));
+    }
+
+    [Fact]
+    public void Five_habitat_types_are_accepted()
+    {
+        Assert.Empty(Validate(HabitatTypeCatalog.Allowed.Take(HabitatTypeCatalog.MaxPerAnimal).ToList()));
+    }
+
+    [Fact]
+    public void More_than_five_habitat_types_are_rejected_once()
+    {
+        var error = Assert.Single(Validate(HabitatTypeCatalog.Allowed.Take(HabitatTypeCatalog.MaxPerAnimal + 1).ToList()));
+        Assert.Contains(nameof(CreateAnimalRequest.HabitatTypes), error.MemberNames);
+    }
+
+    [Fact]
+    public void Duplicate_habitat_types_are_rejected_once()
+    {
+        var error = Assert.Single(Validate(["forest", "forest"]));
+        Assert.Contains(nameof(CreateAnimalRequest.HabitatTypes), error.MemberNames);
+    }
+
+    [Fact]
+    public void Null_habitat_type_entry_is_rejected_once()
+    {
+        var error = Assert.Single(Validate([null!]));
+        Assert.Contains(nameof(CreateAnimalRequest.HabitatTypes), error.MemberNames);
     }
 
     [Theory]
@@ -46,7 +72,7 @@ public class HabitatTypeValidationTests
     [InlineData("")]
     public void Anything_outside_the_list_is_rejected(string habitatType)
     {
-        var error = Assert.Single(Validate(habitatType));
-        Assert.Contains(nameof(CreateAnimalRequest.HabitatType), error.MemberNames);
+        var error = Assert.Single(Validate([habitatType]));
+        Assert.Contains(nameof(CreateAnimalRequest.HabitatTypes), error.MemberNames);
     }
 }

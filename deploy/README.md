@@ -296,6 +296,7 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 | Script                                | What it does                                                              |
 |---------------------------------------|---------------------------------------------------------------------------|
 | `Database/habitat_type.sql`           | Adds `animals.habitat_type`                                               |
+| `Database/animal_habitat_types.sql`   | Adds `animal_habitat_types` and copies `animals.habitat_type` into it     |
 | `Database/animal_translations.sql`    | Adds the `animal_translations` table                                      |
 | `Database/animal_translations_de.sql` | Loads the German texts                                                    |
 | `Database/animal_units.sql`           | Converts animal measurements to canonical base units                     |
@@ -308,6 +309,16 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and deploying this API version.
 Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backup and explicit approval, and deploy this API before the UI. Export missing IDs with `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill SQL, then apply it manually.
 Run `Database/animal_wingspan.sql` locally first; apply it live only after a backup and Leo's explicit approval, then deploy this API before the UI.
+Run `Database/animal_habitat_types.sql` locally first; on the live database, run it only after a backup and Leo's explicit approval, and before deploying this API. The old `animals.habitat_type` column remains unused and will be dropped later. Habitat-type edits made between running this script and deploying this API are not copied. Verify that `SELECT COUNT(*) FROM animals WHERE habitat_type IS NOT NULL` equals `SELECT COUNT(DISTINCT animal_id) FROM animal_habitat_types`, and that the following query returns no rows:
+
+```sql
+SELECT a.id
+FROM animals a
+LEFT JOIN animal_habitat_types h ON h.animal_id = a.id AND h.habitat_type = a.habitat_type
+WHERE a.habitat_type IS NOT NULL AND h.animal_id IS NULL;
+```
+
+Merge the matching UI branch `feat/multiple-habitat-types` together with this API branch and deploy both together with `redeploy.ps1`, because the API now only speaks `habitatTypes`. Future data scripts must write to `animal_habitat_types`, not `animals.habitat_type`.
 
 ```powershell
 dotnet run --project tools/IucnTaxonIdBackfill -- --input animals-iucn-taxon-id.json --sql-out tools/iucn-taxon-id-backfill.sql [--check-urls]

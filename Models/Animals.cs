@@ -27,7 +27,7 @@ public class Animal
     public string? IucnStatus { get; set; }
     public int? IucnTaxonId { get; set; }
     public string? Habitat { get; set; }
-    public string? HabitatType { get; set; }
+    public List<string> HabitatTypes { get; set; } = new();
     public string? RangeRegion { get; set; }
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }

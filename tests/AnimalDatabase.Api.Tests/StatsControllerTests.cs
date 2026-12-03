@@ -3,6 +3,7 @@ using System.Text.Json;
 using AnimalDatabase.Api.Controllers;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
+using AnimalDatabase.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,9 +61,50 @@ public class StatsControllerTests
             builder.ConfigureTestServices(services =>
                 services.AddSingleton<IStatsRepository, FakeStatsRepository>()));
         using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/stats");
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
 
-        var response = await client.GetAsync("/api/stats");
+        using var response = await client.SendAsync(request);
 
+        await AssertStatsJson(response);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("wrong-key")]
+    public async Task Stats_endpoint_requires_a_valid_key(string? key)
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/stats");
+        if (key is not null)
+        {
+            request.Headers.TryAddWithoutValidation(AdminKey.HeaderName, key);
+        }
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Stats_endpoint_allows_tester_key()
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton<IStatsRepository, FakeStatsRepository>()));
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/stats");
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TesterKey);
+
+        using var response = await client.SendAsync(request);
+
+        await AssertStatsJson(response);
+    }
+
+    private static async Task AssertStatsJson(HttpResponseMessage response)
+    {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;

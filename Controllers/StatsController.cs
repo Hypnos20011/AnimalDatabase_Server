@@ -1,5 +1,6 @@
 ﻿using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
+using AnimalDatabase.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AnimalDatabase.Api.Controllers;
@@ -16,6 +17,7 @@ public class StatsController : ControllerBase
     }
 
     [HttpGet]
+    [RequireRole(Role.Tester)]
     public async Task<ActionResult<AnimalStats>> Get()
     {
         return Ok(await _repository.GetStatsAsync());

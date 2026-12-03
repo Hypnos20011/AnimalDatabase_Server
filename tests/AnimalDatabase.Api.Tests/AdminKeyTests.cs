@@ -258,12 +258,20 @@ public class AdminKeyTests
     }
 
     [Fact]
+    public void Stats_endpoint_needs_the_key()
+    {
+        var get = typeof(StatsController).GetMethod(nameof(StatsController.Get))!;
+        Assert.True(IsProtected(typeof(StatsController), get));
+    }
+
+    [Fact]
     public void Gets_and_search_logging_stay_open()
     {
         var open = Endpoints()
             .Where(endpoint => endpoint.Controller != typeof(AdminController)
                 && endpoint.Controller != typeof(WikipediaController)
                 && endpoint.Controller != typeof(ReviewController)
+                && endpoint.Controller != typeof(StatsController)
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();
 

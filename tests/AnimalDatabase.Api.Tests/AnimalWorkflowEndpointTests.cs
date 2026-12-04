@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
@@ -26,6 +27,8 @@ public class AnimalWorkflowEndpointTests
             LengthMmMax = 56.78m,
             WingspanMmMin = 78.9m,
             WingspanMmMax = 123.45m,
+            LegSpanMmMin = 245.67m,
+            LegSpanMmMax = 300m,
             HeightMmMin = 9.01m,
             HeightMmMax = 10.02m,
             WeightGramsMin = 2m,
@@ -40,8 +43,8 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var createdAnimal = createdDocument.RootElement;
-        AssertCanonicalMeasurements(createdAnimal, 12.34m, 56.78m, 78.9m, 123.45m, 9.01m, 10.02m, 2m,
-            136000000m, 0.1m, 99999.9m);
+        AssertCanonicalMeasurements(createdAnimal, 12.34m, 56.78m, 78.9m, 123.45m, 245.67m, 300m, 9.01m,
+            10.02m, 2m, 136000000m, 0.1m, 99999.9m);
         var id = createdAnimal.GetProperty("id").GetInt32();
 
         var update = new CreateAnimalRequest
@@ -51,6 +54,8 @@ public class AnimalWorkflowEndpointTests
             LengthMmMax = 98.76m,
             WingspanMmMin = 111.11m,
             WingspanMmMax = 222.22m,
+            LegSpanMmMin = 333.33m,
+            LegSpanMmMax = 444.44m,
             HeightMmMin = 1.23m,
             HeightMmMax = 4.56m,
             WeightGramsMin = 0.001m,
@@ -64,8 +69,89 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
-        AssertCanonicalMeasurements(updatedDocument.RootElement, 87.65m, 98.76m, 111.11m, 222.22m, 1.23m, 4.56m,
-            0.001m, 2000.005m, 1.1m, 12.9m);
+        AssertCanonicalMeasurements(updatedDocument.RootElement, 87.65m, 98.76m, 111.11m, 222.22m, 333.33m,
+            444.44m, 1.23m, 4.56m, 0.001m, 2000.005m, 1.1m, 12.9m);
+    }
+
+    [Fact]
+    public async Task Older_clients_can_create_and_update_without_leg_span_fields()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            new StringContent("""{"commonName":"Legacy animal","habitatTypes":[]}""", Encoding.UTF8,
+                "application/json"));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var createdAnimal = createdDocument.RootElement;
+        AssertLegSpan(createdAnimal, null, null);
+        var id = createdAnimal.GetProperty("id").GetInt32();
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            new StringContent("""{"commonName":"Legacy animal updated","habitatTypes":[]}""", Encoding.UTF8,
+                "application/json"));
+        using var updated = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+        AssertLegSpan(updatedDocument.RootElement, null, null);
+    }
+
+    [Fact]
+    public async Task List_and_detail_reads_include_leg_span_values_and_nulls()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        repository.Animals[1].LegSpanMmMin = 123.45m;
+        repository.Animals[1].LegSpanMmMax = 678.9m;
+        repository.AddAnimal(2, AnimalStatus.Approved);
+        repository.AllResult = [repository.Animals[1], repository.Animals[2]];
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var listResponse = await client.GetAsync("/api/animals");
+
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
+        var listedAnimals = listDocument.RootElement.EnumerateArray().ToArray();
+        Assert.Equal(2, listedAnimals.Length);
+        AssertLegSpan(listedAnimals[0], 123.45m, 678.9m);
+        AssertLegSpan(listedAnimals[1], null, null);
+
+        foreach (var (id, min, max) in new (int Id, decimal? Min, decimal? Max)[]
+                 { (1, 123.45m, 678.9m), (2, null, null) })
+        {
+            using var detailResponse = await client.GetAsync($"/api/animals/{id}");
+
+            Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+            using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
+            AssertLegSpan(detailDocument.RootElement, min, max);
+        }
+    }
+
+    [Fact]
+    public async Task Invalid_leg_span_range_is_rejected_before_repository_calls()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Invalid leg span",
+                LegSpanMmMin = 500m,
+                LegSpanMmMax = 100m
+            }));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Leg span", await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRoles);
+        Assert.Empty(repository.Animals);
     }
 
     [Fact]
@@ -470,19 +556,38 @@ public class AnimalWorkflowEndpointTests
     }
 
     private static void AssertCanonicalMeasurements(JsonElement animal, decimal lengthMin, decimal lengthMax,
-        decimal wingspanMin, decimal wingspanMax, decimal heightMin, decimal heightMax, decimal weightMin,
-        decimal weightMax, decimal lifespanMin, decimal lifespanMax)
+        decimal wingspanMin, decimal wingspanMax, decimal legSpanMin, decimal legSpanMax, decimal heightMin,
+        decimal heightMax, decimal weightMin, decimal weightMax, decimal lifespanMin, decimal lifespanMax)
     {
         Assert.Equal(lengthMin, animal.GetProperty("lengthMmMin").GetDecimal());
         Assert.Equal(lengthMax, animal.GetProperty("lengthMmMax").GetDecimal());
         Assert.Equal(wingspanMin, animal.GetProperty("wingspanMmMin").GetDecimal());
         Assert.Equal(wingspanMax, animal.GetProperty("wingspanMmMax").GetDecimal());
+        Assert.Equal(legSpanMin, animal.GetProperty("legSpanMmMin").GetDecimal());
+        Assert.Equal(legSpanMax, animal.GetProperty("legSpanMmMax").GetDecimal());
         Assert.Equal(heightMin, animal.GetProperty("heightMmMin").GetDecimal());
         Assert.Equal(heightMax, animal.GetProperty("heightMmMax").GetDecimal());
         Assert.Equal(weightMin, animal.GetProperty("weightGramsMin").GetDecimal());
         Assert.Equal(weightMax, animal.GetProperty("weightGramsMax").GetDecimal());
         Assert.Equal(lifespanMin, animal.GetProperty("lifespanMonthsMin").GetDecimal());
         Assert.Equal(lifespanMax, animal.GetProperty("lifespanMonthsMax").GetDecimal());
+    }
+
+    private static void AssertLegSpan(JsonElement animal, decimal? min, decimal? max)
+    {
+        var minimum = animal.GetProperty("legSpanMmMin");
+        var maximum = animal.GetProperty("legSpanMmMax");
+        Assert.Equal(min is null ? JsonValueKind.Null : JsonValueKind.Number, minimum.ValueKind);
+        Assert.Equal(max is null ? JsonValueKind.Null : JsonValueKind.Number, maximum.ValueKind);
+        if (min is not null)
+        {
+            Assert.Equal(min.Value, minimum.GetDecimal());
+        }
+
+        if (max is not null)
+        {
+            Assert.Equal(max.Value, maximum.GetDecimal());
+        }
     }
 
     private sealed class TestHost : IDisposable
@@ -582,6 +687,8 @@ public class AnimalWorkflowEndpointTests
                 LengthMmMax = request.LengthMmMax,
                 WingspanMmMin = request.WingspanMmMin,
                 WingspanMmMax = request.WingspanMmMax,
+                LegSpanMmMin = request.LegSpanMmMin,
+                LegSpanMmMax = request.LegSpanMmMax,
                 HeightMmMin = request.HeightMmMin,
                 HeightMmMax = request.HeightMmMax,
                 WeightGramsMin = request.WeightGramsMin,
@@ -614,6 +721,8 @@ public class AnimalWorkflowEndpointTests
             animal.LengthMmMax = request.LengthMmMax;
             animal.WingspanMmMin = request.WingspanMmMin;
             animal.WingspanMmMax = request.WingspanMmMax;
+            animal.LegSpanMmMin = request.LegSpanMmMin;
+            animal.LegSpanMmMax = request.LegSpanMmMax;
             animal.HeightMmMin = request.HeightMmMin;
             animal.HeightMmMax = request.HeightMmMax;
             animal.WeightGramsMin = request.WeightGramsMin;

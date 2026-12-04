@@ -1,0 +1,3 @@
+ALTER TABLE animals
+    ADD COLUMN IF NOT EXISTS leg_span_mm_min DECIMAL(10,2) NULL,
+    ADD COLUMN IF NOT EXISTS leg_span_mm_max DECIMAL(10,2) NULL;

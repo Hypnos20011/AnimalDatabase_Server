@@ -305,10 +305,12 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 | `Database/animal_status.sql`          | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`      |
 | `Database/iucn_taxon_id.sql`          | Adds `animals.iucn_taxon_id`                                              |
 | `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                      |
+| `Database/animal_leg_span.sql`        | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                      |
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and deploying this API version.
 Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backup and explicit approval, and deploy this API before the UI. Export missing IDs with `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill SQL, then apply it manually.
 Run `Database/animal_wingspan.sql` locally first; apply it live only after a backup and Leo's explicit approval, then deploy this API before the UI.
+Run `Database/animal_leg_span.sql` locally first and confirm `SHOW COLUMNS FROM animals LIKE 'leg_span%'` shows both nullable `DECIMAL(10,2)` columns. After a live backup and Leo's explicit approval, run it on the live database before the API starts; the old API ignores the added columns. Deploy this API with `redeploy.ps1` before the UI, then verify `/api/animals/14` returns both fields as null and the old UI still works. Cached old UI edits after values are entered clear them, so hard-refresh after the UI deploy. Rollback: before the UI, redeploy the previous API and leave the columns; after the UI, roll back the UI then the API. Dropping columns is optional only after a fresh backup and Leo's explicit approval, never as rollback.
 Run `Database/animal_habitat_types.sql` locally first; on the live database, run it only after a backup and Leo's explicit approval, and before deploying this API. The old `animals.habitat_type` column remains unused and will be dropped later. Habitat-type edits made between running this script and deploying this API are not copied. Verify that `SELECT COUNT(*) FROM animals WHERE habitat_type IS NOT NULL` equals `SELECT COUNT(DISTINCT animal_id) FROM animal_habitat_types`, and that the following query returns no rows:
 
 ```sql

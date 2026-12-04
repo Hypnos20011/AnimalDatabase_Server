@@ -22,6 +22,8 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         " a.length_mm_max," +
         " a.wingspan_mm_min," +
         " a.wingspan_mm_max," +
+        " a.leg_span_mm_min," +
+        " a.leg_span_mm_max," +
         " a.height_mm_min," +
         " a.height_mm_max," +
         "a.weight_grams_min," +
@@ -100,13 +102,15 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
             """
             INSERT INTO animals (
                 common_name, scientific_name, family, taxonomic_class, is_domesticated,
-                length_mm_min, length_mm_max, wingspan_mm_min, wingspan_mm_max, height_mm_min, height_mm_max,
+                length_mm_min, length_mm_max, wingspan_mm_min, wingspan_mm_max, leg_span_mm_min, leg_span_mm_max,
+                height_mm_min, height_mm_max,
                 weight_grams_min, weight_grams_max, lifespan_months_min, lifespan_months_max,
                 iucn_status, iucn_taxon_id, habitat, range_region, profile, source_url,
                 status, submitted_by, reviewed_at)
             VALUES (
                 @CommonName, @ScientificName, @Family, @TaxonomicClass, @IsDomesticated,
-                @LengthMmMin, @LengthMmMax, @WingspanMmMin, @WingspanMmMax, @HeightMmMin, @HeightMmMax,
+                @LengthMmMin, @LengthMmMax, @WingspanMmMin, @WingspanMmMax, @LegSpanMmMin, @LegSpanMmMax,
+                @HeightMmMin, @HeightMmMax,
                 @WeightGramsMin, @WeightGramsMax, @LifespanMonthsMin, @LifespanMonthsMax,
                 @IucnStatus, @IucnTaxonId, @Habitat, @RangeRegion, @Profile, @SourceUrl,
                 @Status, @SubmittedBy, NULL);
@@ -158,6 +162,8 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
                 length_mm_max = @LengthMmMax,
                 wingspan_mm_min = @WingspanMmMin,
                 wingspan_mm_max = @WingspanMmMax,
+                leg_span_mm_min = @LegSpanMmMin,
+                leg_span_mm_max = @LegSpanMmMax,
                 height_mm_min = @HeightMmMin,
                 height_mm_max = @HeightMmMax,
                 weight_grams_min = @WeightGramsMin,
@@ -382,6 +388,8 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         parameters.Add("LengthMmMax", request.LengthMmMax);
         parameters.Add("WingspanMmMin", request.WingspanMmMin);
         parameters.Add("WingspanMmMax", request.WingspanMmMax);
+        parameters.Add("LegSpanMmMin", request.LegSpanMmMin);
+        parameters.Add("LegSpanMmMax", request.LegSpanMmMax);
         parameters.Add("HeightMmMin", request.HeightMmMin);
         parameters.Add("HeightMmMax", request.HeightMmMax);
         parameters.Add("WeightGramsMin", request.WeightGramsMin);

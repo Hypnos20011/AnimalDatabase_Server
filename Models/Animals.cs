@@ -15,6 +15,8 @@ public class Animal
     public decimal? LengthMmMax { get; set; }
     public decimal? WingspanMmMin { get; set; }
     public decimal? WingspanMmMax { get; set; }
+    public decimal? LegSpanMmMin { get; set; }
+    public decimal? LegSpanMmMax { get; set; }
     public decimal? HeightMmMin { get; set; }
     public decimal? HeightMmMax { get; set; }
 

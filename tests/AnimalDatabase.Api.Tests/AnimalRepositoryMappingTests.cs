@@ -16,6 +16,8 @@ public class AnimalRepositoryMappingTests
             LengthMmMax = 56.78m,
             WingspanMmMin = 78.9m,
             WingspanMmMax = 123.45m,
+            LegSpanMmMin = 245.67m,
+            LegSpanMmMax = 300m,
             HeightMmMin = 9.01m,
             HeightMmMax = 10.02m,
             WeightGramsMin = 2m,
@@ -32,6 +34,8 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.LengthMmMax, parameters.Get<decimal?>("LengthMmMax"));
         Assert.Equal(request.WingspanMmMin, parameters.Get<decimal?>("WingspanMmMin"));
         Assert.Equal(request.WingspanMmMax, parameters.Get<decimal?>("WingspanMmMax"));
+        Assert.Equal(request.LegSpanMmMin, parameters.Get<decimal?>("LegSpanMmMin"));
+        Assert.Equal(request.LegSpanMmMax, parameters.Get<decimal?>("LegSpanMmMax"));
         Assert.Equal(request.HeightMmMin, parameters.Get<decimal?>("HeightMmMin"));
         Assert.Equal(request.HeightMmMax, parameters.Get<decimal?>("HeightMmMax"));
         Assert.Equal(request.WeightGramsMin, parameters.Get<decimal?>("WeightGramsMin"));
@@ -41,6 +45,15 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.IucnTaxonId, parameters.Get<int?>("IucnTaxonId"));
         Assert.DoesNotContain("HabitatType", parameters.ParameterNames);
         Assert.DoesNotContain("HabitatTypes", parameters.ParameterNames);
+    }
+
+    [Fact]
+    public void Leg_span_parameters_are_null_when_the_request_omits_them()
+    {
+        var parameters = AnimalRepository.ToParameters(new CreateAnimalRequest());
+
+        Assert.Null(parameters.Get<decimal?>("LegSpanMmMin"));
+        Assert.Null(parameters.Get<decimal?>("LegSpanMmMax"));
     }
 
     [Fact]

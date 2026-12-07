@@ -346,12 +346,15 @@ public class AnimalRepository : IAnimalRepository
         {
             await connection.ExecuteAsync(
                 """
-                INSERT INTO animal_images (animal_id, kind, url, caption, attribution, source_page_url, sort_order)
-                VALUES (@AnimalId, @Kind, @Url, @Caption, @Attribution, @SourcePageUrl, @SortOrder);
+                INSERT INTO animal_images (
+                    animal_id, kind, url, caption, attribution, source_page_url, license_name, license_url, sort_order)
+                VALUES (
+                    @AnimalId, @Kind, @Url, @Caption, @Attribution, @SourcePageUrl, @LicenseName, @LicenseUrl, @SortOrder);
                 """,
                 new
                 {
-                    AnimalId = animalId, image.Kind, Url = WikimediaUrl.Normalize(image.Url), image.Caption, image.Attribution, image.SourcePageUrl,
+                    AnimalId = animalId, image.Kind, Url = WikimediaUrl.Normalize(image.Url), image.Caption,
+                    image.Attribution, image.SourcePageUrl, image.LicenseName, image.LicenseUrl,
                     SortOrder = sortOrder++
                 },
                 transaction);

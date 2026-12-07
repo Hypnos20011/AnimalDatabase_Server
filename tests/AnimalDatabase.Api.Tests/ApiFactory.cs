@@ -1,6 +1,7 @@
 using System.Net;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
+using AnimalDatabase.Api.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -18,10 +19,15 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
 
     private readonly string _environment;
     private readonly Dictionary<string, string?> _settings;
+    private readonly IImageCreditLookup? _imageCreditLookup;
+    private readonly IImageLicenseBackfill? _imageLicenseBackfill;
 
-    public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null)
+    public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
+        IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null)
     {
         _environment = environment;
+        _imageCreditLookup = imageCreditLookup;
+        _imageLicenseBackfill = imageLicenseBackfill;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -41,6 +47,18 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
+            services.AddSingleton<IImageCreditLookup, TestImageCreditLookup>();
+            services.AddSingleton<IImageLicenseBackfill, TestImageLicenseBackfill>();
+            if (_imageCreditLookup is not null)
+            {
+                services.AddSingleton(_imageCreditLookup);
+            }
+
+            if (_imageLicenseBackfill is not null)
+            {
+                services.AddSingleton(_imageLicenseBackfill);
+            }
+
             services.AddSingleton<IStartupFilter, TestPeerStartupFilter>();
         });
     }

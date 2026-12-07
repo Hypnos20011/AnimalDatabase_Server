@@ -498,14 +498,12 @@ public class WikipediaImporter
             return;
         }
 
-        result.Attribution = Truncate(NormalizeSpace(info.Artist), 500);
-        var page = info.DescriptionUrl?.Split('?')[0];
-        if (page is not null
-            && Uri.TryCreate(page, UriKind.Absolute, out var uri)
-            && uri.Scheme == Uri.UriSchemeHttps)
-        {
-            result.SourcePageUrl = Truncate(page, 500);
-        }
+        var credit = ImageCreditLookup.CreateCommonsCredit(result.ImageUrl, info.Artist, info.DescriptionUrl,
+            info.LicenseName, info.LicenseUrl);
+        result.Attribution = credit.Attribution;
+        result.SourcePageUrl = credit.SourcePageUrl;
+        result.LicenseName = credit.LicenseName;
+        result.LicenseUrl = credit.LicenseUrl;
     }
 
     private static string? NormalizeSpace(string? value)
@@ -519,13 +517,13 @@ public class WikipediaImporter
         return trimmed.Length == 0 ? null : trimmed;
     }
 
-    private static string? FileNameFromUrl(string url)
+    internal static string? FileNameFromUrl(string url)
     {
         var match = Regex.Match(url, @"/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/?]+)");
         return match.Success ? Uri.UnescapeDataString(match.Groups[1].Value) : null;
     }
 
-    private static string FileKey(string name)
+    internal static string FileKey(string name)
     {
         var key = Regex.Replace(name.Trim(), @"^(?:File|Image):", string.Empty, RegexOptions.IgnoreCase)
             .Replace('_', ' ');
@@ -609,7 +607,7 @@ public class WikipediaImporter
     {
         var infos = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);
         using var doc = await TryGetJsonAsync(
-            $"https://{language}.wikipedia.org/w/api.php?action=query&generator=images&gimlimit=50&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280&iiextmetadatafilter=ImageDescription%7CObjectName%7CCategories%7CDateTimeOriginal%7CArtist&iiextmetadatalanguage=en&format=json&formatversion=2&titles={Uri.EscapeDataString(title)}");
+            $"https://{language}.wikipedia.org/w/api.php?action=query&generator=images&gimlimit=50&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1280&iiextmetadatafilter=ImageDescription%7CObjectName%7CCategories%7CDateTimeOriginal%7CArtist%7CLicenseShortName%7CLicenseUrl&iiextmetadatalanguage=en&format=json&formatversion=2&titles={Uri.EscapeDataString(title)}");
         if (doc is null
             || !doc.RootElement.TryGetProperty("query", out var query)
             || !query.TryGetProperty("pages", out var pages))
@@ -642,13 +640,15 @@ public class WikipediaImporter
                 MetaValue(meta, "Categories"),
                 MetaValue(meta, "Artist"),
                 MetaValue(meta, "DateTimeOriginal"),
-                GetString(ii, "descriptionurl"));
+                GetString(ii, "descriptionurl"),
+                MetaValue(meta, "LicenseShortName"),
+                MetaValue(meta, "LicenseUrl"));
         }
 
         return infos;
     }
 
-    private static string? MetaValue(JsonElement meta, string name)
+    internal static string? MetaValue(JsonElement meta, string name)
     {
         if (meta.ValueKind != JsonValueKind.Object || !meta.TryGetProperty(name, out var entry))
         {
@@ -967,5 +967,7 @@ public class WikipediaImporter
         string? Categories,
         string? Artist,
         string? Date,
-        string? DescriptionUrl = null);
+        string? DescriptionUrl = null,
+        string? LicenseName = null,
+        string? LicenseUrl = null);
 }

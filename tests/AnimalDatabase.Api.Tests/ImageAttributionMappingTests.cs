@@ -24,19 +24,23 @@ public class ImageAttributionMappingTests
                 null,
                 null,
                 null,
-                "  Photo by   David J. Stang  ",
+                "  Photo by   David J. Stang / CC BY-SA 4.0 ",
                 "2007-02-17",
-                "https://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg?utm_source=x")
+                "http://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg?utm_source=x",
+                "CC BY-SA 4.0",
+                "http://creativecommons.org/licenses/by-sa/4.0/")
         };
 
         WikipediaImporter.FillImageAttribution(result, infos);
 
         Assert.Equal("Photo by David J. Stang", result.Attribution);
         Assert.Equal("https://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg", result.SourcePageUrl);
+        Assert.Equal("CC BY-SA 4.0", result.LicenseName);
+        Assert.Equal("https://creativecommons.org/licenses/by-sa/4.0/", result.LicenseUrl);
     }
 
     [Fact]
-    public void Skips_non_https_descriptionurl_and_blank_artist()
+    public void Normalizes_http_descriptionurl_and_keeps_blank_artist_empty()
     {
         var result = new WikipediaImportResult
         {
@@ -62,7 +66,7 @@ public class ImageAttributionMappingTests
         WikipediaImporter.FillImageAttribution(result, infos);
 
         Assert.Null(result.Attribution);
-        Assert.Null(result.SourcePageUrl);
+        Assert.Equal("https://commons.wikimedia.org/wiki/File:Okapi.jpg", result.SourcePageUrl);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using AnimalDatabase.Api.Services;
 using AnimalDatabase.Api.Services.Media;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,11 +13,13 @@ public class AnimalsController : ControllerBase
 {
     private readonly IAnimalRepository _repository;
     private readonly IMediaQueue _mediaQueue;
+    private readonly IImageCreditLookup _imageCreditLookup;
 
-    public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue)
+    public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue, IImageCreditLookup imageCreditLookup)
     {
         _repository = repository;
         _mediaQueue = mediaQueue;
+        _imageCreditLookup = imageCreditLookup;
     }
 
     [HttpGet]
@@ -55,6 +58,15 @@ public class AnimalsController : ControllerBase
     [RequireRole(Role.Tester)]
     public async Task<ActionResult<Animal>> Create(CreateAnimalRequest request)
     {
+        try
+        {
+            await _imageCreditLookup.PrepareForSaveAsync(request.Images, HttpContext.RequestAborted);
+        }
+        catch (ImageCreditLookupException exception)
+        {
+            return StatusCode(exception.StatusCode, exception.Message);
+        }
+
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var animal = await _repository.CreateAsync(request, role);
         _mediaQueue.Notify();
@@ -65,6 +77,15 @@ public class AnimalsController : ControllerBase
     [RequireRole(Role.Tester)]
     public async Task<ActionResult<Animal>> Update(int id, CreateAnimalRequest request)
     {
+        try
+        {
+            await _imageCreditLookup.PrepareForSaveAsync(request.Images, HttpContext.RequestAborted);
+        }
+        catch (ImageCreditLookupException exception)
+        {
+            return StatusCode(exception.StatusCode, exception.Message);
+        }
+
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var result = await _repository.UpdateAsync(id, request, role);
         if (result.Status == AnimalWriteStatus.NotFound)

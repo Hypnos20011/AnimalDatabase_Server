@@ -170,6 +170,34 @@ public class AdminKeyTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Tester_key_is_allowed_for_image_lookup()
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            "/api/images/lookup?id=550e8400-e29b-41d4-a716-446655440000");
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TesterKey);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/images/lookup?id=550e8400-e29b-41d4-a716-446655440000")]
+    [InlineData("GET", "/api/admin/image-licenses/backfill")]
+    [InlineData("POST", "/api/admin/image-licenses/backfill")]
+    public async Task Image_credit_routes_reject_missing_keys(string method, string path)
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("POST", "/api/animals")]
     [InlineData("PUT", "/api/animals/1")]
@@ -191,6 +219,8 @@ public class AdminKeyTests
     [InlineData("POST", "/api/admin/review/animals/1/reject")]
     [InlineData("GET", "/api/admin/media")]
     [InlineData("POST", "/api/admin/media/retry-failed")]
+    [InlineData("GET", "/api/admin/image-licenses/backfill")]
+    [InlineData("POST", "/api/admin/image-licenses/backfill")]
     public async Task Tester_key_is_forbidden_for_each_admin_only_endpoint(string method, string path)
     {
         using var factory = new ApiFactory();
@@ -271,6 +301,8 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(ReviewController)
                 && endpoint.Controller != typeof(AdminMediaController)
                 && endpoint.Controller != typeof(StatsController)
+                && endpoint.Controller != typeof(AdminImageLicensesController)
+                && endpoint.Controller != typeof(ImageLookupController)
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();
 

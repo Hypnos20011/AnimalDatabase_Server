@@ -1,6 +1,7 @@
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
 using AnimalDatabase.Api.Services;
+using AnimalDatabase.Api.Services.Media;
 using Dapper;
 using MySqlConnector;
 
@@ -34,15 +35,21 @@ public class AnimalRepository : IAnimalRepository
         " a.profile," +
         "a.source_url, " +
         "a.status, a.submitted_by, a.reviewed_at, a.review_note, " +
-        "(SELECT i.url FROM animal_images i WHERE i.animal_id = a.id ORDER BY i.sort_order, i.id LIMIT 1) " +
-        "AS thumbnail_url FROM animals a";
+        "ti.url AS thumbnail_url, tm.content_hash AS thumbnail_content_hash, " +
+        "tm.variant_widths AS thumbnail_variant_widths, tm.width AS thumbnail_width, " +
+        "tm.height AS thumbnail_height FROM animals a " +
+        "LEFT JOIN animal_images ti ON ti.id = (SELECT i.id FROM animal_images i " +
+        "WHERE i.animal_id = a.id ORDER BY i.sort_order, i.id LIMIT 1) " +
+        "LEFT JOIN image_media tm ON tm.source_url = ti.url COLLATE utf8mb4_bin AND tm.status = 'ready'";
 
     private readonly string _connectionString;
+    private readonly IMediaStorage _mediaStorage;
 
-    public AnimalRepository(IConfiguration configuration)
+    public AnimalRepository(IConfiguration configuration, IMediaStorage mediaStorage)
     {
         _connectionString = configuration.GetConnectionString("AnimalDatabase")
                             ?? throw new InvalidOperationException("Connection string 'AnimalDatabase' not found.");
+        _mediaStorage = mediaStorage;
     }
 
     public async Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer)
@@ -52,6 +59,7 @@ public class AnimalRepository : IAnimalRepository
             new { Statuses = AnimalVisibility.StatusesFor(viewer) });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
+        SetThumbnails(animals);
         return animals;
     }
 
@@ -67,6 +75,7 @@ public class AnimalRepository : IAnimalRepository
         }
 
         await LoadHabitatTypesAsync(connection, [animal]);
+        SetThumbnail(animal);
         return animal;
     }
 
@@ -83,9 +92,20 @@ public class AnimalRepository : IAnimalRepository
     {
         await using var connection = new MySqlConnection(_connectionString);
         var rows = await connection.QueryAsync<AnimalImage>(
-            "SELECT i.* FROM animal_images i JOIN animals a ON a.id = i.animal_id WHERE i.animal_id = @AnimalId AND a.status IN @Statuses ORDER BY i.sort_order, i.id",
+            "SELECT i.*, m.content_hash AS media_content_hash, m.variant_widths AS media_variant_widths, " +
+            "m.width AS media_width, m.height AS media_height FROM animal_images i " +
+            "JOIN animals a ON a.id = i.animal_id " +
+            "LEFT JOIN image_media m ON m.source_url = i.url COLLATE utf8mb4_bin AND m.status = 'ready' " +
+            "WHERE i.animal_id = @AnimalId AND a.status IN @Statuses ORDER BY i.sort_order, i.id",
             new { AnimalId = animalId, Statuses = AnimalVisibility.StatusesFor(viewer) });
-        return rows.ToList();
+        var images = rows.ToList();
+        foreach (var image in images)
+        {
+            image.Media = MediaPresentationFactory.Create(image.MediaContentHash, image.MediaVariantWidths,
+                image.MediaWidth, image.MediaHeight, _mediaStorage);
+        }
+
+        return images;
     }
 
     public async Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter)
@@ -204,8 +224,21 @@ public class AnimalRepository : IAnimalRepository
             new { Status = AnimalStatus.Pending });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
+        SetThumbnails(animals);
         return animals;
     }
+
+    private void SetThumbnails(IEnumerable<Animal> animals)
+    {
+        foreach (var animal in animals)
+        {
+            SetThumbnail(animal);
+        }
+    }
+
+    private void SetThumbnail(Animal animal) => animal.Thumbnail = MediaPresentationFactory.Create(
+        animal.ThumbnailContentHash, animal.ThumbnailVariantWidths, animal.ThumbnailWidth, animal.ThumbnailHeight,
+        _mediaStorage);
 
 
     public async Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)

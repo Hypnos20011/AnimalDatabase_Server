@@ -189,6 +189,8 @@ public class AdminKeyTests
     [InlineData("GET", "/api/admin/review/animals")]
     [InlineData("POST", "/api/admin/review/animals/1/approve")]
     [InlineData("POST", "/api/admin/review/animals/1/reject")]
+    [InlineData("GET", "/api/admin/media")]
+    [InlineData("POST", "/api/admin/media/retry-failed")]
     public async Task Tester_key_is_forbidden_for_each_admin_only_endpoint(string method, string path)
     {
         using var factory = new ApiFactory();
@@ -267,6 +269,7 @@ public class AdminKeyTests
             .Where(endpoint => endpoint.Controller != typeof(AdminController)
                 && endpoint.Controller != typeof(WikipediaController)
                 && endpoint.Controller != typeof(ReviewController)
+                && endpoint.Controller != typeof(AdminMediaController)
                 && endpoint.Controller != typeof(StatsController)
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();

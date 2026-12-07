@@ -12,7 +12,7 @@ public static partial class SpaHosting
     public const string IndexCache = "no-cache";
     public const string OtherAssetCache = "public, max-age=3600";
 
-    private static readonly string[] ReservedPrefixes = { "/api", "/swagger" };
+    private static readonly string[] ReservedPrefixes = { "/api", "/swagger", "/media" };
 
     public static string? ResolveRoot(IConfiguration configuration, IWebHostEnvironment environment)
     {

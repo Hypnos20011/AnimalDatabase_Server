@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AnimalDatabase.Api.Models;
 
 public class Animal
@@ -34,6 +36,12 @@ public class Animal
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }
     public string? ThumbnailUrl { get; set; }
+    public MediaPresentation? Thumbnail { get; set; }
+
+    [JsonIgnore] public string? ThumbnailContentHash { get; set; }
+    [JsonIgnore] public string? ThumbnailVariantWidths { get; set; }
+    [JsonIgnore] public int? ThumbnailWidth { get; set; }
+    [JsonIgnore] public int? ThumbnailHeight { get; set; }
     public string Status { get; set; } = string.Empty;
     public string SubmittedBy { get; set; } = string.Empty;
     public DateTime? ReviewedAt { get; set; }

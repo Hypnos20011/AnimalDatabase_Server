@@ -5,6 +5,7 @@ using System.Text.Json;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using AnimalDatabase.Api.Services.Media;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -211,6 +212,96 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Empty(repository.CreateRoles);
         Assert.Empty(repository.Animals);
+    }
+
+    [Fact]
+    public async Task Media_properties_sent_with_image_requests_are_ignored()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        const string imageUrl = "https://upload.wikimedia.org/example.jpg";
+        const string body = """{"commonName":"Media request","habitatTypes":[],"images":[{"kind":"male","url":"https://upload.wikimedia.org/example.jpg","caption":"Original caption","attribution":"Original credit","sourcePageUrl":"https://en.wikipedia.org/wiki/Example","media":{"src":"https://photos.example.com/image.webp","srcset":"https://photos.example.com/image.webp 480w","width":480,"height":320}}]}""";
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            new StringContent(body, Encoding.UTF8, "application/json"));
+        using var created = await client.SendAsync(createRequest);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+        var createdImage = Assert.Single(Assert.Single(repository.CreateRequests).Images);
+        Assert.Equal(imageUrl, createdImage.Url);
+        Assert.Equal("Original caption", createdImage.Caption);
+        Assert.Equal("Original credit", createdImage.Attribution);
+        Assert.Null(typeof(CreateAnimalImageRequest).GetProperty("Media"));
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            new StringContent(body, Encoding.UTF8, "application/json"));
+        using var updated = await client.SendAsync(updateRequest);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var updatedImage = Assert.Single(Assert.Single(repository.UpdateRequests).Images);
+        Assert.Equal(imageUrl, updatedImage.Url);
+        Assert.Equal("Original caption", updatedImage.Caption);
+    }
+
+    [Fact]
+    public async Task Animal_media_work_is_signalled_only_after_successful_create_update_approve_and_delete()
+    {
+        var repository = new FakeAnimalRepository();
+        var mediaQueue = new FakeMediaQueue();
+        using var host = new TestHost(repository, mediaQueue: mediaQueue);
+        var client = host.CreateClient();
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            new StringContent("""{"commonName":"Pending photo","habitatTypes":[]}""", Encoding.UTF8,
+                "application/json"));
+        using var created = await client.SendAsync(createRequest);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetInt32();
+        Assert.Equal(1, mediaQueue.Notifications);
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TesterKey,
+            new StringContent("""{"commonName":"Pending photo edit","habitatTypes":[]}""", Encoding.UTF8,
+                "application/json"));
+        using var updated = await client.SendAsync(updateRequest);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(2, mediaQueue.Notifications);
+
+        using var approveRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{id}/approve",
+            ApiFactory.TestKey);
+        using var approved = await client.SendAsync(approveRequest);
+        Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        Assert.Equal(3, mediaQueue.Notifications);
+
+        using var invalidCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            new StringContent("""{"commonName":"Invalid photo","habitatTypes":["banana"]}""", Encoding.UTF8,
+                "application/json"));
+        using var invalidCreated = await client.SendAsync(invalidCreateRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidCreated.StatusCode);
+
+        using var unknownUpdateRequest = CreateRequest(HttpMethod.Put, "/api/animals/999", ApiFactory.TestKey,
+            new StringContent("""{"commonName":"Missing photo","habitatTypes":[]}""", Encoding.UTF8,
+                "application/json"));
+        using var unknownUpdated = await client.SendAsync(unknownUpdateRequest);
+        Assert.Equal(HttpStatusCode.NotFound, unknownUpdated.StatusCode);
+
+        using var rejectedCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            new StringContent("""{"commonName":"Rejected photo","habitatTypes":[]}""", Encoding.UTF8,
+                "application/json"));
+        using var rejectedCreated = await client.SendAsync(rejectedCreateRequest);
+        Assert.Equal(HttpStatusCode.Created, rejectedCreated.StatusCode);
+        var rejectedId = JsonDocument.Parse(await rejectedCreated.Content.ReadAsStringAsync()).RootElement
+            .GetProperty("id").GetInt32();
+        Assert.Equal(4, mediaQueue.Notifications);
+
+        using var rejectRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{rejectedId}/reject",
+            ApiFactory.TestKey, JsonContent.Create(new { note = "Not ready" }));
+        using var rejected = await client.SendAsync(rejectRequest);
+        Assert.Equal(HttpStatusCode.NoContent, rejected.StatusCode);
+        Assert.Equal(5, mediaQueue.Notifications);
+
+        using var deleteRequest = CreateRequest(HttpMethod.Delete, $"/api/animals/{id}", ApiFactory.TestKey);
+        using var deleted = await client.SendAsync(deleteRequest);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(6, mediaQueue.Notifications);
     }
 
     [Fact]
@@ -652,7 +743,8 @@ public class AnimalWorkflowEndpointTests
         private readonly ApiFactory _parent;
         private readonly WebApplicationFactory<Program> _factory;
 
-        public TestHost(FakeAnimalRepository repository, ISearchRepository? searchRepository = null)
+        public TestHost(FakeAnimalRepository repository, ISearchRepository? searchRepository = null,
+            IMediaQueue? mediaQueue = null)
         {
             _parent = new ApiFactory();
             _factory = _parent.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -661,6 +753,11 @@ public class AnimalWorkflowEndpointTests
                 if (searchRepository is not null)
                 {
                     services.AddSingleton(searchRepository);
+                }
+
+                if (mediaQueue is not null)
+                {
+                    services.AddSingleton(mediaQueue);
                 }
             }));
         }
@@ -672,6 +769,13 @@ public class AnimalWorkflowEndpointTests
             _factory.Dispose();
             _parent.Dispose();
         }
+    }
+
+    private sealed class FakeMediaQueue : IMediaQueue
+    {
+        public int Notifications { get; private set; }
+
+        public void Notify() => Notifications++;
     }
 
     private sealed class FakeAnimalRepository : IAnimalRepository
@@ -686,6 +790,8 @@ public class AnimalWorkflowEndpointTests
         public List<Role> CreateRoles { get; } = [];
         public List<Role> UpdateRoles { get; } = [];
         public List<int> UpdatedIds { get; } = [];
+        public List<CreateAnimalRequest> CreateRequests { get; } = [];
+        public List<CreateAnimalRequest> UpdateRequests { get; } = [];
         public List<bool> DeleteTesterOnlyFlags { get; } = [];
         public List<string?> RejectionNotes { get; } = [];
 
@@ -727,6 +833,7 @@ public class AnimalWorkflowEndpointTests
 
         public Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter)
         {
+            CreateRequests.Add(request);
             CreateRoles.Add(submitter);
             var id = _nextId++;
             var animal = new Animal
@@ -755,6 +862,7 @@ public class AnimalWorkflowEndpointTests
 
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, Role editor)
         {
+            UpdateRequests.Add(request);
             UpdateRoles.Add(editor);
             if (!Animals.TryGetValue(id, out var animal))
             {

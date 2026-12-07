@@ -4,8 +4,12 @@ using AnimalDatabase.Api.Hosting;
 using AnimalDatabase.Api.OpenApi;
 using AnimalDatabase.Api.RateLimiting;
 using AnimalDatabase.Api.Services;
+using AnimalDatabase.Api.Services.Media;
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +17,45 @@ builder.Services.AddSingleton<AnimalRepository>();
 builder.Services.AddSingleton<IAnimalRepository>(sp => sp.GetRequiredService<AnimalRepository>());
 builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();
+builder.Services.AddSingleton<IImageMediaStore, ImageMediaStore>();
+var mediaWorkerEnabled = builder.Configuration.GetValue<bool>("Media:WorkerEnabled") &&
+                         !builder.Environment.IsEnvironment("Testing");
+builder.Services.AddSingleton(new MediaWorkQueue(mediaWorkerEnabled));
+builder.Services.AddSingleton<IMediaQueue>(sp => sp.GetRequiredService<MediaWorkQueue>());
+builder.Services.AddSingleton<IValidateOptions<MediaSettings>, MediaSettingsValidator>();
+builder.Services.AddOptions<MediaSettings>()
+    .Bind(builder.Configuration.GetSection(MediaSettings.SectionName))
+    .PostConfigure(settings =>
+    {
+        var allowedHosts = builder.Configuration.GetSection("Media:AllowedHosts").Get<string[]>();
+        if (allowedHosts is { Length: > 0 })
+        {
+            settings.AllowedHosts = allowedHosts;
+        }
+
+        var widths = builder.Configuration.GetSection("Media:Widths").Get<int[]>();
+        if (widths is { Length: > 0 })
+        {
+            settings.Widths = widths;
+        }
+    })
+    .ValidateOnStart();
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<MediaSettings>>().Value);
+builder.Services.AddSingleton<IS3ObjectClient>(sp =>
+    new AwsS3ObjectClient(sp.GetRequiredService<MediaSettings>().S3));
+builder.Services.AddSingleton<IMediaStorage>(sp =>
+{
+    var settings = sp.GetRequiredService<MediaSettings>();
+    return settings.Provider.Equals("S3", StringComparison.OrdinalIgnoreCase)
+        ? new S3MediaStorage(sp.GetRequiredService<IS3ObjectClient>(), settings.PublicBaseUrl)
+        : new LocalMediaStorage(settings);
+});
+builder.Services.AddSingleton<IImageDownloader, SafeImageDownloader>();
+builder.Services.AddSingleton<ImagePipeline>();
+if (mediaWorkerEnabled)
+{
+    builder.Services.AddHostedService<ImageMediaWorker>();
+}
 builder.Services.AddSingleton(new AnAgeSource(Path.Combine(AppContext.BaseDirectory, "Data", "Reference",
     "anage_data.txt")));
 builder.Services.AddSingleton(new SeaLifeBaseSource(
@@ -61,11 +104,33 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.UseVersionedAssets());
 }
 
+var mediaSettings = app.Services.GetRequiredService<MediaSettings>();
+if (app.Environment.IsDevelopment() && mediaSettings.Provider.Equals("Local", StringComparison.OrdinalIgnoreCase))
+{
+    if (mediaSettings.Local.Root.Equals("/app/media", StringComparison.Ordinal))
+    {
+        mediaSettings.Local.Root = Path.Combine(app.Environment.ContentRootPath, "media");
+    }
+
+    Directory.CreateDirectory(mediaSettings.Local.Root);
+    var contentTypes = new FileExtensionContentTypeProvider();
+    contentTypes.Mappings[".webp"] = "image/webp";
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(Path.GetFullPath(mediaSettings.Local.Root)),
+        RequestPath = new PathString("/media"),
+        ContentTypeProvider = contentTypes,
+        OnPrepareResponse = context =>
+            context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
+    });
+}
+
 if (spaRoot is not null)
 {
     app.UseSpaFiles(spaRoot);
 }
 
+app.UseRouting();
 app.UseCors();
 app.UseRateLimiter();
 app.MapControllers();

@@ -1,6 +1,7 @@
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using AnimalDatabase.Api.Services.Media;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AnimalDatabase.Api.Controllers;
@@ -10,10 +11,12 @@ namespace AnimalDatabase.Api.Controllers;
 public class AnimalsController : ControllerBase
 {
     private readonly IAnimalRepository _repository;
+    private readonly IMediaQueue _mediaQueue;
 
-    public AnimalsController(IAnimalRepository repository)
+    public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue)
     {
         _repository = repository;
+        _mediaQueue = mediaQueue;
     }
 
     [HttpGet]
@@ -54,6 +57,7 @@ public class AnimalsController : ControllerBase
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var animal = await _repository.CreateAsync(request, role);
+        _mediaQueue.Notify();
         return CreatedAtAction(nameof(GetById), new { id = animal.Id }, animal);
     }
 
@@ -73,6 +77,7 @@ public class AnimalsController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, "Editing an approved animal needs admin approval.");
         }
 
+        _mediaQueue.Notify();
         return Ok(result.Animal);
     }
 
@@ -87,8 +92,12 @@ public class AnimalsController : ControllerBase
             return NotFound();
         }
 
-        return result.Status == AnimalDeleteStatus.Forbidden
-            ? StatusCode(StatusCodes.Status403Forbidden)
-            : NoContent();
+        if (result.Status == AnimalDeleteStatus.Forbidden)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        _mediaQueue.Notify();
+        return NoContent();
     }
 }

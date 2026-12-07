@@ -24,6 +24,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+      - ${MEDIA_HOST_PATH:-media_data}:/srv/media:ro
     networks:
       web:
         ipv4_address: ${PROXY_IP:-172.30.0.10}
@@ -45,10 +46,38 @@ services:
       ConnectionStrings__AnimalDatabase: Server=mariadb;Port=3306;Database=${MARIADB_DATABASE:-animaldatabase};User=${APP_DB_USER:?Set APP_DB_USER in .env};Password=${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
       Admin__ApiKey: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in .env}
       Admin__TesterKey: ${TESTER_API_KEY:-}
+      Media__WorkerEnabled: "true"
+      Media__Provider: ${MEDIA_PROVIDER:-Local}
+      Media__PublicBaseUrl: ${MEDIA_PUBLIC_BASE_URL:-/media/}
+      Media__TempRoot: /tmp/animaldatabase-media
+      Media__Local__Root: /app/media
+      Media__S3__Endpoint: ${MEDIA_S3_ENDPOINT:-}
+      Media__S3__Bucket: ${MEDIA_S3_BUCKET:-}
+      Media__S3__Region: ${MEDIA_S3_REGION:-}
+      Media__S3__AccessKey: ${MEDIA_S3_ACCESS_KEY:-}
+      Media__S3__SecretKey: ${MEDIA_S3_SECRET_KEY:-}
+      Media__S3__ForcePathStyle: ${MEDIA_S3_FORCE_PATH_STYLE:-true}
+      Media__AllowedHosts__0: upload.wikimedia.org
+      Media__AllowedHosts__1: thumb.wikimedia.org
+      Media__Widths__0: "480"
+      Media__Widths__1: "960"
+      Media__Widths__2: "1600"
+      Media__Widths__3: "2400"
+      Media__Quality: "80"
+      Media__MaxDownloadBytes: "31457280"
+      Media__MaxPixels: "40000000"
+      Media__MaxSide: "12000"
+      Media__DownloadTimeoutSeconds: "30"
+      Media__DelayBetweenDownloadsSeconds: "2"
+      Media__MaxAttempts: "3"
+      MALLOC_ARENA_MAX: "2"
       ForwardedHeaders__KnownProxies__0: ${PROXY_IP:-172.30.0.10}
     networks:
       - web
       - db
+    volumes:
+      - ${MEDIA_HOST_PATH:-media_data}:/app/media
+      - media_tmp:/tmp/animaldatabase-media
 
 
   mariadb:
@@ -104,3 +133,5 @@ volumes:
   caddy_data:
   caddy_config:
   mariadb_data:
+  media_data:
+  media_tmp:

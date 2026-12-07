@@ -1,6 +1,7 @@
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using AnimalDatabase.Api.Services.Media;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -12,10 +13,12 @@ namespace AnimalDatabase.Api.Controllers;
 public class ReviewController : ControllerBase
 {
     private readonly IAnimalRepository _repository;
+    private readonly IMediaQueue _mediaQueue;
 
-    public ReviewController(IAnimalRepository repository)
+    public ReviewController(IAnimalRepository repository, IMediaQueue mediaQueue)
     {
         _repository = repository;
+        _mediaQueue = mediaQueue;
     }
 
     [HttpGet]
@@ -39,6 +42,7 @@ public class ReviewController : ControllerBase
             return Conflict();
         }
 
+        _mediaQueue.Notify();
         return NoContent();
     }
 
@@ -48,6 +52,11 @@ public class ReviewController : ControllerBase
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RejectAnimalRequest? request)
     {
         var result = await _repository.RejectAsync(id, request?.Note?.Trim());
+        if (result.Status == AnimalReviewStatus.Done)
+        {
+            _mediaQueue.Notify();
+        }
+
         return result.Status switch
         {
             AnimalReviewStatus.NotFound => NotFound(),

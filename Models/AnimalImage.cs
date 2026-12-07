@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AnimalDatabase.Api.Models;
 
 public class AnimalImage
@@ -11,4 +13,11 @@ public class AnimalImage
     public string? SourcePageUrl { get; set; }
     public int SortOrder { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    public MediaPresentation? Media { get; set; }
+
+    [JsonIgnore] public string? MediaContentHash { get; set; }
+    [JsonIgnore] public string? MediaVariantWidths { get; set; }
+    [JsonIgnore] public int? MediaWidth { get; set; }
+    [JsonIgnore] public int? MediaHeight { get; set; }
 }

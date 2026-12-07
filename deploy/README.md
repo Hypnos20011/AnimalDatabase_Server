@@ -67,6 +67,18 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `ForwardedHeaders__KnownProxies__0`   | none (loopback is always trusted)           | Proxy IPs whose `X-Forwarded-For` is trusted                |
 | `ForwardedHeaders__KnownNetworks__0`  | none                                        | Same, as CIDR ranges                                        |
 | `RateLimiting__*`                     | see appsettings                             | Per-IP limits                                               |
+| `Media__WorkerEnabled`                | `false`                                     | Compose enables the single background conversion worker    |
+| `Media__Provider`                      | `Local`                                     | `Local` files or S3-compatible object storage              |
+| `Media__PublicBaseUrl`                  | `/media/`                                   | Prefix used to build every returned media URL              |
+| `Media__Local__Root`                    | `/app/media`                                | Local provider object root                                 |
+| `Media__S3__*`                          | empty / `true`                              | Endpoint, bucket, region, credentials, and path-style mode  |
+| `Media__AllowedHosts__0` / `__1`        | Wikimedia hosts                             | Exact host allowlist for downloads                         |
+| `Media__Widths__0` .. `__3`              | `480,960,1600,2400`                         | WebP output widths                                         |
+| `Media__Quality` / `Media__MaxDownloadBytes` | `80` / `31457280`                       | WebP quality and download cap                              |
+| `Media__MaxPixels` / `Media__MaxSide`    | `40000000` / `12000`                        | Header dimension limits                                    |
+| `Media__DownloadTimeoutSeconds`          | `30`                                        | Per-download timeout                                       |
+| `Media__DelayBetweenDownloadsSeconds`    | `2`                                         | Pause between Wikimedia requests                           |
+| `Media__MaxAttempts`                    | `3`                                         | Transient failure retry limit                              |
 
 Caddy gets the fixed address `172.30.0.10` (`PROXY_IP`) on the `web` network, and that is the only
 address the API trusts for `X-Forwarded-For`. Caddy replaces any `X-Forwarded-For` sent by the visitor,
@@ -74,6 +86,52 @@ so the rate limiter sees the real visitor IP and cannot be fooled by a forged he
 
 Cache headers for the site: `index.html` is `no-cache`; hashed Angular files (`main-XXXXXXXX.js`,
 `styles-XXXXXXXX.css`, `chunk-...`) are `public, max-age=31536000, immutable`; anything else gets one hour.
+
+## Self-hosted photos
+
+The API keeps the original photo URL and credits unchanged. A single background worker downloads allowed HTTPS
+sources, converts them to WebP variants at 480, 960, 1600 and 2400 pixels without upscaling, and stores them by
+content hash. The UI can use the returned `media` and `thumbnail` fields when ready; until then the original URL
+continues to work. File upload is not part of this API and was not added.
+
+The default `Local` provider writes under `/app/media`. Compose shares `${MEDIA_HOST_PATH:-media_data}` between the
+API (read-write) and Caddy (read-only at `/srv/media`); leave `MEDIA_HOST_PATH` unset to use the named volume, or
+point it at a mounted host folder later. The separate `media_tmp` volume holds only download temp files. Caddy
+serves `/media/*` with immutable cache headers. The `S3` provider uses the official AWS S3 SDK against a compatible
+endpoint; set `MEDIA_PROVIDER=S3`, the `MEDIA_S3_*` values, and an HTTPS `MEDIA_PUBLIC_BASE_URL` for the public bucket
+or CDN. Credentials are environment-only and never belong in the repository.
+
+The worker synchronizes photo URLs from `animal_images`, handles one photo at a time, retries transient failures,
+and checks ready files on later passes. If local files are removed, the next pass requeues missing variants; the
+admin retry endpoint can also reset failed rows. Admins can inspect status and failures with:
+
+```bash
+curl -H "X-Admin-Key: $ADMIN_API_KEY" https://<domain>/api/admin/media
+curl -X POST -H "X-Admin-Key: $ADMIN_API_KEY" https://<domain>/api/admin/media/retry-failed
+```
+
+### Moving storage later
+
+For a Hetzner Volume, attach and mount it, stop the API and Caddy containers, copy the existing
+`<h2>/<h32>-<width>.webp` files while preserving the directory layout, and chown the copy to the API container's
+user. Set `MEDIA_HOST_PATH` to the mounted folder in the live `.env`, leave `MEDIA_PUBLIC_BASE_URL=/media/`, and
+restart the containers. Confirm a media URL still returns 200 and `/api/admin/media` reports ready rows.
+
+For S3-compatible storage, create a publicly readable bucket or CDN, copy all files with their current keys and
+immutable WebP cache headers, then set `MEDIA_PROVIDER`, `MEDIA_S3_*`, and an HTTPS `MEDIA_PUBLIC_BASE_URL`. Restart
+the API and confirm returned URLs load before deleting local files. The metadata remains keyed by source URL and
+content hash, so copying the same keys does not require re-conversion or a UI change.
+
+### Rollout checklist
+
+Run `Database/image_media.sql` locally first and inspect `SHOW CREATE TABLE image_media;`. On the live server, take a
+database backup and obtain Leo's explicit approval before applying the script; the existing API ignores this table.
+Check free space with `df -h /` and `docker system df` before deploying. Leave `MEDIA_HOST_PATH` unset for the first
+deployment so Compose creates the `media_data` named volume; the Caddy container is recreated to mount it read-only.
+The worker backfills the existing 579 photos by itself, at a polite two-second interval, and resumes after restarts.
+Watch the API logs, container memory, and `GET /api/admin/media` until pending reaches zero, then confirm the shared
+volume size and a ready image URL. The current UI continues using original URLs; merge the matching 21b UI and redeploy
+afterward. Rollback is the prior API image; the metadata table and volume can remain in place.
 
 ## Server setup (Ubuntu 24.04, Hetzner Cloud)
 
@@ -301,8 +359,10 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 | `Database/iucn_taxon_id.sql`          | Adds `animals.iucn_taxon_id`                                              |
 | `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                      |
 | `Database/animal_leg_span.sql`        | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                      |
+| `Database/image_media.sql`            | Adds the URL-keyed image conversion and storage metadata table            |
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and deploying this API version.
+Run `Database/image_media.sql` locally first and check `SHOW CREATE TABLE image_media;`. Apply it to the live database only after a backup and Leo's explicit approval; the current API ignores the new table, but it must exist before this API version starts.
 Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backup and explicit approval, and deploy this API before the UI. Export missing IDs with `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill SQL, then apply it manually.
 Run `Database/animal_wingspan.sql` locally first; apply it live only after a backup and Leo's explicit approval, then deploy this API before the UI.
 Run `Database/animal_leg_span.sql` locally first and confirm `SHOW COLUMNS FROM animals LIKE 'leg_span%'` shows both nullable `DECIMAL(10,2)` columns. After a live backup and Leo's explicit approval, run it on the live database before the API starts; the old API ignores the added columns. Deploy this API with `redeploy.ps1` before the UI, then verify `/api/animals/14` returns both fields as null and the old UI still works. Cached old UI edits after values are entered clear them, so hard-refresh after the UI deploy. Rollback: before the UI, redeploy the previous API and leave the columns; after the UI, roll back the UI then the API. Dropping columns is optional only after a fresh backup and Leo's explicit approval, never as rollback.

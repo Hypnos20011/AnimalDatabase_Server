@@ -20,6 +20,7 @@ WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_NOLOGO=1
+RUN mkdir -p /app/media /tmp/animaldatabase-media && chown -R $APP_UID:$APP_UID /app/media /tmp/animaldatabase-media
 COPY --from=api /out ./
 COPY --from=ui /ui/dist/AnimalDatabaseProject/browser ./wwwroot
 USER $APP_UID

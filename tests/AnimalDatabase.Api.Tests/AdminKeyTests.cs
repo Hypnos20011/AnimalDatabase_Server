@@ -186,10 +186,6 @@ public class AdminKeyTests
     }
 
     [Theory]
-    [InlineData("GET", "/api/admin/missing-translations")]
-    [InlineData("PUT", "/api/animals/1/translations/de")]
-    [InlineData("POST", "/api/animals/1/translate-missing")]
-    [InlineData("POST", "/api/translate?lang=de")]
     [InlineData("GET", "/api/admin/review/animals")]
     [InlineData("POST", "/api/admin/review/animals/1/approve")]
     [InlineData("POST", "/api/admin/review/animals/1/reject")]
@@ -246,7 +242,7 @@ public class AdminKeyTests
             .Where(endpoint => endpoint.Controller == typeof(AnimalsController) && endpoint.Method != "GET")
             .ToList();
 
-        Assert.Equal(new[] { "DELETE", "POST", "POST", "PUT", "PUT" }, writes.Select(endpoint => endpoint.Method).OrderBy(method => method));
+        Assert.Equal(new[] { "DELETE", "POST", "PUT" }, writes.Select(endpoint => endpoint.Method).OrderBy(method => method));
         Assert.All(writes, endpoint => Assert.True(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
     }
 

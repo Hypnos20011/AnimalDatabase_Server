@@ -1,4 +1,3 @@
-using AnimalDatabase.Api.Localization;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
 using AnimalDatabase.Api.Services;
@@ -7,13 +6,13 @@ using MySqlConnector;
 
 namespace AnimalDatabase.Api.Data;
 
-public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
+public class AnimalRepository : IAnimalRepository
 {
     private const string SelectAnimals =
         "SELECT a.id," +
         " a.created_at," +
         " a.updated_at," +
-        "COALESCE(t.common_name, a.common_name) AS common_name, " +
+        " a.common_name," +
         "a.scientific_name," +
         " a.family," +
         " a.taxonomic_class," +
@@ -30,14 +29,13 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         " a.weight_grams_max," +
         " a.lifespan_months_min," +
         " a.lifespan_months_max,a.iucn_status, a.iucn_taxon_id," +
-        " COALESCE(t.habitat, a.habitat) AS habitat, " +
-        "COALESCE(t.range_region, a.range_region) AS range_region, " +
-        "COALESCE(t.profile, a.profile) AS profile, " +
+        " a.habitat," +
+        " a.range_region," +
+        " a.profile," +
         "a.source_url, " +
         "a.status, a.submitted_by, a.reviewed_at, a.review_note, " +
         "(SELECT i.url FROM animal_images i WHERE i.animal_id = a.id ORDER BY i.sort_order, i.id LIMIT 1) " +
-        "AS thumbnail_url FROM animals a" +
-        " LEFT JOIN animal_translations t ON t.animal_id = a.id AND t.language = @Language";
+        "AS thumbnail_url FROM animals a";
 
     private readonly string _connectionString;
 
@@ -47,22 +45,22 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
                             ?? throw new InvalidOperationException("Connection string 'AnimalDatabase' not found.");
     }
 
-    public async Task<IReadOnlyList<Animal>> GetAllAsync(string language, Role? viewer)
+    public async Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer)
     {
         await using var connection = new MySqlConnection(_connectionString);
         var rows = await connection.QueryAsync<Animal>($"{SelectAnimals} WHERE a.status IN @Statuses ORDER BY common_name",
-            new { Language = language, Statuses = AnimalVisibility.StatusesFor(viewer) });
+            new { Statuses = AnimalVisibility.StatusesFor(viewer) });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
         return animals;
     }
 
-    public async Task<Animal?> GetByIdAsync(int id, string language, Role? viewer)
+    public async Task<Animal?> GetByIdAsync(int id, Role? viewer)
     {
         await using var connection = new MySqlConnection(_connectionString);
         var animal = await connection.QuerySingleOrDefaultAsync<Animal>(
             $"{SelectAnimals} WHERE a.id = @Id AND a.status IN @Statuses",
-            new { Id = id, Language = language, Statuses = AnimalVisibility.StatusesFor(viewer) });
+            new { Id = id, Statuses = AnimalVisibility.StatusesFor(viewer) });
         if (animal is null)
         {
             return null;
@@ -123,7 +121,7 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
 
         await transaction.CommitAsync();
-        return (await GetByIdAsync(id, SupportedLanguages.Default, Role.Admin))!;
+        return (await GetByIdAsync(id, Role.Admin))!;
     }
 
     public async Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, Role editor)
@@ -195,97 +193,20 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         await transaction.CommitAsync();
         return new AnimalWriteResult(
             AnimalWriteStatus.Updated,
-            await GetByIdAsync(id, SupportedLanguages.Default, Role.Admin));
+            await GetByIdAsync(id, Role.Admin));
     }
 
-    public async Task<IReadOnlyList<Animal>> GetPendingAsync(string language)
+    public async Task<IReadOnlyList<Animal>> GetPendingAsync()
     {
         await using var connection = new MySqlConnection(_connectionString);
         var rows = await connection.QueryAsync<Animal>(
             $"{SelectAnimals} WHERE a.status = @Status ORDER BY a.created_at, a.id",
-            new { Language = language, Status = AnimalStatus.Pending });
+            new { Status = AnimalStatus.Pending });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
         return animals;
     }
 
-    public async Task<bool> SaveTranslationAsync(int id, string language, AnimalTexts texts)
-    {
-        await using var connection = new MySqlConnection(_connectionString);
-
-        var exists = await connection.ExecuteScalarAsync<int>
-        (
-            "SELECT COUNT(*) FROM animals WHERE id = @Id",
-            new { Id = id }
-        );
-        if (exists == 0)
-        {
-            return false;
-        }
-
-        await connection.ExecuteAsync(
-            """"
-            INSERT INTO animal_translations(animal_id, language, common_name, habitat, range_region, profile)
-            VALUES (@Id, @Language, @CommonName, @Habitat, @RangeRegion, @Profile)
-            ON DUPLICATE KEY UPDATE common_name = VALUES(common_name), habitat = VALUES(habitat),  range_region = VALUES(range_region), profile = VALUES(profile)
-            """",
-            new { Id = id, Language = language, texts.CommonName, texts.Habitat, texts.RangeRegion, texts.Profile });
-
-        return true;
-    }
-
-    public async Task<AnimalTexts?> GetTranslationAsync(int id, string language)
-    {
-        await using var connection = new MySqlConnection(_connectionString);
-        return await connection.QuerySingleOrDefaultAsync<AnimalTexts>(
-            """
-            SELECT common_name, habitat, range_region, profile
-            FROM animal_translations 
-            WHERE animal_id = @Id AND language = @Language
-            """,
-            new { Id = id, Language = language });
-    }
-
-    public async Task<EnglishAnimal?> GetEnglishAsync(int id)
-    {
-        await using var connection = new MySqlConnection(_connectionString);
-        return await connection.QuerySingleOrDefaultAsync<EnglishAnimal>(
-            """
-            SELECT id, common_name, habitat, range_region, profile
-            FROM animals
-            WHERE id = @Id AND status = 'approved'
-            """,
-            new { Id = id });
-    }
-
-    public async Task<IReadOnlyList<EnglishAnimalRecord>> ListEnglishAsync()
-    {
-        await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<TranslationListRow>(
-            """
-            SELECT a.id,
-                   a.common_name,
-                   a.habitat,
-                   a.range_region,
-                   a.profile,
-                   german.animal_id AS de_animal_id,
-                   german.common_name AS de_common_name,
-                   german.habitat AS de_habitat,
-                   german.range_region AS de_range_region,
-                   german.profile AS de_profile,
-                   french.animal_id AS fr_animal_id,
-                   french.common_name AS fr_common_name,
-                   french.habitat AS fr_habitat,
-                   french.range_region AS fr_range_region,
-                   french.profile AS fr_profile
-            FROM animals a
-            LEFT JOIN animal_translations german ON german.animal_id = a.id AND german.language = 'de'
-            LEFT JOIN animal_translations french ON french.animal_id = a.id AND french.language = 'fr'
-            WHERE a.status = 'approved'
-            ORDER BY a.id
-            """);
-        return rows.Select(ToRecord).ToList();
-    }
 
     public async Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)
     {
@@ -343,38 +264,6 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         return new AnimalReviewResult(status is null ? AnimalReviewStatus.NotFound : AnimalReviewStatus.NotPending);
     }
 
-    private static EnglishAnimalRecord ToRecord(TranslationListRow row)
-    {
-        return new EnglishAnimalRecord
-        {
-            English = new EnglishAnimal
-            {
-                Id = row.Id,
-                CommonName = row.CommonName,
-                Habitat = row.Habitat,
-                RangeRegion = row.RangeRegion,
-                Profile = row.Profile
-            },
-            German = row.DeAnimalId is null
-                ? null
-                : new AnimalTexts
-                {
-                    CommonName = row.DeCommonName,
-                    Habitat = row.DeHabitat,
-                    RangeRegion = row.DeRangeRegion,
-                    Profile = row.DeProfile
-                },
-            French = row.FrAnimalId is null
-                ? null
-                : new AnimalTexts
-                {
-                    CommonName = row.FrCommonName,
-                    Habitat = row.FrHabitat,
-                    RangeRegion = row.FrRangeRegion,
-                    Profile = row.FrProfile
-                }
-        };
-    }
 
     internal static DynamicParameters ToParameters(CreateAnimalRequest request)
     {
@@ -499,24 +388,6 @@ public class AnimalRepository : IAnimalTranslationStore, IAnimalRepository
         }
     }
 
-    private sealed class TranslationListRow
-    {
-        public int Id { get; set; }
-        public string? CommonName { get; set; }
-        public string? Habitat { get; set; }
-        public string? RangeRegion { get; set; }
-        public string? Profile { get; set; }
-        public int? DeAnimalId { get; set; }
-        public string? DeCommonName { get; set; }
-        public string? DeHabitat { get; set; }
-        public string? DeRangeRegion { get; set; }
-        public string? DeProfile { get; set; }
-        public int? FrAnimalId { get; set; }
-        public string? FrCommonName { get; set; }
-        public string? FrHabitat { get; set; }
-        public string? FrRangeRegion { get; set; }
-        public string? FrProfile { get; set; }
-    }
 }
 
 internal sealed class AnimalHabitatTypeRow

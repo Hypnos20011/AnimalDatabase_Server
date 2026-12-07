@@ -3,7 +3,6 @@ namespace AnimalDatabase.Api.RateLimiting;
 public static class RateLimitPolicies
 {
     public const string WikipediaImport = "wikipedia-import";
-    public const string Translate = "translate";
     public const string SearchLog = "search-log";
     public const string AdminCheck = "admin-check";
 }

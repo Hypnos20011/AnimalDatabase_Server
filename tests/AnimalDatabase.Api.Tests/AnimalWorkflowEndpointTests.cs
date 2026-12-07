@@ -243,6 +243,70 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
+    public async Task Animal_reads_return_source_English_text_fields()
+    {
+        var animal = new Animal
+        {
+            Id = 1,
+            CommonName = "Okapi",
+            Habitat = "Dense rainforest",
+            RangeRegion = "Central Africa",
+            Profile = "A forest giraffe.",
+            Status = AnimalStatus.Approved
+        };
+        var repository = new FakeAnimalRepository
+        {
+            AllResult = [animal]
+        };
+        repository.Animals.Add(animal.Id, animal);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var listResponse = await client.GetAsync("/api/animals");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        var listBody = await listResponse.Content.ReadAsStringAsync();
+        using var listDocument = JsonDocument.Parse(listBody);
+        AssertEnglishTextFields(Assert.Single(listDocument.RootElement.EnumerateArray()));
+
+        using var localizedListResponse = await client.GetAsync("/api/animals?lang=de");
+        Assert.Equal(HttpStatusCode.OK, localizedListResponse.StatusCode);
+        Assert.Equal(listBody, await localizedListResponse.Content.ReadAsStringAsync());
+
+        using var detailResponse = await client.GetAsync("/api/animals/1");
+        Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+        var detailBody = await detailResponse.Content.ReadAsStringAsync();
+        using var detailDocument = JsonDocument.Parse(detailBody);
+        AssertEnglishTextFields(detailDocument.RootElement);
+
+        using var localizedDetailResponse = await client.GetAsync("/api/animals/1?lang=fr");
+        Assert.Equal(HttpStatusCode.OK, localizedDetailResponse.StatusCode);
+        Assert.Equal(detailBody, await localizedDetailResponse.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Former_routes_return_not_found()
+    {
+        using var host = new TestHost(new FakeAnimalRepository());
+        var client = host.CreateClient();
+        (HttpMethod Method, string Path)[] routes =
+        [
+            (HttpMethod.Post, "/api/" + "trans" + "late"),
+            (HttpMethod.Put, "/api/animals/1/" + "trans" + "lations/de"),
+            (HttpMethod.Post, "/api/animals/1/" + "trans" + "late-missing"),
+            (HttpMethod.Get, "/api/admin/missing-" + "trans" + "lations")
+        ];
+
+        foreach (var route in routes)
+        {
+            using var request = CreateRequest(route.Method, route.Path, ApiFactory.TestKey,
+                route.Method == HttpMethod.Get ? null : JsonContent.Create(new { }));
+            using var response = await client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Pending_and_rejected_animals_are_visible_only_to_the_correct_callers_on_all_public_reads()
     {
         (string? Key, Role? Role)[] callers =
@@ -255,8 +319,7 @@ public class AnimalWorkflowEndpointTests
         string[] paths =
         [
             "/api/animals/1",
-            "/api/animals/1/images",
-            "/api/animals/1/translations/de"
+            "/api/animals/1/images"
         ];
 
         foreach (var status in new[] { AnimalStatus.Pending, AnimalStatus.Rejected })
@@ -284,11 +347,10 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
-    public async Task Admin_create_is_approved_and_fills_translations()
+    public async Task Admin_create_is_approved()
     {
         var repository = new FakeAnimalRepository();
-        var translationStore = new StubTranslationStore();
-        using var host = new TestHost(repository, translationStore);
+        using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             JsonContent.Create(new CreateAnimalRequest { CommonName = "Admin animal" }));
@@ -298,15 +360,13 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal([Role.Admin], repository.CreateRoles);
         Assert.Equal(AnimalStatus.Approved, repository.Animals.Single().Value.Status);
-        Assert.Equal(1, translationStore.EnglishReadCount);
     }
 
     [Fact]
-    public async Task Tester_create_is_pending_and_does_not_fill_translations()
+    public async Task Tester_create_is_pending()
     {
         var repository = new FakeAnimalRepository();
-        var translationStore = new StubTranslationStore();
-        using var host = new TestHost(repository, translationStore);
+        using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest { CommonName = "Tester animal" }));
@@ -317,17 +377,15 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal([Role.Tester], repository.CreateRoles);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(AnimalStatus.Pending, document.RootElement.GetProperty("status").GetString());
-        Assert.Equal(0, translationStore.EnglishReadCount);
     }
 
     [Fact]
-    public async Task Tester_cannot_update_approved_animals_but_can_update_pending_animals_without_filling()
+    public async Task Tester_cannot_update_approved_animals_but_can_update_pending_animals()
     {
         var repository = new FakeAnimalRepository();
         repository.AddAnimal(1, AnimalStatus.Approved);
         repository.AddAnimal(2, AnimalStatus.Pending, "tester");
-        var translationStore = new StubTranslationStore();
-        using var host = new TestHost(repository, translationStore);
+        using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var forbiddenRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
@@ -341,7 +399,6 @@ public class AnimalWorkflowEndpointTests
         using var pending = await client.SendAsync(pendingRequest);
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         Assert.Equal([2], repository.UpdatedIds);
-        Assert.Equal(0, translationStore.EnglishReadCount);
 
         using var unknownRequest = CreateRequest(HttpMethod.Put, "/api/animals/99", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
@@ -350,14 +407,13 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
-    public async Task Admin_can_update_any_status_and_fills_only_approved_animals()
+    public async Task Admin_can_update_any_status()
     {
         foreach (var status in new[] { AnimalStatus.Approved, AnimalStatus.Pending, AnimalStatus.Rejected })
         {
             var repository = new FakeAnimalRepository();
             repository.AddAnimal(1, status);
-            var translationStore = new StubTranslationStore();
-            using var host = new TestHost(repository, translationStore);
+            using var host = new TestHost(repository);
             var client = host.CreateClient();
             using var request = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
                 JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
@@ -367,7 +423,6 @@ public class AnimalWorkflowEndpointTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal([1], repository.UpdatedIds);
             Assert.Equal([Role.Admin], repository.UpdateRoles);
-            Assert.Equal(status == AnimalStatus.Approved ? 1 : 0, translationStore.EnglishReadCount);
         }
     }
 
@@ -448,12 +503,11 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
-    public async Task Approve_changes_status_and_fills_once_only_for_pending_animals()
+    public async Task Approve_changes_status_only_for_pending_animals()
     {
         var repository = new FakeAnimalRepository();
         repository.AddAnimal(1, AnimalStatus.Pending);
-        var translationStore = new StubTranslationStore();
-        using var host = new TestHost(repository, translationStore);
+        using var host = new TestHost(repository);
         var client = host.CreateClient();
 
         using var approveRequest = CreateRequest(HttpMethod.Post, "/api/admin/review/animals/1/approve",
@@ -462,31 +516,27 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
         Assert.Equal(AnimalStatus.Approved, repository.Animals[1].Status);
-        Assert.Equal(1, translationStore.EnglishReadCount);
 
         using var conflictRequest = CreateRequest(HttpMethod.Post, "/api/admin/review/animals/1/approve",
             ApiFactory.TestKey);
         using var conflict = await client.SendAsync(conflictRequest);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        Assert.Equal(1, translationStore.EnglishReadCount);
 
         using var missingRequest = CreateRequest(HttpMethod.Post, "/api/admin/review/animals/99/approve",
             ApiFactory.TestKey);
         using var missing = await client.SendAsync(missingRequest);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Equal(1, translationStore.EnglishReadCount);
     }
 
     [Fact]
-    public async Task Reject_accepts_an_empty_body_trims_notes_validates_length_and_never_fills()
+    public async Task Reject_accepts_an_empty_body_trims_notes_and_validates_length()
     {
         var repository = new FakeAnimalRepository();
         repository.AddAnimal(1, AnimalStatus.Pending);
         repository.AddAnimal(2, AnimalStatus.Pending);
         repository.AddAnimal(3, AnimalStatus.Pending);
         repository.AddAnimal(4, AnimalStatus.Approved);
-        var translationStore = new StubTranslationStore();
-        using var host = new TestHost(repository, translationStore);
+        using var host = new TestHost(repository);
         var client = host.CreateClient();
 
         using var emptyBodyRequest = CreateRequest(HttpMethod.Post, "/api/admin/review/animals/1/reject",
@@ -512,7 +562,6 @@ public class AnimalWorkflowEndpointTests
             ApiFactory.TestKey);
         using var conflict = await client.SendAsync(conflictRequest);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
-        Assert.Equal(0, translationStore.EnglishReadCount);
     }
 
     [Fact]
@@ -590,19 +639,25 @@ public class AnimalWorkflowEndpointTests
         }
     }
 
+    private static void AssertEnglishTextFields(JsonElement animal)
+    {
+        Assert.Equal("Okapi", animal.GetProperty("commonName").GetString());
+        Assert.Equal("Dense rainforest", animal.GetProperty("habitat").GetString());
+        Assert.Equal("Central Africa", animal.GetProperty("rangeRegion").GetString());
+        Assert.Equal("A forest giraffe.", animal.GetProperty("profile").GetString());
+    }
+
     private sealed class TestHost : IDisposable
     {
         private readonly ApiFactory _parent;
         private readonly WebApplicationFactory<Program> _factory;
 
-        public TestHost(FakeAnimalRepository repository, StubTranslationStore? translationStore = null,
-            ISearchRepository? searchRepository = null)
+        public TestHost(FakeAnimalRepository repository, ISearchRepository? searchRepository = null)
         {
             _parent = new ApiFactory();
             _factory = _parent.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<IAnimalRepository>(repository);
-                services.AddSingleton<IAnimalTranslationStore>(translationStore ?? new StubTranslationStore());
                 if (searchRepository is not null)
                 {
                     services.AddSingleton(searchRepository);
@@ -628,13 +683,11 @@ public class AnimalWorkflowEndpointTests
         public List<Role?> GetAllViewers { get; } = [];
         public List<Role?> GetByIdViewers { get; } = [];
         public List<Role?> ImageViewers { get; } = [];
-        public List<Role?> VisibilityViewers { get; } = [];
         public List<Role> CreateRoles { get; } = [];
         public List<Role> UpdateRoles { get; } = [];
         public List<int> UpdatedIds { get; } = [];
         public List<bool> DeleteTesterOnlyFlags { get; } = [];
         public List<string?> RejectionNotes { get; } = [];
-        public List<string> PendingLanguages { get; } = [];
 
         public void AddAnimal(int id, string status, string submittedBy = "admin")
         {
@@ -647,17 +700,20 @@ public class AnimalWorkflowEndpointTests
             };
         }
 
-        public Task<IReadOnlyList<Animal>> GetAllAsync(string language, Role? viewer)
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer)
         {
             GetAllViewers.Add(viewer);
             return Task.FromResult(AllResult);
         }
 
-        public Task<Animal?> GetByIdAsync(int id, string language, Role? viewer)
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer)
         {
             GetByIdViewers.Add(viewer);
             return Task.FromResult(FindVisible(id, viewer));
         }
+
+        public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
+            Task.FromResult(FindVisible(id, viewer) is not null);
 
         public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer)
         {
@@ -668,11 +724,6 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(images);
         }
 
-        public Task<bool> IsVisibleAsync(int id, Role? viewer)
-        {
-            VisibilityViewers.Add(viewer);
-            return Task.FromResult(FindVisible(id, viewer) is not null);
-        }
 
         public Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter)
         {
@@ -733,11 +784,6 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.Updated, animal));
         }
 
-        public Task<AnimalTexts?> GetTranslationAsync(int id, string language) =>
-            Task.FromResult(Animals.ContainsKey(id) ? new AnimalTexts { CommonName = "Translated" } : null);
-
-        public Task<bool> SaveTranslationAsync(int id, string language, AnimalTexts texts) =>
-            Task.FromResult(Animals.ContainsKey(id));
 
         public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)
         {
@@ -756,9 +802,8 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(new AnimalDeleteResult(AnimalDeleteStatus.Deleted));
         }
 
-        public Task<IReadOnlyList<Animal>> GetPendingAsync(string language)
+        public Task<IReadOnlyList<Animal>> GetPendingAsync()
         {
-            PendingLanguages.Add(language);
             IReadOnlyList<Animal> animals = Animals.Values.Where(animal => animal.Status == AnimalStatus.Pending).ToList();
             return Task.FromResult(animals);
         }
@@ -808,23 +853,6 @@ public class AnimalWorkflowEndpointTests
         }
     }
 
-    private sealed class StubTranslationStore : IAnimalTranslationStore
-    {
-        public int EnglishReadCount { get; private set; }
-
-        public Task<AnimalTexts?> GetTranslationAsync(int id, string language) => Task.FromResult<AnimalTexts?>(null);
-
-        public Task<bool> SaveTranslationAsync(int id, string language, AnimalTexts texts) => Task.FromResult(true);
-
-        public Task<EnglishAnimal?> GetEnglishAsync(int id)
-        {
-            EnglishReadCount++;
-            return Task.FromResult<EnglishAnimal?>(null);
-        }
-
-        public Task<IReadOnlyList<EnglishAnimalRecord>> ListEnglishAsync() =>
-            Task.FromResult<IReadOnlyList<EnglishAnimalRecord>>([]);
-    }
 
     private sealed class FakeSearchRepository(bool result) : ISearchRepository
     {

@@ -1,8 +1,6 @@
 using AnimalDatabase.Api.Data;
-using AnimalDatabase.Api.Localization;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
-using AnimalDatabase.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -14,18 +12,16 @@ namespace AnimalDatabase.Api.Controllers;
 public class ReviewController : ControllerBase
 {
     private readonly IAnimalRepository _repository;
-    private readonly MissingTranslationFiller _filler;
 
-    public ReviewController(IAnimalRepository repository, MissingTranslationFiller filler)
+    public ReviewController(IAnimalRepository repository)
     {
         _repository = repository;
-        _filler = filler;
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<Animal>>> GetPending([FromQuery] string? lang)
+    public async Task<ActionResult<IReadOnlyList<Animal>>> GetPending()
     {
-        var animals = await _repository.GetPendingAsync(SupportedLanguages.Normalize(lang));
+        var animals = await _repository.GetPendingAsync();
         return Ok(animals);
     }
 
@@ -43,7 +39,6 @@ public class ReviewController : ControllerBase
             return Conflict();
         }
 
-        await _filler.FillAsync(id);
         return NoContent();
     }
 

@@ -14,6 +14,25 @@ public class MediaSettingsTests
         Assert.True(_validator.Validate(null, settings).Succeeded);
     }
 
+    [Fact]
+    public void Default_allowed_hosts_include_exact_openverse_file_hosts()
+    {
+        var settings = new MediaSettings();
+
+        Assert.Equal(
+        [
+            "upload.wikimedia.org",
+            "thumb.wikimedia.org",
+            "live.staticflickr.com",
+            "inaturalist-open-data.s3.amazonaws.com",
+            "images.rawpixel.com",
+            "cdn.stocksnap.io",
+            "collections.museumsvictoria.com.au",
+            "ids.si.edu"
+        ], settings.AllowedHosts);
+        Assert.True(_validator.Validate(null, settings).Succeeded);
+    }
+
     [Theory]
     [InlineData("", "bucket", "access", "sentinel-value", "https://photos.example.com/")]
     [InlineData("https://s3.example.com", "", "access", "sentinel-value", "https://photos.example.com/")]

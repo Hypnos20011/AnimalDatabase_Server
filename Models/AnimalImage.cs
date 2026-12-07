@@ -11,6 +11,8 @@ public class AnimalImage
     public string? Caption { get; set; }
     public string? Attribution { get; set; }
     public string? SourcePageUrl { get; set; }
+    public string? LicenseName { get; set; }
+    public string? LicenseUrl { get; set; }
     public int SortOrder { get; set; }
     public DateTime CreatedAt { get; set; }
 

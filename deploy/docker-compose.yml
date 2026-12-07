@@ -57,8 +57,15 @@ services:
       Media__S3__AccessKey: ${MEDIA_S3_ACCESS_KEY:-}
       Media__S3__SecretKey: ${MEDIA_S3_SECRET_KEY:-}
       Media__S3__ForcePathStyle: ${MEDIA_S3_FORCE_PATH_STYLE:-true}
+      MEDIA_ALLOWED_HOSTS: ${MEDIA_ALLOWED_HOSTS:-}
       Media__AllowedHosts__0: upload.wikimedia.org
       Media__AllowedHosts__1: thumb.wikimedia.org
+      Media__AllowedHosts__2: live.staticflickr.com
+      Media__AllowedHosts__3: inaturalist-open-data.s3.amazonaws.com
+      Media__AllowedHosts__4: images.rawpixel.com
+      Media__AllowedHosts__5: cdn.stocksnap.io
+      Media__AllowedHosts__6: collections.museumsvictoria.com.au
+      Media__AllowedHosts__7: ids.si.edu
       Media__Widths__0: "480"
       Media__Widths__1: "960"
       Media__Widths__2: "1600"

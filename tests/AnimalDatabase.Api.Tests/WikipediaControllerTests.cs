@@ -3,6 +3,7 @@ using AnimalDatabase.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using AnimalDatabase.Api.Services;
 using System.Net;
+using System.Text.Json;
 
 namespace AnimalDatabase.Api.Tests;
 
@@ -31,6 +32,45 @@ public class WikipediaControllerTests
         var result = Assert.IsType<WikipediaImportResult>(ok.Value);
         Assert.Equal("Okapi", result.CommonName);
         Assert.Contains("search/okapi", handler.RequestedKeys);
+    }
+
+    [Fact]
+    public async Task Import_response_includes_camel_case_license_fields()
+    {
+        var (controller, handler) = Create();
+        var initialResponse = await controller.Import("okapi");
+        var initialOk = Assert.IsType<OkObjectResult>(initialResponse.Result);
+        var initialResult = Assert.IsType<WikipediaImportResult>(initialOk.Value);
+        var fileName = WikipediaImporter.FileNameFromUrl(initialResult.ImageUrl!)!;
+        handler.Override("imageinfo/Okapi", $$"""
+        {
+          "query": {
+            "pages": [{
+              "title": "File:{{fileName}}",
+              "imageinfo": [{
+                "descriptionurl": "http://commons.wikimedia.org/wiki/File:Okapi.jpg?utm_source=fixture",
+                "extmetadata": {
+                  "Artist": { "value": "Photographer / CC BY-SA 4.0" },
+                  "LicenseShortName": { "value": "CC BY-SA 4.0" },
+                  "LicenseUrl": { "value": "http://creativecommons.org/licenses/by-sa/4.0/" }
+                }
+              }]
+            }]
+          }
+        }
+        """);
+
+        var response = await controller.Import("okapi");
+
+        Assert.Contains("imageinfo/Okapi", handler.RequestedKeys);
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        var json = JsonSerializer.SerializeToElement(result, JsonSerializerOptions.Web);
+        Assert.Equal("Photographer", json.GetProperty("attribution").GetString());
+        Assert.Equal("https://commons.wikimedia.org/wiki/File:Okapi.jpg", json.GetProperty("sourcePageUrl").GetString());
+        Assert.Equal("CC BY-SA 4.0", json.GetProperty("licenseName").GetString());
+        Assert.Equal("https://creativecommons.org/licenses/by-sa/4.0/", json.GetProperty("licenseUrl").GetString());
+        Assert.Empty(handler.MissingKeys);
     }
 
     [Fact]

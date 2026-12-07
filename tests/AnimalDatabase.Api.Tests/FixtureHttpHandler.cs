@@ -71,6 +71,17 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
     {
         var query = HttpUtility.ParseQueryString(uri.Query);
 
+        if (uri.Host.Equals("api.openverse.org", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = Regex.Match(uri.AbsolutePath, @"^/v1/images/([0-9a-f-]+)/?$").Groups[1].Value;
+            return $"openverse/{id}";
+        }
+
+        if (uri.Host.Equals("commons.wikimedia.org", StringComparison.OrdinalIgnoreCase))
+        {
+            return "commons/" + Clean(query["titles"] ?? string.Empty);
+        }
+
         if (uri.Host.Equals("eol.org", StringComparison.OrdinalIgnoreCase))
         {
             if (uri.AbsolutePath.StartsWith("/api/search/", StringComparison.Ordinal))

@@ -18,6 +18,7 @@ builder.Services.AddSingleton<IAnimalRepository>(sp => sp.GetRequiredService<Ani
 builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();
 builder.Services.AddSingleton<IImageMediaStore, ImageMediaStore>();
+builder.Services.AddSingleton<IImageLicenseBackfillStore, ImageLicenseBackfillStore>();
 var mediaWorkerEnabled = builder.Configuration.GetValue<bool>("Media:WorkerEnabled") &&
                          !builder.Environment.IsEnvironment("Testing");
 builder.Services.AddSingleton(new MediaWorkQueue(mediaWorkerEnabled));
@@ -27,7 +28,10 @@ builder.Services.AddOptions<MediaSettings>()
     .Bind(builder.Configuration.GetSection(MediaSettings.SectionName))
     .PostConfigure(settings =>
     {
-        var allowedHosts = builder.Configuration.GetSection("Media:AllowedHosts").Get<string[]>();
+        var allowedHostsText = builder.Configuration["MEDIA_ALLOWED_HOSTS"];
+        var allowedHosts = string.IsNullOrWhiteSpace(allowedHostsText)
+            ? builder.Configuration.GetSection("Media:AllowedHosts").Get<string[]>()
+            : allowedHostsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (allowedHosts is { Length: > 0 })
         {
             settings.AllowedHosts = allowedHosts;
@@ -67,6 +71,20 @@ builder.Services.AddHttpClient<WikipediaImporter>(client =>
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
     client.Timeout = TimeSpan.FromSeconds(15);
 });
+builder.Services.AddHttpClient("image-credits", client =>
+{
+    client.BaseAddress = new Uri("https://api.openverse.org/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddTransient<ImageCreditLookup>(sp => new ImageCreditLookup(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("image-credits"),
+    sp.GetRequiredService<MediaSettings>()));
+builder.Services.AddTransient<IImageCreditLookup>(sp => sp.GetRequiredService<ImageCreditLookup>());
+builder.Services.AddSingleton<ImageLicenseBackfillWorker>();
+builder.Services.AddSingleton<IImageLicenseBackfill>(sp => sp.GetRequiredService<ImageLicenseBackfillWorker>());
+builder.Services.AddHostedService<ImageLicenseBackfillWorker>(sp => sp.GetRequiredService<ImageLicenseBackfillWorker>());
 
 builder.Services.AddHttpClient<EolClient>(client =>
 {

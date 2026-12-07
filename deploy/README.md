@@ -360,9 +360,11 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 | `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                      |
 | `Database/animal_leg_span.sql`        | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                      |
 | `Database/image_media.sql`            | Adds the URL-keyed image conversion and storage metadata table            |
+| `Database/image_licenses.sql`         | Adds `animal_images.license_name` and `license_url`                      |
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and deploying this API version.
 Run `Database/image_media.sql` locally first and check `SHOW CREATE TABLE image_media;`. Apply it to the live database only after a backup and Leo's explicit approval; the current API ignores the new table, but it must exist before this API version starts.
+Run `Database/image_licenses.sql` locally first and confirm both nullable columns exist on `animal_images`. After a live backup and Leo's explicit approval, run it on the live database before this API starts; deploy this API before the matching UI.
 Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backup and explicit approval, and deploy this API before the UI. Export missing IDs with `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill SQL, then apply it manually.
 Run `Database/animal_wingspan.sql` locally first; apply it live only after a backup and Leo's explicit approval, then deploy this API before the UI.
 Run `Database/animal_leg_span.sql` locally first and confirm `SHOW COLUMNS FROM animals LIKE 'leg_span%'` shows both nullable `DECIMAL(10,2)` columns. After a live backup and Leo's explicit approval, run it on the live database before the API starts; the old API ignores the added columns. Deploy this API with `redeploy.ps1` before the UI, then verify `/api/animals/14` returns both fields as null and the old UI still works. Cached old UI edits after values are entered clear them, so hard-refresh after the UI deploy. Rollback: before the UI, redeploy the previous API and leave the columns; after the UI, roll back the UI then the API. Dropping columns is optional only after a fresh backup and Leo's explicit approval, never as rollback.
@@ -376,6 +378,21 @@ WHERE a.habitat_type IS NOT NULL AND h.animal_id IS NULL;
 ```
 
 Merge the matching UI branch `feat/multiple-habitat-types` together with this API branch and deploy both together with `redeploy.ps1`, because the API now only speaks `habitatTypes`. Future data scripts must write to `animal_habitat_types`, not `animals.habitat_type`.
+
+### Photo licences
+
+`animal_images.license_name` and `license_url` hold the short licence name and link separately from the artist attribution. The Wikipedia importer reads `LicenseShortName` and `LicenseUrl` from Commons; saving an Openverse image page resolves it to a direct file URL and fills only empty credit fields. Openverse's long attribution sentence is not stored, and the UI formats the artist and licence separately.
+
+The tester-only `GET /api/images/lookup?url=...` endpoint accepts a Wikimedia file URL or Openverse image page; `?id=...` also accepts an Openverse UUID. ND images are rejected because the site crops photos and overlays text. Wikimedia and Openverse lookups use existing image-import rate limiting. The Openverse result is used only to discover the direct image URL and credit data; Openverse pages are never stored as image URLs.
+
+After deploying the API and before deploying the matching photo-licences UI, an admin can start or resume the one-time Wikimedia metadata backfill. `POST /api/admin/image-licenses/backfill` starts it and returns `202`; a request while one is already running returns `200`. Poll the same path with `GET` for `status`, `examined`, `filled`, `alreadyHadLicense`, `notWikimedia`, `notFound`, `failed`, `ndExisting` and `remaining`. The worker processes one image at a time, fills only empty licence fields, never changes image URLs or existing licence values, and cleans attribution only when stripping HTML or a duplicate licence suffix. `remaining` counts queued records not yet examined in the current pass and reaches zero when the pass completes; failed and not-found Wikimedia rows are counted separately and remain eligible if the backfill is started again. A null licence URL is valid when Commons has no link (for example, some Public domain entries).
+
+```bash
+curl -H "X-Admin-Key: <admin-key>" https://example.com/api/admin/image-licenses/backfill
+curl -X POST -H "X-Admin-Key: <admin-key>" https://example.com/api/admin/image-licenses/backfill
+```
+
+`Media:AllowedHosts` is an exact-host allowlist for Openverse direct file URLs. Defaults are `upload.wikimedia.org`, `thumb.wikimedia.org`, `live.staticflickr.com`, `inaturalist-open-data.s3.amazonaws.com`, `images.rawpixel.com`, `cdn.stocksnap.io`, `collections.museumsvictoria.com.au` and `ids.si.edu`. The optional `MEDIA_ALLOWED_HOSTS` setting replaces these defaults with comma-separated hostnames; do not use wildcards. Add a host only after reviewing its ownership and confirming it is appropriate for image downloads. Redirects from Openverse are not followed.
 
 ```powershell
 dotnet run --project tools/IucnTaxonIdBackfill -- --input animals-iucn-taxon-id.json --sql-out tools/iucn-taxon-id-backfill.sql [--check-urls]

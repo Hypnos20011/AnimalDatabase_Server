@@ -5,6 +5,7 @@ using System.Text.Json;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using AnimalDatabase.Api.Services;
 using AnimalDatabase.Api.Services.Media;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -72,6 +73,136 @@ public class AnimalWorkflowEndpointTests
         using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
         AssertCanonicalMeasurements(updatedDocument.RootElement, 87.65m, 98.76m, 111.11m, 222.22m, 333.33m,
             444.44m, 1.23m, 4.56m, 0.001m, 2000.005m, 1.1m, 12.9m);
+    }
+
+    [Fact]
+    public async Task Create_resolves_openverse_and_update_round_trips_image_credits()
+    {
+        const string imageId = "550e8400-e29b-41d4-a716-446655440000";
+        var handler = new FixtureHttpHandler();
+        handler.Override($"openverse/{imageId}", $$"""
+        {
+          "url": "http://live.staticflickr.com/photo.jpg",
+          "creator": "Openverse Creator",
+          "foreign_landing_url": "http://openverse.org/image/{{imageId}}",
+          "license": "by",
+          "license_version": "2.0",
+          "license_url": "http://creativecommons.org/licenses/by/2.0/"
+        }
+        """);
+        var clientHttp = new HttpClient(handler) { BaseAddress = new Uri("https://api.openverse.org/") };
+        var imageLookup = new ImageCreditLookup(clientHttp,
+            new MediaSettings { AllowedHosts = ["live.staticflickr.com"] });
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        var create = new CreateAnimalRequest
+        {
+            CommonName = "Openverse animal",
+            Images =
+            [
+                new CreateAnimalImageRequest
+                {
+                    Kind = "unspecified",
+                    Url = $"https://openverse.org/image/{imageId}"
+                }
+            ]
+        };
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(create));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id")
+            .GetInt32();
+        var createdImage = Assert.Single(repository.CreateRequests).Images;
+        Assert.Equal("https://live.staticflickr.com/photo.jpg", createdImage[0].Url);
+        Assert.Equal("Openverse Creator", createdImage[0].Attribution);
+        Assert.Equal($"https://openverse.org/image/{imageId}", createdImage[0].SourcePageUrl);
+        Assert.Equal("CC BY 2.0", createdImage[0].LicenseName);
+        Assert.Equal("https://creativecommons.org/licenses/by/2.0/", createdImage[0].LicenseUrl);
+
+        var update = new CreateAnimalRequest
+        {
+            CommonName = "Openverse animal updated",
+            Images =
+            [
+                new CreateAnimalImageRequest
+                {
+                    Kind = "unspecified",
+                    Url = createdImage[0].Url,
+                    Attribution = "Edited photographer",
+                    SourcePageUrl = createdImage[0].SourcePageUrl,
+                    LicenseName = "Entered license",
+                    LicenseUrl = createdImage[0].LicenseUrl
+                }
+            ]
+        };
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(update));
+        using var updated = await client.SendAsync(updateRequest);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        using var getImagesRequest = CreateRequest(HttpMethod.Get, $"/api/animals/{id}/images", ApiFactory.TestKey);
+        using var imagesResponse = await client.SendAsync(getImagesRequest);
+        var updatedImage = Assert.Single(await imagesResponse.Content.ReadFromJsonAsync<List<AnimalImage>>() ?? []);
+        Assert.Equal("https://live.staticflickr.com/photo.jpg", updatedImage.Url);
+        Assert.Equal("Edited photographer", updatedImage.Attribution);
+        Assert.Equal("https://openverse.org/image/" + imageId, updatedImage.SourcePageUrl);
+        Assert.Equal("Entered license", updatedImage.LicenseName);
+        Assert.Equal("https://creativecommons.org/licenses/by/2.0/", updatedImage.LicenseUrl);
+    }
+
+    [Fact]
+    public async Task Create_and_update_reject_no_derivatives_images_before_writing()
+    {
+        const string imageId = "550e8400-e29b-41d4-a716-446655440000";
+        var handler = new FixtureHttpHandler();
+        handler.Override($"openverse/{imageId}", $$"""
+        {
+          "url": "https://live.staticflickr.com/photo.jpg",
+          "license": "by-nd",
+          "license_version": "2.0"
+        }
+        """);
+        var imageLookup = new ImageCreditLookup(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings { AllowedHosts = ["live.staticflickr.com"] });
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        var requestBody = new CreateAnimalRequest
+        {
+            CommonName = "Rejected ND animal",
+            Images =
+            [
+                new CreateAnimalImageRequest
+                {
+                    Kind = "unspecified",
+                    Url = $"https://openverse.org/image/{imageId}"
+                }
+            ]
+        };
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+        using var createResponse = await client.SendAsync(createRequest);
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+        using var updateResponse = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, createResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+        Assert.Equal(ImageCreditLookup.NoDerivativesMessage,
+            await createResponse.Content.ReadAsStringAsync());
+        Assert.Equal(ImageCreditLookup.NoDerivativesMessage,
+            await updateResponse.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(repository.UpdateRequests);
+        Assert.Empty(repository.UpdatedIds);
+        Assert.Equal("Animal 1", repository.Animals[1].CommonName);
     }
 
     [Fact]
@@ -764,7 +895,7 @@ public class AnimalWorkflowEndpointTests
         private readonly WebApplicationFactory<Program> _factory;
 
         public TestHost(FakeAnimalRepository repository, ISearchRepository? searchRepository = null,
-            IMediaQueue? mediaQueue = null)
+            IMediaQueue? mediaQueue = null, IImageCreditLookup? imageCreditLookup = null)
         {
             _parent = new ApiFactory();
             _factory = _parent.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -778,6 +909,11 @@ public class AnimalWorkflowEndpointTests
                 if (mediaQueue is not null)
                 {
                     services.AddSingleton(mediaQueue);
+                }
+
+                if (imageCreditLookup is not null)
+                {
+                    services.AddSingleton(imageCreditLookup);
                 }
             }));
         }
@@ -803,6 +939,7 @@ public class AnimalWorkflowEndpointTests
         private int _nextId = 100;
 
         public Dictionary<int, Animal> Animals { get; } = [];
+        public Dictionary<int, List<AnimalImage>> Images { get; } = [];
         public IReadOnlyList<Animal> AllResult { get; set; } = [];
         public List<Role?> GetAllViewers { get; } = [];
         public List<Role?> GetByIdViewers { get; } = [];
@@ -846,7 +983,7 @@ public class AnimalWorkflowEndpointTests
             ImageViewers.Add(viewer);
             IReadOnlyList<AnimalImage> images = FindVisible(animalId, viewer) is null
                 ? Array.Empty<AnimalImage>()
-                : [new AnimalImage { Id = 1, AnimalId = animalId, Url = "https://example.test/image.jpg" }];
+                : Images.GetValueOrDefault(animalId) ?? [];
             return Task.FromResult(images);
         }
 
@@ -877,6 +1014,7 @@ public class AnimalWorkflowEndpointTests
                 SubmittedBy = submitter == Role.Admin ? "admin" : "tester"
             };
             Animals.Add(id, animal);
+            Images[id] = CopyImages(id, request.Images);
             return Task.FromResult(animal);
         }
 
@@ -895,6 +1033,7 @@ public class AnimalWorkflowEndpointTests
             }
 
             animal.CommonName = request.CommonName;
+            Images[id] = CopyImages(id, request.Images);
             animal.HabitatTypes = request.HabitatTypes.ToList();
             animal.LengthMmMin = request.LengthMmMin;
             animal.LengthMmMax = request.LengthMmMax;
@@ -911,6 +1050,21 @@ public class AnimalWorkflowEndpointTests
             UpdatedIds.Add(id);
             return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.Updated, animal));
         }
+
+        private static List<AnimalImage> CopyImages(int animalId, IEnumerable<CreateAnimalImageRequest> images) =>
+            images.Select((image, index) => new AnimalImage
+            {
+                Id = index + 1,
+                AnimalId = animalId,
+                Kind = image.Kind,
+                Url = image.Url,
+                Caption = image.Caption,
+                Attribution = image.Attribution,
+                SourcePageUrl = image.SourcePageUrl,
+                LicenseName = image.LicenseName,
+                LicenseUrl = image.LicenseUrl,
+                SortOrder = index
+            }).ToList();
 
 
         public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)

@@ -22,6 +22,8 @@ public class WikipediaImportResult
     public string? ImageUrl { get; set; }
     public string? Attribution { get; set; }
     public string? SourcePageUrl { get; set; }
+    public string? LicenseName { get; set; }
+    public string? LicenseUrl { get; set; }
     public string? SourceUrl { get; set; }
     public List<string> Warnings { get; set; } = new();
 }

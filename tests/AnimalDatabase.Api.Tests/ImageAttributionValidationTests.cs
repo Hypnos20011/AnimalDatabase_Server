@@ -35,11 +35,10 @@ public class ImageAttributionValidationTests
     }
 
     [Theory]
-    [InlineData("http://commons.wikimedia.org/wiki/File:Okapi.jpg")]
     [InlineData("javascript:alert(1)")]
     [InlineData("ftp://example.com/okapi")]
     [InlineData("commons")]
-    public void Anything_but_https_source_page_is_rejected(string sourcePageUrl)
+    public void Invalid_source_page_links_are_rejected(string sourcePageUrl)
     {
         var results = ValidateImage(sourcePageUrl);
         Assert.NotEmpty(results);
@@ -47,9 +46,23 @@ public class ImageAttributionValidationTests
     }
 
     [Fact]
+    public void Http_source_page_is_accepted_for_https_normalization()
+    {
+        Assert.Empty(ValidateImage("http://commons.wikimedia.org/wiki/File:Okapi.jpg"));
+    }
+
+    [Fact]
     public void Https_image_url_is_accepted()
     {
         Assert.Empty(ValidateImage(null, imageUrl: "https://upload.wikimedia.org/image.jpg"));
+    }
+
+    [Theory]
+    [InlineData("550e8400-e29b-41d4-a716-446655440000")]
+    [InlineData("https://openverse.org/image/550e8400-e29b-41d4-a716-446655440000")]
+    public void Openverse_ids_and_pages_are_accepted_as_image_references(string imageUrl)
+    {
+        Assert.Empty(ValidateImage(null, imageUrl: imageUrl));
     }
 
     [Theory]
@@ -92,7 +105,7 @@ public class ImageAttributionValidationTests
         HttpMethod method,
         string url,
         string imageUrl = "https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg",
-        string sourcePageUrl = "http://commons.wikimedia.org/wiki/File:Okapi.jpg")
+        string sourcePageUrl = "javascript:alert(1)")
     {
         var body = new
         {
@@ -115,7 +128,7 @@ public class ImageAttributionValidationTests
     [Theory]
     [InlineData("POST")]
     [InlineData("PUT")]
-    public async Task Api_rejects_non_https_image_source_page_on_create_and_update(string method)
+    public async Task Api_rejects_invalid_image_source_page_on_create_and_update(string method)
     {
         using var factory = new ApiFactory();
         var client = factory.CreateClient();

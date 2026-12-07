@@ -107,7 +107,7 @@ if (app.Environment.IsDevelopment())
 var mediaSettings = app.Services.GetRequiredService<MediaSettings>();
 if (app.Environment.IsDevelopment() && mediaSettings.Provider.Equals("Local", StringComparison.OrdinalIgnoreCase))
 {
-    if (OperatingSystem.IsWindows() && mediaSettings.Local.Root.Equals("/app/media", StringComparison.Ordinal))
+    if (mediaSettings.Local.Root.Equals("/app/media", StringComparison.Ordinal))
     {
         mediaSettings.Local.Root = Path.Combine(app.Environment.ContentRootPath, "media");
     }

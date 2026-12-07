@@ -271,6 +271,21 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
         Assert.Equal(3, mediaQueue.Notifications);
 
+        using var approveAgainRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{id}/approve",
+            ApiFactory.TestKey);
+        using var approveAgain = await client.SendAsync(approveAgainRequest);
+        Assert.Equal(HttpStatusCode.Conflict, approveAgain.StatusCode);
+
+        using var rejectApprovedRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{id}/reject",
+            ApiFactory.TestKey, JsonContent.Create(new { note = "Already approved" }));
+        using var rejectApproved = await client.SendAsync(rejectApprovedRequest);
+        Assert.Equal(HttpStatusCode.Conflict, rejectApproved.StatusCode);
+
+        using var testerDeleteRequest = CreateRequest(HttpMethod.Delete, $"/api/animals/{id}", ApiFactory.TesterKey);
+        using var testerDelete = await client.SendAsync(testerDeleteRequest);
+        Assert.Equal(HttpStatusCode.Forbidden, testerDelete.StatusCode);
+        Assert.Equal(3, mediaQueue.Notifications);
+
         using var invalidCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             new StringContent("""{"commonName":"Invalid photo","habitatTypes":["banana"]}""", Encoding.UTF8,
                 "application/json"));
@@ -296,6 +311,11 @@ public class AnimalWorkflowEndpointTests
             ApiFactory.TestKey, JsonContent.Create(new { note = "Not ready" }));
         using var rejected = await client.SendAsync(rejectRequest);
         Assert.Equal(HttpStatusCode.NoContent, rejected.StatusCode);
+        Assert.Equal(5, mediaQueue.Notifications);
+
+        using var unknownDeleteRequest = CreateRequest(HttpMethod.Delete, "/api/animals/999", ApiFactory.TestKey);
+        using var unknownDelete = await client.SendAsync(unknownDeleteRequest);
+        Assert.Equal(HttpStatusCode.NotFound, unknownDelete.StatusCode);
         Assert.Equal(5, mediaQueue.Notifications);
 
         using var deleteRequest = CreateRequest(HttpMethod.Delete, $"/api/animals/{id}", ApiFactory.TestKey);

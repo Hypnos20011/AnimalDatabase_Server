@@ -255,6 +255,53 @@ public class ImageMediaWorkerTests
         }
     }
 
+    [Fact]
+    public async Task Restart_resumes_a_photo_left_pending_after_a_pass_failure()
+    {
+        var root = NewTempRoot();
+        var sourcePath = WriteJpeg(root, 1000, 500);
+        var record = new ImageMediaRecord
+        {
+            Id = 1,
+            SourceUrl = "https://upload.wikimedia.org/pending.jpg",
+            Status = "pending"
+        };
+        var store = new FakeImageMediaStore([record]) { FailFirstSync = true };
+        var firstWorker = CreateWorker(root, store, new FakeMediaStorage(),
+            new FakeDownloader(sourcePath, root, new HashSet<string>()), new MediaWorkQueue(true));
+        try
+        {
+            await firstWorker.StartAsync(CancellationToken.None);
+            await store.FirstSyncFailed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await firstWorker.StopAsync(CancellationToken.None);
+
+            var resumedDownloader = new FakeDownloader(sourcePath, root, new HashSet<string>());
+            var resumedWorker = CreateWorker(root, store, new FakeMediaStorage(), resumedDownloader,
+                new MediaWorkQueue(true));
+            try
+            {
+                await resumedWorker.StartAsync(CancellationToken.None);
+                await store.PassCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await resumedWorker.StopAsync(CancellationToken.None);
+
+                Assert.Equal("ready", record.Status);
+                Assert.Single(resumedDownloader.RequestedUrls);
+                Assert.Equal(2, store.SyncCalls);
+            }
+            finally
+            {
+                await resumedWorker.StopAsync(CancellationToken.None);
+                resumedWorker.Dispose();
+            }
+        }
+        finally
+        {
+            await firstWorker.StopAsync(CancellationToken.None);
+            firstWorker.Dispose();
+            DeleteTempRoot(root);
+        }
+    }
+
     private static ImageMediaWorker CreateWorker(string root, FakeImageMediaStore store, FakeMediaStorage storage,
         FakeDownloader downloader, MediaWorkQueue queue)
     {

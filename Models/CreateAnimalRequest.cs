@@ -6,6 +6,8 @@ namespace AnimalDatabase.Api.Models;
 
 public class CreateAnimalRequest : IValidatableObject
 {
+    public const int MaxImagesPerAnimal = 10;
+
     [Required] [MaxLength(120)] public string CommonName { get; set; } = string.Empty;
 
     [MaxLength(150)] public string? ScientificName { get; set; }
@@ -81,6 +83,16 @@ public class CreateAnimalRequest : IValidatableObject
         var isTester = validationContext.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor accessor
                        && accessor.HttpContext?.Items.TryGetValue(RequireRoleAttribute.RoleItemKey, out var role) == true
                        && role is Role.Tester;
+        if (Images is null)
+        {
+            yield return new ValidationResult("Photos must be provided as an array.", [nameof(Images)]);
+        }
+        else if (Images.Count > MaxImagesPerAnimal)
+        {
+            yield return new ValidationResult($"An animal can have at most {MaxImagesPerAnimal} photos.",
+                [nameof(Images)]);
+        }
+
         if (HabitatTypes is null)
         {
             yield return new ValidationResult("Habitat types must be provided as an array.", [nameof(HabitatTypes)]);

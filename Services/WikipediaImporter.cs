@@ -241,6 +241,18 @@ public class WikipediaImporter
 
         result.ImageUrl = ChooseImage(imageTask.Result, imageInfoTask.Result, wikitext);
         FillImageAttribution(result, imageInfoTask.Result);
+        if (result.ImageUrl is not null
+            && (!string.IsNullOrWhiteSpace(result.LicenseName) || !string.IsNullOrWhiteSpace(result.LicenseUrl))
+            && !LicenseCatalog.Classify(result.LicenseName, result.LicenseUrl).Allowed)
+        {
+            var licenseName = string.IsNullOrWhiteSpace(result.LicenseName) ? "unknown" : result.LicenseName;
+            result.ImageUrl = null;
+            result.Attribution = null;
+            result.SourcePageUrl = null;
+            result.LicenseName = null;
+            result.LicenseUrl = null;
+            result.Warnings.Add($"The Wikipedia photo can't be used ({licenseName}). Add another photo.");
+        }
 
         var lead = WikipediaText.ProfileFromLead(extract);
         var funFact = WikipediaText.FindFunFact(sections, extract);

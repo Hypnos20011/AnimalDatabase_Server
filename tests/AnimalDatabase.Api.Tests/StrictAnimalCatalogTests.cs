@@ -109,6 +109,7 @@ public class StrictAnimalCatalogTests
         Assert.Null(classification.Name);
     }
 
+
     [Fact]
     public async Task Form_options_are_public_cached_and_contain_the_fixed_lists()
     {
@@ -125,6 +126,7 @@ public class StrictAnimalCatalogTests
         Assert.Equal(249, options.Countries.Count);
         Assert.Equal(11, options.HabitatTypes.Count);
         Assert.Equal(HabitatTypeCatalog.Allowed, options.HabitatTypes);
+        Assert.Equal(10, options.MaxImages);
         Assert.Equal(5, options.MaxHabitatTypes);
         Assert.Equal(12, options.MaxRangeAreas);
         Assert.Equal(50, options.MaxRangeCountries);
@@ -135,6 +137,7 @@ public class StrictAnimalCatalogTests
         List<RangeAreaOption> RangeAreas,
         List<CountryOption> Countries,
         List<string> HabitatTypes,
+        int MaxImages,
         int MaxHabitatTypes,
         int MaxRangeAreas,
         int MaxRangeCountries);

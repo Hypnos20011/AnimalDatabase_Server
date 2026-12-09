@@ -195,6 +195,9 @@ public class AnimalWorkflowEndpointTests
                 {
                     Kind = "unspecified",
                     Url = $"https://openverse.org/image/{imageId}",
+                    Attribution = "Client supplied attribution",
+                    LicenseName = "GNU Free Documentation License",
+                    LicenseUrl = "https://example.org/client-license",
                     FocusX = 50,
                     FocusY = 50
                 }
@@ -214,6 +217,7 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal($"https://openverse.org/image/{imageId}", createdImage[0].SourcePageUrl);
         Assert.Equal("CC BY 2.0", createdImage[0].LicenseName);
         Assert.Equal("https://creativecommons.org/licenses/by/2.0/", createdImage[0].LicenseUrl);
+        Assert.Equal(imageId, repository.Images[id][0].OpenverseId);
 
         var update = new CreateAnimalRequest
         {
@@ -230,8 +234,8 @@ public class AnimalWorkflowEndpointTests
                     Url = createdImage[0].Url,
                     Attribution = "Edited photographer",
                     SourcePageUrl = createdImage[0].SourcePageUrl,
-                    LicenseName = "Entered license",
-                    LicenseUrl = createdImage[0].LicenseUrl
+                    LicenseName = "cc by 4.0",
+                    LicenseUrl = "https://example.org/client-license"
                 }
             ]
         };
@@ -246,8 +250,10 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal("https://live.staticflickr.com/photo.jpg", updatedImage.Url);
         Assert.Equal("Edited photographer", updatedImage.Attribution);
         Assert.Equal("https://openverse.org/image/" + imageId, updatedImage.SourcePageUrl);
-        Assert.Equal("Entered license", updatedImage.LicenseName);
-        Assert.Equal("https://creativecommons.org/licenses/by/2.0/", updatedImage.LicenseUrl);
+        Assert.Equal("CC BY 4.0", updatedImage.LicenseName);
+        Assert.Equal("https://creativecommons.org/licenses/by/4.0/", updatedImage.LicenseUrl);
+        Assert.Equal(imageId, updatedImage.OpenverseId);
+        Assert.Single(handler.RequestedKeys);
     }
 
     [Fact]
@@ -305,6 +311,149 @@ public class AnimalWorkflowEndpointTests
         Assert.Empty(repository.UpdateRequests);
         Assert.Empty(repository.UpdatedIds);
         Assert.Equal("Animal 1", repository.Animals[1].CommonName);
+    }
+
+    [Theory]
+    [InlineData("CC BY 2.0", "https://creativecommons.org/licenses/by/2.0/", "CC BY 2.0",
+        "https://creativecommons.org/licenses/by/2.0/")]
+    [InlineData("CC BY-SA 3.0 de", "https://creativecommons.org/licenses/by-sa/3.0/de/", "CC BY-SA 3.0 de",
+        "https://creativecommons.org/licenses/by-sa/3.0/de/")]
+    [InlineData("CC0", "https://creativecommons.org/publicdomain/zero/1.0/", "CC0",
+        "https://creativecommons.org/publicdomain/zero/1.0/")]
+    [InlineData("Public domain", "", "Public domain", null)]
+    public async Task Create_persists_server_verified_license_data_for_allowed_commons_photos(
+        string licenseName, string licenseUrl, string expectedName, string? expectedUrl)
+    {
+        var handler = new FixtureHttpHandler();
+        handler.Override("commons/File_Okapi.jpg", CommonsImageInfo(licenseName, licenseUrl));
+        var imageLookup = new ImageCreditLookup(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings { AllowedHosts = ["upload.wikimedia.org"] });
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Verified licence",
+                Habitat = "Forest",
+                HabitatTypes = ["forest"],
+                RangeRegion = "Africa",
+                RangeAreas = ["africa"],
+                Images =
+                [
+                    new CreateAnimalImageRequest
+                    {
+                        Kind = "unspecified",
+                        Url = "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg",
+                        Attribution = "Client photographer",
+                        SourcePageUrl = "https://example.org/client-source",
+                        LicenseName = "GFDL 1.2",
+                        LicenseUrl = "https://www.gnu.org/licenses/fdl-1.2.html",
+                        FocusX = 45,
+                        FocusY = 55
+                    }
+                ]
+            }));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var animalId = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("id")
+            .GetInt32();
+        var image = Assert.Single(repository.Images[animalId]);
+        Assert.Equal(expectedName, image.LicenseName);
+        Assert.Equal(expectedUrl, image.LicenseUrl);
+        Assert.Equal("Photographer", image.Attribution);
+        Assert.Equal("https://commons.wikimedia.org/wiki/File:Okapi.jpg", image.SourcePageUrl);
+        Assert.Null(image.OpenverseId);
+        Assert.Single(handler.RequestedUris);
+    }
+
+    [Theory]
+    [InlineData("CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "CC BY-NC 4.0")]
+    [InlineData("GFDL 1.2", "", "GFDL 1.2")]
+    [InlineData("Attribution", "", "Attribution")]
+    [InlineData("No restrictions", "", "No restrictions")]
+    [InlineData("", "", "unknown")]
+    public async Task Create_rejects_disallowed_or_missing_licenses_without_repository_writes(
+        string licenseName, string licenseUrl, string messageName)
+    {
+        var handler = new FixtureHttpHandler();
+        handler.Override("commons/File_Okapi.jpg", CommonsImageInfo(licenseName, licenseUrl));
+        var imageLookup = new ImageCreditLookup(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings { AllowedHosts = ["upload.wikimedia.org"] });
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Rejected licence",
+                Habitat = "Forest",
+                HabitatTypes = ["forest"],
+                RangeRegion = "Africa",
+                RangeAreas = ["africa"],
+                Images =
+                [
+                    new CreateAnimalImageRequest
+                    {
+                        Kind = "unspecified",
+                        Url = "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg",
+                        LicenseName = "CC BY 4.0",
+                        LicenseUrl = "https://creativecommons.org/licenses/by/4.0/",
+                        FocusX = 50,
+                        FocusY = 50
+                    }
+                ]
+            }));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            $"This photo's licence ({messageName}) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.",
+            await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(repository.Animals);
+    }
+
+    [Fact]
+    public async Task Create_rejects_bare_third_party_photo_urls_without_repository_writes()
+    {
+        var repository = new FakeAnimalRepository();
+        var imageLookup = new ImageCreditLookup(
+            new HttpClient(new FixtureHttpHandler()) { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings { AllowedHosts = ["live.staticflickr.com"] });
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Unverified photo",
+                Habitat = "Forest",
+                HabitatTypes = ["forest"],
+                RangeRegion = "Africa",
+                RangeAreas = ["africa"],
+                Images =
+                [
+                    new CreateAnimalImageRequest
+                    {
+                        Kind = "unspecified",
+                        Url = "https://live.staticflickr.com/photo.jpg",
+                        FocusX = 50,
+                        FocusY = 50
+                    }
+                ]
+            }));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ImageCreditLookup.UnsupportedSourceMessage, await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(repository.Animals);
     }
 
     [Fact]
@@ -433,6 +582,129 @@ public class AnimalWorkflowEndpointTests
         using var clearedDocument = JsonDocument.Parse(await cleared.Content.ReadAsStringAsync());
         Assert.Empty(clearedDocument.RootElement.GetProperty("rangeAreas").EnumerateArray());
         Assert.Equal(2, repository.UpdateRequests.Count);
+    }
+
+    [Theory]
+    [InlineData(ApiFactory.TesterKey)]
+    [InlineData(ApiFactory.TestKey)]
+    public async Task Ten_photos_are_allowed_but_eleven_are_rejected_on_create_and_update(string apiKey)
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var images = Enumerable.Range(0, 10).Select(index => new CreateAnimalImageRequest
+        {
+            Kind = "unspecified",
+            Url = $"https://photos.example/{index}.jpg",
+            FocusX = 50,
+            FocusY = 50
+        }).ToList();
+        var requestBody = new CreateAnimalRequest
+        {
+            CommonName = "Ten photos",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
+            Images = images
+        };
+
+        using var optionsResponse = await client.GetAsync("/api/form-options");
+        using var optionsDocument = JsonDocument.Parse(await optionsResponse.Content.ReadAsStringAsync());
+        Assert.Equal(10, optionsDocument.RootElement.GetProperty("maxImages").GetInt32());
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", apiKey,
+            JsonContent.Create(requestBody));
+        using var created = await client.SendAsync(createRequest);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id")
+            .GetInt32();
+        Assert.Equal(10, repository.Images[id].Count);
+
+        var tooMany = new CreateAnimalRequest
+        {
+            CommonName = "Eleven photos",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
+            Images = images.Append(new CreateAnimalImageRequest
+            {
+                Kind = "unspecified",
+                Url = "https://photos.example/extra.jpg",
+                FocusX = 50,
+                FocusY = 50
+            }).ToList()
+        };
+        using var createTooManyRequest = CreateRequest(HttpMethod.Post, "/api/animals", apiKey,
+            JsonContent.Create(tooMany));
+        using var createTooMany = await client.SendAsync(createTooManyRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, createTooMany.StatusCode);
+        Assert.Contains("An animal can have at most 10 photos.", await createTooMany.Content.ReadAsStringAsync());
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", apiKey,
+            JsonContent.Create(requestBody));
+        using var updated = await client.SendAsync(updateRequest);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(10, repository.Images[id].Count);
+
+        using var updateTooManyRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", apiKey,
+            JsonContent.Create(tooMany));
+        using var updateTooMany = await client.SendAsync(updateTooManyRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, updateTooMany.StatusCode);
+        Assert.Contains("An animal can have at most 10 photos.", await updateTooMany.Content.ReadAsStringAsync());
+        Assert.Single(repository.CreateRequests);
+        Assert.Single(repository.UpdateRequests);
+    }
+
+    [Fact]
+    public async Task Update_returns_conflict_without_mutation_when_an_unchanged_photo_disappears()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Pending, "tester");
+        repository.Images[1] =
+        [
+            new AnimalImage
+            {
+                Id = 41,
+                AnimalId = 1,
+                Kind = "unspecified",
+                Url = "https://legacy.example/photo.jpg",
+                LicenseName = "GNU Free Documentation License",
+                LicenseUrl = "https://www.gnu.org/licenses/fdl-1.3.html",
+                OpenverseId = "550e8400-e29b-41d4-a716-446655440000"
+            }
+        ];
+        var originalName = repository.Animals[1].CommonName;
+        repository.RemoveImageBeforeNextUpdate = true;
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Stale edit",
+                Habitat = "Forest",
+                HabitatTypes = ["forest"],
+                RangeRegion = "Africa",
+                Images =
+                [
+                    new CreateAnimalImageRequest
+                    {
+                        Kind = "unspecified",
+                        Url = "https://legacy.example/photo.jpg",
+                        Attribution = "Edited photographer",
+                        LicenseName = "GNU Free Documentation License"
+                    }
+                ]
+            }));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("The photos changed while you were editing. Reload and try again.",
+            await response.Content.ReadAsStringAsync());
+        Assert.Equal(originalName, repository.Animals[1].CommonName);
+        Assert.Empty(repository.UpdatedIds);
     }
 
     [Fact]
@@ -609,6 +881,54 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.UpdateRequests);
+    }
+
+    [Fact]
+    public async Task Create_and_update_fail_without_writes_when_openverse_cannot_be_checked()
+    {
+        const string imageId = "550e8400-e29b-41d4-a716-446655440000";
+        var handler = new FixtureHttpHandler();
+        handler.FailNext($"openverse/{imageId}", HttpStatusCode.InternalServerError);
+        handler.FailNext($"openverse/{imageId}", HttpStatusCode.InternalServerError);
+        var imageLookup = new ImageCreditLookup(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings { AllowedHosts = ["live.staticflickr.com"] });
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Pending, "tester");
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        var requestBody = new CreateAnimalRequest
+        {
+            CommonName = "Unavailable image source",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            Images =
+            [
+                new CreateAnimalImageRequest
+                {
+                    Kind = "unspecified",
+                    Url = $"https://openverse.org/image/{imageId}",
+                    FocusX = 50,
+                    FocusY = 50
+                }
+            ]
+        };
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            JsonContent.Create(requestBody));
+        using var created = await client.SendAsync(createRequest);
+        Assert.Equal(HttpStatusCode.BadGateway, created.StatusCode);
+        Assert.Equal(ImageCreditLookup.LicenseCheckUnavailableMessage, await created.Content.ReadAsStringAsync());
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
+            JsonContent.Create(requestBody));
+        using var updated = await client.SendAsync(updateRequest);
+        Assert.Equal(HttpStatusCode.BadGateway, updated.StatusCode);
+        Assert.Equal(ImageCreditLookup.LicenseCheckUnavailableMessage, await updated.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(repository.UpdateRequests);
+        Assert.Equal("Animal 1", repository.Animals[1].CommonName);
     }
 
     [Fact]
@@ -1411,9 +1731,28 @@ public class AnimalWorkflowEndpointTests
         public void Enqueue(int animalId) => AnimalIds.Add(animalId);
     }
 
+    private static string CommonsImageInfo(string? licenseName, string? licenseUrl) =>
+        $$"""
+        {
+          "query": {
+            "pages": [{
+              "imageinfo": [{
+                "descriptionurl": "https://commons.wikimedia.org/wiki/File:Okapi.jpg",
+                "extmetadata": {
+                  "Artist": { "value": "Photographer" },
+                  "LicenseShortName": { "value": "{{licenseName}}" },
+                  "LicenseUrl": { "value": "{{licenseUrl}}" }
+                }
+              }]
+            }]
+          }
+        }
+        """;
+
     private sealed class FakeAnimalRepository : IAnimalRepository
     {
         private int _nextId = 100;
+        private int _nextImageId = 1;
 
         public Dictionary<int, Animal> Animals { get; } = [];
         public Dictionary<int, List<AnimalImage>> Images { get; } = [];
@@ -1424,6 +1763,7 @@ public class AnimalWorkflowEndpointTests
         public List<Role> CreateRoles { get; } = [];
         public List<Role> UpdateRoles { get; } = [];
         public List<int> UpdatedIds { get; } = [];
+        public bool RemoveImageBeforeNextUpdate { get; set; }
         public List<CreateAnimalRequest> CreateRequests { get; } = [];
         public List<CreateAnimalRequest> UpdateRequests { get; } = [];
         public List<bool> DeleteTesterOnlyFlags { get; } = [];
@@ -1484,7 +1824,7 @@ public class AnimalWorkflowEndpointTests
         }
 
 
-        public Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter)
+        public Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter)
         {
             CreateRequests.Add(request);
             CreateRoles.Add(submitter);
@@ -1517,12 +1857,13 @@ public class AnimalWorkflowEndpointTests
                 SubmittedBy = submitter == Role.Admin ? "admin" : "tester"
             };
             Animals.Add(id, animal);
-            Images[id] = CopyImages(id, request.Images);
+            Images[id] = CopyImages(id, images);
             SetThumbnailFocus(animal);
             return Task.FromResult(animal);
         }
 
-        public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, Role editor)
+        public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role editor)
         {
             UpdateRequests.Add(request);
             UpdateRoles.Add(editor);
@@ -1534,6 +1875,20 @@ public class AnimalWorkflowEndpointTests
             if (editor == Role.Tester && animal.Status != AnimalStatus.Pending)
             {
                 return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.Forbidden, null));
+            }
+
+            var existingImages = Images.GetValueOrDefault(id) ?? [];
+            if (RemoveImageBeforeNextUpdate && existingImages.Count > 0)
+            {
+                existingImages.RemoveAt(0);
+                RemoveImageBeforeNextUpdate = false;
+            }
+
+            if (images.Any(image => image.Id != 0
+                                    && !existingImages.Any(existing => existing.Id == image.Id
+                                        && AnimalImageIdentity.Matches(image.Url, existing.Url))))
+            {
+                return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.PhotosChanged, null));
             }
 
             animal.CommonName = request.CommonName;
@@ -1554,7 +1909,7 @@ public class AnimalWorkflowEndpointTests
                 animal.IucnRedListVersion = null;
             }
 
-            Images[id] = CopyImages(id, request.Images);
+            Images[id] = CopyImages(id, images);
             SetThumbnailFocus(animal);
             animal.HabitatTypes = request.HabitatTypes.ToList();
             animal.LengthMmMin = request.LengthMmMin;
@@ -1573,10 +1928,10 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.Updated, animal));
         }
 
-        private static List<AnimalImage> CopyImages(int animalId, IEnumerable<CreateAnimalImageRequest> images) =>
+        private List<AnimalImage> CopyImages(int animalId, IEnumerable<AnimalImage> images) =>
             images.Select((image, index) => new AnimalImage
             {
-                Id = index + 1,
+                Id = _nextImageId++,
                 AnimalId = animalId,
                 Kind = image.Kind,
                 Url = image.Url,
@@ -1585,6 +1940,7 @@ public class AnimalWorkflowEndpointTests
                 SourcePageUrl = image.SourcePageUrl,
                 LicenseName = image.LicenseName,
                 LicenseUrl = image.LicenseUrl,
+                OpenverseId = image.OpenverseId,
                 FocusX = image.FocusX,
                 FocusY = image.FocusY,
                 SortOrder = index

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Amazon.S3;
 using AnimalDatabase.Api.Data;
 using Microsoft.Extensions.Options;
@@ -7,13 +8,13 @@ namespace AnimalDatabase.Api.Services.Media;
 
 public sealed class ImageMediaWorker : BackgroundService
 {
-    private readonly MediaSettings _settings;
-    private readonly IImageMediaStore _store;
-    private readonly IMediaStorage _storage;
     private readonly IImageDownloader _downloader;
+    private readonly ILogger<ImageMediaWorker> _logger;
     private readonly ImagePipeline _pipeline;
     private readonly MediaWorkQueue _queue;
-    private readonly ILogger<ImageMediaWorker> _logger;
+    private readonly MediaSettings _settings;
+    private readonly IMediaStorage _storage;
+    private readonly IImageMediaStore _store;
 
     public ImageMediaWorker(IOptions<MediaSettings> settings, IImageMediaStore store, IMediaStorage storage,
         IImageDownloader downloader, ImagePipeline pipeline, MediaWorkQueue queue,
@@ -70,6 +71,7 @@ public sealed class ImageMediaWorker : BackgroundService
         {
             await RequeueMissingVariantsAsync(cancellationToken);
         }
+
         var due = await _store.GetDueAsync(cancellationToken);
         var completed = 0;
         var failed = 0;
@@ -83,7 +85,8 @@ public sealed class ImageMediaWorker : BackgroundService
                 var processed = await ProcessOneAsync(record, cancellationToken);
                 await _store.MarkReadyAsync(record.Id, processed, cancellationToken);
                 completed++;
-                _logger.LogInformation("Image media item {ImageId} finished with status {Status}, {Bytes} bytes, in {ElapsedMs} ms.",
+                _logger.LogInformation(
+                    "Image media item {ImageId} finished with status {Status}, {Bytes} bytes, in {ElapsedMs} ms.",
                     record.Id, "ready", processed.BytesTotal, itemTimer.ElapsedMilliseconds);
                 _logger.LogDebug("Image media item {ImageId} wrote {VariantCount} variants.",
                     record.Id, processed.VariantWidths.Split(',').Length);
@@ -100,7 +103,8 @@ public sealed class ImageMediaWorker : BackgroundService
                 await _store.MarkFailureAsync(record.Id, error, transient, _settings.MaxAttempts,
                     failure?.RetryAfter, record.Attempts, cancellationToken);
                 failed++;
-                _logger.LogInformation("Image media item {ImageId} finished with status {Status}, {Bytes} bytes, in {ElapsedMs} ms.",
+                _logger.LogInformation(
+                    "Image media item {ImageId} finished with status {Status}, {Bytes} bytes, in {ElapsedMs} ms.",
                     record.Id, transient && record.Attempts + 1 < _settings.MaxAttempts ? "pending" : "failed",
                     0, itemTimer.ElapsedMilliseconds);
                 _logger.LogWarning("Image media item {ImageId} failed after {ElapsedMs} ms: {FailureReason}.",
@@ -114,7 +118,8 @@ public sealed class ImageMediaWorker : BackgroundService
         }
 
         var summary = await _store.GetSummaryAsync(cancellationToken);
-        _logger.LogInformation("Image media pass completed: {ProcessedCount} processed, {ReadyCount} ready, {FailedCount} failed, {PendingCount} pending in {ElapsedMs} ms.",
+        _logger.LogInformation(
+            "Image media pass completed: {ProcessedCount} processed, {ReadyCount} ready, {FailedCount} failed, {PendingCount} pending in {ElapsedMs} ms.",
             completed + failed, summary.Ready, summary.Failed, summary.Pending, timer.ElapsedMilliseconds);
     }
 
@@ -191,7 +196,8 @@ public sealed class ImageMediaWorker : BackgroundService
                     .Distinct();
                 foreach (var width in widths)
                 {
-                    await _storage.DeleteAsync(MediaPresentationFactory.ObjectKey(group.Key!, width), cancellationToken);
+                    await _storage.DeleteAsync(MediaPresentationFactory.ObjectKey(group.Key!, width),
+                        cancellationToken);
                 }
             }
         }
@@ -208,12 +214,15 @@ public sealed class ImageMediaWorker : BackgroundService
         }
     }
 
-    private static bool IsTransient(Exception exception) => exception switch
+    private static bool IsTransient(Exception exception)
     {
-        IOException or TimeoutException or HttpRequestException => true,
-        AmazonS3Exception s3Exception => s3Exception.StatusCode == System.Net.HttpStatusCode.RequestTimeout ||
-                                         s3Exception.StatusCode == System.Net.HttpStatusCode.TooManyRequests ||
-                                         (int)s3Exception.StatusCode >= 500,
-        _ => false
-    };
+        return exception switch
+        {
+            IOException or TimeoutException or HttpRequestException => true,
+            AmazonS3Exception s3Exception => s3Exception.StatusCode == HttpStatusCode.RequestTimeout ||
+                                             s3Exception.StatusCode == HttpStatusCode.TooManyRequests ||
+                                             (int)s3Exception.StatusCode >= 500,
+            _ => false
+        };
+    }
 }

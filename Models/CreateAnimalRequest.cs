@@ -14,29 +14,41 @@ public class CreateAnimalRequest : IValidatableObject
 
     public bool IsDomesticated { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? LengthMmMin { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? LengthMmMin { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? LengthMmMax { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? LengthMmMax { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? WingspanMmMin { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? WingspanMmMin { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? WingspanMmMax { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? WingspanMmMax { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? LegSpanMmMin { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? LegSpanMmMin { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? LegSpanMmMax { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? LegSpanMmMax { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? HeightMmMin { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? HeightMmMin { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)] public decimal? HeightMmMax { get; set; }
+    [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
+    public decimal? HeightMmMax { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999999.999", ParseLimitsInInvariantCulture = true)] public decimal? WeightGramsMin { get; set; }
+    [Range(typeof(decimal), "0", "9999999999.999", ParseLimitsInInvariantCulture = true)]
+    public decimal? WeightGramsMin { get; set; }
 
-    [Range(typeof(decimal), "0", "9999999999.999", ParseLimitsInInvariantCulture = true)] public decimal? WeightGramsMax { get; set; }
+    [Range(typeof(decimal), "0", "9999999999.999", ParseLimitsInInvariantCulture = true)]
+    public decimal? WeightGramsMax { get; set; }
 
-    [Range(typeof(decimal), "0", "99999.9", ParseLimitsInInvariantCulture = true)] public decimal? LifespanMonthsMin { get; set; }
+    [Range(typeof(decimal), "0", "99999.9", ParseLimitsInInvariantCulture = true)]
+    public decimal? LifespanMonthsMin { get; set; }
 
-    [Range(typeof(decimal), "0", "99999.9", ParseLimitsInInvariantCulture = true)] public decimal? LifespanMonthsMax { get; set; }
+    [Range(typeof(decimal), "0", "99999.9", ParseLimitsInInvariantCulture = true)]
+    public decimal? LifespanMonthsMax { get; set; }
 
     [MaxLength(40)]
     [AllowedValues("least concern", "near threatened", "vulnerable", "endangered", "critically endangered",

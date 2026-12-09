@@ -2,8 +2,8 @@ namespace AnimalDatabase.Api.Services.Media;
 
 public sealed class LocalMediaStorage : IMediaStorage
 {
-    private readonly string _root;
     private readonly string _publicBaseUrl;
+    private readonly string _root;
 
     public LocalMediaStorage(MediaSettings settings)
     {
@@ -11,7 +11,10 @@ public sealed class LocalMediaStorage : IMediaStorage
         _publicBaseUrl = settings.PublicBaseUrl;
     }
 
-    public string GetPublicUrl(string objectKey) => MediaPublicUrlBuilder.Build(_publicBaseUrl, objectKey);
+    public string GetPublicUrl(string objectKey)
+    {
+        return MediaPublicUrlBuilder.Build(_publicBaseUrl, objectKey);
+    }
 
     public async Task WriteAsync(string objectKey, Stream content, long contentLength,
         CancellationToken cancellationToken)

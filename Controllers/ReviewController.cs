@@ -12,8 +12,8 @@ namespace AnimalDatabase.Api.Controllers;
 [RequireRole(Role.Admin)]
 public class ReviewController : ControllerBase
 {
-    private readonly IAnimalRepository _repository;
     private readonly IMediaQueue _mediaQueue;
+    private readonly IAnimalRepository _repository;
 
     public ReviewController(IAnimalRepository repository, IMediaQueue mediaQueue)
     {
@@ -49,7 +49,8 @@ public class ReviewController : ControllerBase
     [HttpPost("{id:int}/reject")]
     public async Task<IActionResult> Reject(
         int id,
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RejectAnimalRequest? request)
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]
+        RejectAnimalRequest? request)
     {
         var result = await _repository.RejectAsync(id, request?.Note?.Trim());
         if (result.Status == AnimalReviewStatus.Done)

@@ -60,6 +60,7 @@ if (mediaWorkerEnabled)
 {
     builder.Services.AddHostedService<ImageMediaWorker>();
 }
+
 builder.Services.AddSingleton(new AnAgeSource(Path.Combine(AppContext.BaseDirectory, "Data", "Reference",
     "anage_data.txt")));
 builder.Services.AddSingleton(new SeaLifeBaseSource(
@@ -84,7 +85,8 @@ builder.Services.AddTransient<ImageCreditLookup>(sp => new ImageCreditLookup(
 builder.Services.AddTransient<IImageCreditLookup>(sp => sp.GetRequiredService<ImageCreditLookup>());
 builder.Services.AddSingleton<ImageLicenseBackfillWorker>();
 builder.Services.AddSingleton<IImageLicenseBackfill>(sp => sp.GetRequiredService<ImageLicenseBackfillWorker>());
-builder.Services.AddHostedService<ImageLicenseBackfillWorker>(sp => sp.GetRequiredService<ImageLicenseBackfillWorker>());
+builder.Services.AddHostedService<ImageLicenseBackfillWorker>(sp =>
+    sp.GetRequiredService<ImageLicenseBackfillWorker>());
 
 builder.Services.AddHttpClient<EolClient>(client =>
 {

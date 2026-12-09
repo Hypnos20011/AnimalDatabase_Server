@@ -26,6 +26,7 @@ public static partial class WikimediaSourceUri
         }.Uri;
     }
 
-    [GeneratedRegex("^/wikipedia/(?<project>[^/]+)/thumb/(?<first>[^/]+)/(?<second>[^/]+)/(?<file>[^/]+)/\\d+px-[^/]+$")]
+    [GeneratedRegex(
+        "^/wikipedia/(?<project>[^/]+)/thumb/(?<first>[^/]+)/(?<second>[^/]+)/(?<file>[^/]+)/\\d+px-[^/]+$")]
     private static partial Regex ThumbnailPath();
 }

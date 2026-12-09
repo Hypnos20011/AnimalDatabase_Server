@@ -55,7 +55,8 @@ public class AnimalRepository : IAnimalRepository
     public async Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<Animal>($"{SelectAnimals} WHERE a.status IN @Statuses ORDER BY common_name",
+        var rows = await connection.QueryAsync<Animal>(
+            $"{SelectAnimals} WHERE a.status IN @Statuses ORDER BY common_name",
             new { Statuses = AnimalVisibility.StatusesFor(viewer) });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
@@ -228,18 +229,6 @@ public class AnimalRepository : IAnimalRepository
         return animals;
     }
 
-    private void SetThumbnails(IEnumerable<Animal> animals)
-    {
-        foreach (var animal in animals)
-        {
-            SetThumbnail(animal);
-        }
-    }
-
-    private void SetThumbnail(Animal animal) => animal.Thumbnail = MediaPresentationFactory.Create(
-        animal.ThumbnailContentHash, animal.ThumbnailVariantWidths, animal.ThumbnailWidth, animal.ThumbnailHeight,
-        _mediaStorage);
-
 
     public async Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)
     {
@@ -282,6 +271,21 @@ public class AnimalRepository : IAnimalRepository
             "UPDATE animals SET status = 'rejected', reviewed_at = CURRENT_TIMESTAMP, review_note = @Note WHERE id = @Id AND status = 'pending'",
             new { Id = id, Note = trimmedNote });
         return await GetReviewResultAsync(connection, id, affected);
+    }
+
+    private void SetThumbnails(IEnumerable<Animal> animals)
+    {
+        foreach (var animal in animals)
+        {
+            SetThumbnail(animal);
+        }
+    }
+
+    private void SetThumbnail(Animal animal)
+    {
+        animal.Thumbnail = MediaPresentationFactory.Create(
+            animal.ThumbnailContentHash, animal.ThumbnailVariantWidths, animal.ThumbnailWidth, animal.ThumbnailHeight,
+            _mediaStorage);
     }
 
     private static async Task<AnimalReviewResult> GetReviewResultAsync(MySqlConnection connection, int id, int affected)
@@ -381,14 +385,16 @@ public class AnimalRepository : IAnimalRepository
 
     internal static IReadOnlyList<AnimalHabitatTypeRow> BuildHabitatTypeRows(
         int animalId,
-        IReadOnlyList<string> habitatTypes) =>
-        habitatTypes.Select((habitatType, sortOrder) => new AnimalHabitatTypeRow
-        {
-            AnimalId = animalId,
-            HabitatType = habitatType,
-            SortOrder = sortOrder
-        })
+        IReadOnlyList<string> habitatTypes)
+    {
+        return habitatTypes.Select((habitatType, sortOrder) => new AnimalHabitatTypeRow
+            {
+                AnimalId = animalId,
+                HabitatType = habitatType,
+                SortOrder = sortOrder
+            })
             .ToList();
+    }
 
     private static async Task LoadHabitatTypesAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
     {
@@ -423,7 +429,6 @@ public class AnimalRepository : IAnimalRepository
                 transaction);
         }
     }
-
 }
 
 internal sealed class AnimalHabitatTypeRow

@@ -23,6 +23,7 @@ public sealed class IucnTaxonIdLookup
 {
     private const string UserAgent =
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)";
+
     private const string SpeciesRank = "Q7432";
     private readonly HttpClient _http;
     private readonly TimeSpan _requestDelay;
@@ -94,7 +95,8 @@ public sealed class IucnTaxonIdLookup
         string scientificName,
         CancellationToken cancellationToken)
     {
-        var query = $"SELECT DISTINCT ?item ?rank ?taxonId WHERE {{ ?item wdt:P225 \"{EscapeSparql(scientificName)}\" . OPTIONAL {{ ?item wdt:P105 ?rank . }} OPTIONAL {{ ?item wdt:P627 ?taxonId . }} }}";
+        var query =
+            $"SELECT DISTINCT ?item ?rank ?taxonId WHERE {{ ?item wdt:P225 \"{EscapeSparql(scientificName)}\" . OPTIONAL {{ ?item wdt:P105 ?rank . }} OPTIONAL {{ ?item wdt:P627 ?taxonId . }} }}";
         using var document = await GetJsonAsync(
             $"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}",
             cancellationToken);
@@ -140,8 +142,9 @@ public sealed class IucnTaxonIdLookup
 
     private async Task<int?> FindByWikipediaAsync(string name, CancellationToken cancellationToken)
     {
-        var searchUrl = "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=8&gsrnamespace=0&prop=pageprops&ppprop=disambiguation&format=json&formatversion=2&gsrsearch="
-                        + Uri.EscapeDataString(name);
+        var searchUrl =
+            "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=8&gsrnamespace=0&prop=pageprops&ppprop=disambiguation&format=json&formatversion=2&gsrsearch="
+            + Uri.EscapeDataString(name);
         using var search = await GetJsonAsync(searchUrl, cancellationToken);
         if (search is null
             || !search.RootElement.TryGetProperty("query", out var query)
@@ -268,19 +271,24 @@ public sealed class IucnTaxonIdLookup
         int? taxonId,
         string status,
         IReadOnlyList<string> ambiguousItems,
-        string? detail) => new(
-        animal.Id,
-        animal.ScientificName,
-        animal.CommonName,
-        taxonId,
-        status,
-        ambiguousItems,
-        detail);
+        string? detail)
+    {
+        return new IucnTaxonIdReportItem(
+            animal.Id,
+            animal.ScientificName,
+            animal.CommonName,
+            taxonId,
+            status,
+            ambiguousItems,
+            detail);
+    }
 
-    private static int? ParsePositiveInt(string? value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+    private static int? ParsePositiveInt(string? value)
+    {
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
             ? parsed
             : null;
+    }
 
     private static string EscapeSparql(string value)
     {
@@ -301,23 +309,29 @@ public sealed class IucnTaxonIdLookup
         return escaped.ToString();
     }
 
-    private static string? GetBindingValue(JsonElement binding, string key) =>
-        binding.TryGetProperty(key, out var value) ? GetString(value, "value") : null;
+    private static string? GetBindingValue(JsonElement binding, string key)
+    {
+        return binding.TryGetProperty(key, out var value) ? GetString(value, "value") : null;
+    }
 
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
+    private static string? GetString(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
-    private static int GetInt(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt32(out var number)
+    private static int GetInt(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.Number
+               && value.TryGetInt32(out var number)
             ? number
             : int.MaxValue;
+    }
 
     private sealed record WikidataCandidate(string ItemId, bool IsSpecies, int? TaxonId);
 }

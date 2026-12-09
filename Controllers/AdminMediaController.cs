@@ -10,8 +10,8 @@ namespace AnimalDatabase.Api.Controllers;
 [RequireRole(Role.Admin)]
 public sealed class AdminMediaController : ControllerBase
 {
-    private readonly IImageMediaStore _store;
     private readonly IMediaQueue _queue;
+    private readonly IImageMediaStore _store;
 
     public AdminMediaController(IImageMediaStore store, IMediaQueue queue)
     {

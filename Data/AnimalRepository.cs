@@ -17,7 +17,6 @@ public class AnimalRepository : IAnimalRepository
         "a.scientific_name," +
         " a.family," +
         " a.taxonomic_class," +
-        " a.is_domesticated," +
         "a.length_mm_min," +
         " a.length_mm_max," +
         " a.wingspan_mm_min," +
@@ -31,12 +30,14 @@ public class AnimalRepository : IAnimalRepository
         " a.lifespan_months_min," +
         " a.lifespan_months_max,a.iucn_status, a.iucn_taxon_id," +
         " a.iucn_status_source, a.iucn_assessment_id, a.iucn_assessment_year, a.iucn_red_list_version," +
+        " a.unknown_facts AS unknown_facts_json," +
         " a.habitat," +
         " a.range_region," +
         " a.profile," +
         "a.source_url, " +
         "a.status, a.submitted_by, a.reviewed_at, a.review_note, " +
-        "ti.url AS thumbnail_url, tm.content_hash AS thumbnail_content_hash, " +
+        "ti.url AS thumbnail_url, ti.focus_x AS thumbnail_focus_x, ti.focus_y AS thumbnail_focus_y, " +
+        "tm.content_hash AS thumbnail_content_hash, " +
         "tm.variant_widths AS thumbnail_variant_widths, tm.width AS thumbnail_width, " +
         "tm.height AS thumbnail_height FROM animals a " +
         "LEFT JOIN animal_images ti ON ti.id = (SELECT i.id FROM animal_images i " +
@@ -69,6 +70,8 @@ public class AnimalRepository : IAnimalRepository
             new { Statuses = AnimalVisibility.StatusesFor(viewer) });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
+        await LoadRangeAreasAsync(connection, animals);
+        await LoadRangeCountriesAsync(connection, animals);
         SetThumbnails(animals);
         return animals;
     }
@@ -85,6 +88,8 @@ public class AnimalRepository : IAnimalRepository
         }
 
         await LoadHabitatTypesAsync(connection, [animal]);
+        await LoadRangeAreasAsync(connection, [animal]);
+        await LoadRangeCountriesAsync(connection, [animal]);
         SetThumbnail(animal);
         return animal;
     }
@@ -118,6 +123,15 @@ public class AnimalRepository : IAnimalRepository
         return images;
     }
 
+    public async Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        var urls = await connection.QueryAsync<string>(
+            "SELECT url FROM animal_images WHERE animal_id = @AnimalId ORDER BY sort_order, id",
+            new { AnimalId = animalId });
+        return urls.ToList();
+    }
+
     public async Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter)
     {
         var status = submitter == Role.Admin ? AnimalStatus.Approved : AnimalStatus.Pending;
@@ -129,14 +143,14 @@ public class AnimalRepository : IAnimalRepository
         var id = await connection.ExecuteScalarAsync<int>(
             """
             INSERT INTO animals (
-                common_name, scientific_name, family, taxonomic_class, is_domesticated,
+                common_name, scientific_name, family, taxonomic_class, unknown_facts,
                 length_mm_min, length_mm_max, wingspan_mm_min, wingspan_mm_max, leg_span_mm_min, leg_span_mm_max,
                 height_mm_min, height_mm_max,
                 weight_grams_min, weight_grams_max, lifespan_months_min, lifespan_months_max,
                 iucn_status, iucn_taxon_id, habitat, range_region, profile, source_url,
                 status, submitted_by, reviewed_at)
             VALUES (
-                @CommonName, @ScientificName, @Family, @TaxonomicClass, @IsDomesticated,
+                @CommonName, @ScientificName, @Family, @TaxonomicClass, @UnknownFactsJson,
                 @LengthMmMin, @LengthMmMax, @WingspanMmMin, @WingspanMmMax, @LegSpanMmMin, @LegSpanMmMax,
                 @HeightMmMin, @HeightMmMax,
                 @WeightGramsMin, @WeightGramsMax, @LifespanMonthsMin, @LifespanMonthsMax,
@@ -149,6 +163,8 @@ public class AnimalRepository : IAnimalRepository
 
         await InsertImagesAsync(connection, transaction, id, request.Images);
         await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
+        await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
+        await InsertRangeCountriesAsync(connection, transaction, id, request.RangeCountries);
 
         await transaction.CommitAsync();
         return (await GetByIdAsync(id, Role.Admin))!;
@@ -186,7 +202,6 @@ public class AnimalRepository : IAnimalRepository
                 scientific_name = @ScientificName,
                 family = @Family,
                 taxonomic_class = @TaxonomicClass,
-                is_domesticated = @IsDomesticated,
                 length_mm_min = @LengthMmMin,
                 length_mm_max = @LengthMmMax,
                 wingspan_mm_min = @WingspanMmMin,
@@ -201,6 +216,7 @@ public class AnimalRepository : IAnimalRepository
                 lifespan_months_max = @LifespanMonthsMax,
                 iucn_status = @IucnStatus,
                 iucn_taxon_id = @IucnTaxonId,
+                unknown_facts = @UnknownFactsJson,
                 habitat = @Habitat,
                 range_region = @RangeRegion,
                 profile = @Profile,
@@ -220,6 +236,16 @@ public class AnimalRepository : IAnimalRepository
             new { Id = id },
             transaction);
         await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
+        await connection.ExecuteAsync(
+            "DELETE FROM animal_range_areas WHERE animal_id = @Id",
+            new { Id = id },
+            transaction);
+        await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
+        await connection.ExecuteAsync(
+            "DELETE FROM animal_range_countries WHERE animal_id = @Id",
+            new { Id = id },
+            transaction);
+        await InsertRangeCountriesAsync(connection, transaction, id, request.RangeCountries);
 
         await transaction.CommitAsync();
         return new AnimalWriteResult(
@@ -235,6 +261,8 @@ public class AnimalRepository : IAnimalRepository
             new { Status = AnimalStatus.Pending });
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
+        await LoadRangeAreasAsync(connection, animals);
+        await LoadRangeCountriesAsync(connection, animals);
         SetThumbnails(animals);
         return animals;
     }
@@ -319,7 +347,6 @@ public class AnimalRepository : IAnimalRepository
         parameters.Add("ScientificName", request.ScientificName);
         parameters.Add("Family", request.Family);
         parameters.Add("TaxonomicClass", request.TaxonomicClass);
-        parameters.Add("IsDomesticated", request.IsDomesticated);
         parameters.Add("LengthMmMin", request.LengthMmMin);
         parameters.Add("LengthMmMax", request.LengthMmMax);
         parameters.Add("WingspanMmMin", request.WingspanMmMin);
@@ -334,6 +361,9 @@ public class AnimalRepository : IAnimalRepository
         parameters.Add("LifespanMonthsMax", request.LifespanMonthsMax);
         parameters.Add("IucnStatus", request.IucnStatus);
         parameters.Add("IucnTaxonId", request.IucnTaxonId);
+        parameters.Add("UnknownFactsJson", request.UnknownFacts is { Count: > 0 }
+            ? System.Text.Json.JsonSerializer.Serialize(request.UnknownFacts)
+            : null);
         parameters.Add("Habitat", request.Habitat);
         parameters.Add("RangeRegion", request.RangeRegion);
         parameters.Add("Profile", request.Profile);
@@ -361,14 +391,17 @@ public class AnimalRepository : IAnimalRepository
             await connection.ExecuteAsync(
                 """
                 INSERT INTO animal_images (
-                    animal_id, kind, url, caption, attribution, source_page_url, license_name, license_url, sort_order)
+                    animal_id, kind, url, caption, attribution, source_page_url, license_name, license_url,
+                    focus_x, focus_y, sort_order)
                 VALUES (
-                    @AnimalId, @Kind, @Url, @Caption, @Attribution, @SourcePageUrl, @LicenseName, @LicenseUrl, @SortOrder);
+                    @AnimalId, @Kind, @Url, @Caption, @Attribution, @SourcePageUrl, @LicenseName, @LicenseUrl,
+                    @FocusX, @FocusY, @SortOrder);
                 """,
                 new
                 {
-                    AnimalId = animalId, image.Kind, Url = WikimediaUrl.Normalize(image.Url), image.Caption,
+                    AnimalId = animalId, image.Kind, Url = AnimalImageIdentity.Normalize(image.Url), image.Caption,
                     image.Attribution, image.SourcePageUrl, image.LicenseName, image.LicenseUrl,
+                    image.FocusX, image.FocusY,
                     SortOrder = sortOrder++
                 },
                 transaction);
@@ -439,11 +472,149 @@ public class AnimalRepository : IAnimalRepository
                 transaction);
         }
     }
+
+    internal static IReadOnlyDictionary<int, List<string>> GroupRangeAreas(
+        IEnumerable<int> animalIds,
+        IEnumerable<AnimalRangeAreaRow> rows)
+    {
+        var areasByAnimal = animalIds.Distinct().ToDictionary(id => id, _ => new List<string>());
+        foreach (var row in rows.OrderBy(row => row.AnimalId)
+                     .ThenBy(row => row.SortOrder)
+                     .ThenBy(row => row.Area, StringComparer.Ordinal))
+        {
+            if (areasByAnimal.TryGetValue(row.AnimalId, out var areas))
+            {
+                areas.Add(row.Area);
+            }
+        }
+
+        return areasByAnimal;
+    }
+
+    internal static IReadOnlyList<AnimalRangeAreaRow> BuildRangeAreaRows(
+        int animalId,
+        IReadOnlyList<string> areas) =>
+        areas.Select((area, sortOrder) => new AnimalRangeAreaRow
+        {
+            AnimalId = animalId,
+            Area = area,
+            SortOrder = sortOrder
+        }).ToList();
+
+    internal static IReadOnlyDictionary<int, List<string>> GroupRangeCountries(
+        IEnumerable<int> animalIds,
+        IEnumerable<AnimalRangeCountryRow> rows)
+    {
+        var countriesByAnimal = animalIds.Distinct().ToDictionary(id => id, _ => new List<string>());
+        foreach (var row in rows.OrderBy(row => row.AnimalId)
+                     .ThenBy(row => row.SortOrder)
+                     .ThenBy(row => row.CountryCode, StringComparer.Ordinal))
+        {
+            if (countriesByAnimal.TryGetValue(row.AnimalId, out var countries))
+            {
+                countries.Add(row.CountryCode);
+            }
+        }
+
+        return countriesByAnimal;
+    }
+
+    internal static IReadOnlyList<AnimalRangeCountryRow> BuildRangeCountryRows(
+        int animalId,
+        IReadOnlyList<string> countryCodes) =>
+        countryCodes.Select((countryCode, sortOrder) => new AnimalRangeCountryRow
+        {
+            AnimalId = animalId,
+            CountryCode = countryCode,
+            SortOrder = sortOrder
+        }).ToList();
+
+    private static async Task LoadRangeAreasAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
+    {
+        if (animals.Count == 0)
+        {
+            return;
+        }
+
+        var rows = await connection.QueryAsync<AnimalRangeAreaRow>(
+            "SELECT animal_id AS AnimalId, area AS Area, sort_order AS SortOrder " +
+            "FROM animal_range_areas WHERE animal_id IN @Ids ORDER BY animal_id, sort_order, area",
+            new { Ids = animals.Select(animal => animal.Id).ToArray() });
+        var areasByAnimal = GroupRangeAreas(animals.Select(animal => animal.Id), rows);
+        foreach (var animal in animals)
+        {
+            animal.RangeAreas = areasByAnimal[animal.Id];
+        }
+    }
+
+    private static async Task LoadRangeCountriesAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
+    {
+        if (animals.Count == 0)
+        {
+            return;
+        }
+
+        var rows = await connection.QueryAsync<AnimalRangeCountryRow>(
+            "SELECT animal_id AS AnimalId, country_code AS CountryCode, sort_order AS SortOrder " +
+            "FROM animal_range_countries WHERE animal_id IN @Ids ORDER BY animal_id, sort_order, country_code",
+            new { Ids = animals.Select(animal => animal.Id).ToArray() });
+        var countriesByAnimal = GroupRangeCountries(animals.Select(animal => animal.Id), rows);
+        foreach (var animal in animals)
+        {
+            animal.RangeCountries = countriesByAnimal[animal.Id];
+        }
+    }
+
+    private static async Task InsertRangeAreasAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        int animalId,
+        IReadOnlyList<string> areas)
+    {
+        foreach (var row in BuildRangeAreaRows(animalId, areas))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO animal_range_areas (animal_id, area, sort_order) " +
+                "VALUES (@AnimalId, @Area, @SortOrder)",
+                row,
+                transaction);
+        }
+    }
+
+    private static async Task InsertRangeCountriesAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        int animalId,
+        IReadOnlyList<string> countryCodes)
+    {
+        foreach (var row in BuildRangeCountryRows(animalId, countryCodes))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO animal_range_countries (animal_id, country_code, sort_order) " +
+                "VALUES (@AnimalId, @CountryCode, @SortOrder)",
+                row,
+                transaction);
+        }
+    }
 }
 
 internal sealed class AnimalHabitatTypeRow
 {
     public int AnimalId { get; set; }
     public string HabitatType { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+}
+
+internal sealed class AnimalRangeAreaRow
+{
+    public int AnimalId { get; set; }
+    public string Area { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
+}
+
+internal sealed class AnimalRangeCountryRow
+{
+    public int AnimalId { get; set; }
+    public string CountryCode { get; set; } = string.Empty;
     public int SortOrder { get; set; }
 }

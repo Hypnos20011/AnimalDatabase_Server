@@ -11,7 +11,14 @@ public class SourceUrlValidationTests
 {
     private static List<ValidationResult> Validate(string? sourceUrl)
     {
-        var request = new CreateAnimalRequest { CommonName = "Okapi", SourceUrl = sourceUrl };
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            SourceUrl = sourceUrl
+        };
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;
@@ -57,7 +64,14 @@ public class SourceUrlValidationTests
     {
         var request = new HttpRequestMessage(method, url)
         {
-            Content = JsonContent.Create(new { commonName = "Okapi", sourceUrl })
+            Content = JsonContent.Create(new
+            {
+                commonName = "Okapi",
+                habitat = "Forest",
+                habitatTypes = new[] { "forest" },
+                rangeRegion = "Africa",
+                sourceUrl
+            })
         };
         request.Headers.Add("X-Admin-Key", ApiFactory.TestKey);
         return request;

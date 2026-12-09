@@ -7,7 +7,14 @@ public class WeightValidationTests
 {
     private static List<ValidationResult> Validate(decimal weightGrams)
     {
-        var request = new CreateAnimalRequest { CommonName = "Blue whale", WeightGramsMax = weightGrams };
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Blue whale",
+            Habitat = "Ocean",
+            HabitatTypes = ["ocean"],
+            RangeRegion = "Worldwide",
+            WeightGramsMax = weightGrams
+        };
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;
@@ -28,7 +35,14 @@ public class WeightValidationTests
     [Fact]
     public void A_profile_too_long_for_the_database_is_rejected()
     {
-        var request = new CreateAnimalRequest { CommonName = "Okapi", Profile = new string('a', 20001) };
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            Profile = new string('a', 20001)
+        };
         var results = new List<ValidationResult>();
 
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
@@ -45,11 +59,13 @@ public class WeightValidationTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
             LifespanMonthsMin = min,
             LifespanMonthsMax = max
         };
         var results = new List<ValidationResult>();
-
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
 
         Assert.Equal(errors, results.Count);
@@ -61,6 +77,9 @@ public class WeightValidationTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
             LengthMmMin = 9999999.99m,
             HeightMmMax = 9999999.99m,
             WeightGramsMax = 9999999999.999m,
@@ -79,6 +98,9 @@ public class WeightValidationTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
             LengthMmMin = 10000000m,
             HeightMmMax = 10000000m,
             WeightGramsMax = 10000000000m,

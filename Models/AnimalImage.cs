@@ -13,6 +13,8 @@ public class AnimalImage
     public string? SourcePageUrl { get; set; }
     public string? LicenseName { get; set; }
     public string? LicenseUrl { get; set; }
+    public int? FocusX { get; set; }
+    public int? FocusY { get; set; }
     public int SortOrder { get; set; }
     public DateTime CreatedAt { get; set; }
 

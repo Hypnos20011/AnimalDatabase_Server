@@ -56,7 +56,6 @@ internal sealed class FakeIucnBackfillStore : IIucnBackfillStore
     {
         Id = animal.Id,
         ScientificName = animal.ScientificName,
-        IsDomesticated = animal.IsDomesticated,
         IucnStatus = animal.IucnStatus,
         IucnTaxonId = animal.IucnTaxonId,
         IucnStatusSource = animal.IucnStatusSource,

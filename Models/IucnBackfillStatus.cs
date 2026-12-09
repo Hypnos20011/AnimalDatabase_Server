@@ -11,7 +11,6 @@ public sealed class IucnBackfillStatus
     public int Updated { get; set; }
     public int StatusChanged { get; set; }
     public int ResolvedTaxonIds { get; set; }
-    public int SkippedDomesticated { get; set; }
     public int NoTaxonId { get; set; }
     public int NotAssessed { get; set; }
     public int Unmapped { get; set; }

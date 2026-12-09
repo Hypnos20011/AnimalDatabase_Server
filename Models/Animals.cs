@@ -11,8 +11,6 @@ public class Animal
     public string? Family { get; set; }
 
     public string? TaxonomicClass { get; set; }
-    public bool IsDomesticated { get; set; }
-
     public decimal? LengthMmMin { get; set; }
     public decimal? LengthMmMax { get; set; }
     public decimal? WingspanMmMin { get; set; }
@@ -40,11 +38,25 @@ public class Animal
         : null;
     public string? Habitat { get; set; }
     public List<string> HabitatTypes { get; set; } = new();
+    public List<string> RangeAreas { get; set; } = new();
+    public List<string> RangeCountries { get; set; } = new();
     public string? RangeRegion { get; set; }
+    public List<string> UnknownFacts { get; set; } = new();
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }
     public string? ThumbnailUrl { get; set; }
     public MediaPresentation? Thumbnail { get; set; }
+    public int? ThumbnailFocusX { get; set; }
+    public int? ThumbnailFocusY { get; set; }
+
+    [JsonIgnore]
+    public string? UnknownFactsJson
+    {
+        get => null;
+        set => UnknownFacts = string.IsNullOrWhiteSpace(value)
+            ? []
+            : System.Text.Json.JsonSerializer.Deserialize<List<string>>(value) ?? [];
+    }
 
     [JsonIgnore] public string? ThumbnailContentHash { get; set; }
     [JsonIgnore] public string? ThumbnailVariantWidths { get; set; }

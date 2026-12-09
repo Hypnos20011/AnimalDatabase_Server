@@ -7,7 +7,14 @@ public class IucnStatusValidationTests
 {
     private static List<ValidationResult> Validate(string? status)
     {
-        var request = new CreateAnimalRequest { CommonName = "Okapi", IucnStatus = status };
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            IucnStatus = status
+        };
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;

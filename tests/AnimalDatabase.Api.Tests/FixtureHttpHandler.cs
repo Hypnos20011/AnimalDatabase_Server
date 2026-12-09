@@ -19,6 +19,7 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
     public Exception? Failure { get; set; }
 
     private readonly Dictionary<string, Queue<HttpStatusCode>> _failures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Queue<Exception>> _exceptions = new(StringComparer.OrdinalIgnoreCase);
 
     public void Override(string key, string json) => _overrides[key] = json;
 
@@ -32,6 +33,17 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
         queue.Enqueue(status);
     }
 
+    public void ThrowNext(string key, Exception exception)
+    {
+        if (!_exceptions.TryGetValue(key, out var queue))
+        {
+            queue = new Queue<Exception>();
+            _exceptions[key] = queue;
+        }
+
+        queue.Enqueue(exception);
+    }
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (Failure is not null)
@@ -41,6 +53,7 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
 
         var key = KeyFor(request.RequestUri!);
         string? json;
+        Exception? exception = null;
         lock (_gate)
         {
             RequestedUris.Add(request.RequestUri!);
@@ -49,11 +62,22 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
             {
                 return Task.FromResult(new HttpResponseMessage(queue.Dequeue()));
             }
+
+            if (_exceptions.TryGetValue(key, out var exceptions) && exceptions.Count > 0)
+            {
+                exception = exceptions.Dequeue();
+            }
+
             json = _overrides.TryGetValue(key, out var overridden) ? overridden : ReadFixture(key);
             if (json is null)
             {
                 MissingKeys.Add(key);
             }
+        }
+
+        if (exception is not null)
+        {
+            throw exception;
         }
 
         if (json is null)

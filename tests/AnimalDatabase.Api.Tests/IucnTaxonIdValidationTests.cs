@@ -8,7 +8,14 @@ public class IucnTaxonIdValidationTests
 {
     private static List<ValidationResult> Validate(int? taxonId)
     {
-        var request = new CreateAnimalRequest { CommonName = "Okapi", IucnTaxonId = taxonId };
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            IucnTaxonId = taxonId
+        };
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;

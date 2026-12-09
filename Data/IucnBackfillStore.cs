@@ -17,7 +17,7 @@ public sealed class IucnBackfillStore : IIucnBackfillStore
     {
         await using var connection = new MySqlConnection(_connectionString);
         return await connection.QuerySingleOrDefaultAsync<IucnBackfillAnimal>(new CommandDefinition(
-            "SELECT id, scientific_name, is_domesticated, iucn_status, iucn_taxon_id, iucn_status_source, " +
+            "SELECT id, scientific_name, iucn_status, iucn_taxon_id, iucn_status_source, " +
             "iucn_assessment_id, iucn_assessment_year, iucn_red_list_version FROM animals WHERE id = @Id",
             new { Id = id }, cancellationToken: cancellationToken));
     }
@@ -27,7 +27,7 @@ public sealed class IucnBackfillStore : IIucnBackfillStore
     {
         await using var connection = new MySqlConnection(_connectionString);
         var rows = await connection.QueryAsync<IucnBackfillAnimal>(new CommandDefinition(
-            "SELECT id, scientific_name, is_domesticated, iucn_status, iucn_taxon_id, iucn_status_source, " +
+            "SELECT id, scientific_name, iucn_status, iucn_taxon_id, iucn_status_source, " +
             "iucn_assessment_id, iucn_assessment_year, iucn_red_list_version FROM animals ORDER BY id",
             cancellationToken: cancellationToken));
         return rows.AsList();

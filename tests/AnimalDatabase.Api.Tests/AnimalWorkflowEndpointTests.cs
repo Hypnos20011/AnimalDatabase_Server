@@ -47,11 +47,12 @@ public class AnimalWorkflowEndpointTests
         foreach (var existingField in new[]
                  {
                      "id", "createdAt", "updatedAt", "commonName", "scientificName", "family", "taxonomicClass",
-                     "isDomesticated", "lengthMmMin", "lengthMmMax", "wingspanMmMin", "wingspanMmMax",
+                     "lengthMmMin", "lengthMmMax", "wingspanMmMin", "wingspanMmMax",
                      "legSpanMmMin", "legSpanMmMax", "heightMmMin", "heightMmMax", "weightGramsMin",
                      "weightGramsMax", "lifespanMonthsMin", "lifespanMonthsMax", "iucnStatus", "iucnTaxonId",
-                     "habitat", "habitatTypes", "rangeRegion", "profile", "sourceUrl", "thumbnailUrl",
-                     "thumbnail", "status", "submittedBy", "reviewedAt", "reviewNote"
+                     "habitat", "habitatTypes", "rangeRegion", "rangeAreas", "rangeCountries", "unknownFacts",
+                     "profile", "sourceUrl", "thumbnailUrl", "thumbnailFocusX", "thumbnailFocusY", "thumbnail",
+                     "status", "submittedBy", "reviewedAt", "reviewNote"
                  })
         {
             Assert.True(animal.TryGetProperty(existingField, out _), $"Missing existing JSON field {existingField}.");
@@ -73,7 +74,8 @@ public class AnimalWorkflowEndpointTests
         var client = host.CreateClient();
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             new StringContent("""
-                {"commonName":"Test animal","iucnStatus":"endangered","iucnTaxonId":15951,
+                {"commonName":"Test animal","habitat":"Habitat","habitatTypes":["forest"],
+                 "rangeRegion":"Region","rangeAreas":["africa"],"iucnStatus":"endangered","iucnTaxonId":15951,
                  "iucnStatusSource":"iucn-red-list","iucnAssessmentYear":2021,"iucnRedListVersion":"2026-2"}
                 """, Encoding.UTF8, "application/json"));
 
@@ -99,6 +101,10 @@ public class AnimalWorkflowEndpointTests
         var create = new CreateAnimalRequest
         {
             CommonName = "Canonical animal",
+            Habitat = "Dense rainforest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Central Africa",
+            RangeAreas = ["africa"],
             LengthMmMin = 12.34m,
             LengthMmMax = 56.78m,
             WingspanMmMin = 78.9m,
@@ -127,6 +133,10 @@ public class AnimalWorkflowEndpointTests
         var update = new CreateAnimalRequest
         {
             CommonName = "Updated canonical animal",
+            Habitat = "Dense rainforest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Central Africa",
+            RangeAreas = ["africa"],
             LengthMmMin = 87.65m,
             LengthMmMax = 98.76m,
             WingspanMmMin = 111.11m,
@@ -175,12 +185,18 @@ public class AnimalWorkflowEndpointTests
         var create = new CreateAnimalRequest
         {
             CommonName = "Openverse animal",
+            Habitat = "Open woodland",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
             Images =
             [
                 new CreateAnimalImageRequest
                 {
                     Kind = "unspecified",
-                    Url = $"https://openverse.org/image/{imageId}"
+                    Url = $"https://openverse.org/image/{imageId}",
+                    FocusX = 50,
+                    FocusY = 50
                 }
             ]
         };
@@ -202,6 +218,10 @@ public class AnimalWorkflowEndpointTests
         var update = new CreateAnimalRequest
         {
             CommonName = "Openverse animal updated",
+            Habitat = "Open woodland",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
             Images =
             [
                 new CreateAnimalImageRequest
@@ -252,12 +272,18 @@ public class AnimalWorkflowEndpointTests
         var requestBody = new CreateAnimalRequest
         {
             CommonName = "Rejected ND animal",
+            Habitat = "Coastal forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Coast",
+            RangeAreas = ["africa"],
             Images =
             [
                 new CreateAnimalImageRequest
                 {
                     Kind = "unspecified",
-                    Url = $"https://openverse.org/image/{imageId}"
+                    Url = $"https://openverse.org/image/{imageId}",
+                    FocusX = 50,
+                    FocusY = 50
                 }
             ]
         };
@@ -288,7 +314,7 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Legacy animal","habitatTypes":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Legacy animal","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":["africa"]}""", Encoding.UTF8,
                 "application/json"));
         using var created = await client.SendAsync(createRequest);
 
@@ -299,7 +325,7 @@ public class AnimalWorkflowEndpointTests
         var id = createdAnimal.GetProperty("id").GetInt32();
 
         using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Legacy animal updated","habitatTypes":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Legacy animal updated","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":[]}""", Encoding.UTF8,
                 "application/json"));
         using var updated = await client.SendAsync(updateRequest);
 
@@ -363,13 +389,17 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
-    public async Task Habitat_types_round_trip_in_order_and_can_be_cleared()
+    public async Task Habitat_types_round_trip_in_order_and_are_required()
     {
         var repository = new FakeAnimalRepository();
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Habitat animal", HabitatTypes = ["ocean", "freshwater"] }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Habitat animal", Habitat = "Aquatic", HabitatTypes = ["ocean", "freshwater"],
+                RangeRegion = "Worldwide", RangeAreas = ["worldwide"]
+            }));
         using var created = await client.SendAsync(createRequest);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -379,7 +409,11 @@ public class AnimalWorkflowEndpointTests
             .EnumerateArray().Select(habitatType => habitatType.GetString()));
 
         using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Habitat animal", HabitatTypes = ["forest", "savanna"] }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Habitat animal", Habitat = "Aquatic", HabitatTypes = ["forest", "savanna"],
+                RangeRegion = "Worldwide", RangeAreas = ["africa"]
+            }));
         using var updated = await client.SendAsync(updateRequest);
 
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
@@ -388,12 +422,218 @@ public class AnimalWorkflowEndpointTests
             .EnumerateArray().Select(habitatType => habitatType.GetString()));
 
         using var clearRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Habitat animal", HabitatTypes = [] }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Habitat animal", Habitat = "Aquatic", HabitatTypes = ["forest"],
+                RangeRegion = "Worldwide", RangeAreas = []
+            }));
         using var cleared = await client.SendAsync(clearRequest);
 
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
         using var clearedDocument = JsonDocument.Parse(await cleared.Content.ReadAsStringAsync());
-        Assert.Empty(clearedDocument.RootElement.GetProperty("habitatTypes").EnumerateArray());
+        Assert.Empty(clearedDocument.RootElement.GetProperty("rangeAreas").EnumerateArray());
+        Assert.Equal(2, repository.UpdateRequests.Count);
+    }
+
+    [Fact]
+    public async Task Range_areas_countries_and_unknown_facts_round_trip_and_can_be_replaced()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Structured range animal",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Central Africa",
+            RangeAreas = ["africa", "indian ocean"],
+            RangeCountries = ["CD", "CI"],
+            UnknownFacts = ["weight"]
+        };
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(request));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = createdDocument.RootElement.GetProperty("id").GetInt32();
+        Assert.Equal(["africa", "indian ocean"], createdDocument.RootElement.GetProperty("rangeAreas")
+            .EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(["CD", "CI"], createdDocument.RootElement.GetProperty("rangeCountries")
+            .EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(["weight"], createdDocument.RootElement.GetProperty("unknownFacts")
+            .EnumerateArray().Select(value => value.GetString()));
+
+        repository.AllResult = [repository.Animals[id]];
+        using var listResponse = await client.GetAsync("/api/animals");
+        using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
+        Assert.Equal(["weight"], Assert.Single(listDocument.RootElement.EnumerateArray())
+            .GetProperty("unknownFacts").EnumerateArray().Select(value => value.GetString()));
+
+        var update = new CreateAnimalRequest
+        {
+            CommonName = "Structured range animal",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Central Africa",
+            RangeAreas = ["asia"],
+            RangeCountries = ["AT"],
+            UnknownFacts = []
+        };
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(update));
+        using var updated = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+        Assert.Equal(["asia"], updatedDocument.RootElement.GetProperty("rangeAreas")
+            .EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal(["AT"], updatedDocument.RootElement.GetProperty("rangeCountries")
+            .EnumerateArray().Select(value => value.GetString()));
+        Assert.Empty(updatedDocument.RootElement.GetProperty("unknownFacts").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Tester_cannot_set_game_facts_on_create_or_update()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Pending, "tester");
+        repository.Animals[1].RangeAreas = ["asia"];
+        repository.Animals[1].RangeCountries = ["DE"];
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Tester entry",
+                Habitat = "Forest",
+                HabitatTypes = ["forest"],
+                RangeRegion = "Asia",
+                RangeAreas = ["AFRICA"],
+                RangeCountries = ["at"]
+            }));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Empty(repository.CreateRequests.Single().RangeAreas);
+        Assert.Empty(repository.CreateRequests.Single().RangeCountries);
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Tester edit",
+                Habitat = "Forest",
+                HabitatTypes = ["forest"],
+                RangeRegion = "Asia",
+                RangeAreas = ["unknown-area"],
+                RangeCountries = ["ZZ"]
+            }));
+        using var updated = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(["asia"], repository.UpdateRequests.Single().RangeAreas);
+        Assert.Equal(["DE"], repository.UpdateRequests.Single().RangeCountries);
+    }
+
+    [Fact]
+    public async Task Admin_create_requires_range_areas_but_update_does_not()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Missing range area",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = []
+        };
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(request));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        using var problem = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        Assert.Contains("Choose at least one continent or ocean, or Worldwide.",
+            problem.RootElement.GetProperty("errors").GetProperty("RangeAreas").EnumerateArray()
+                .Select(error => error.GetString()));
+        Assert.Empty(repository.CreateRequests);
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            JsonContent.Create(request));
+        using var updated = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Empty(repository.Animals[1].RangeAreas);
+    }
+
+    [Theory]
+    [InlineData("habitatTypes", "Choose at least one habitat type.")]
+    [InlineData("habitat", "Habitat is required.")]
+    [InlineData("rangeRegion", "Range / region is required.")]
+    public async Task Required_form_fields_are_rejected_on_post_and_put(string field, string message)
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put })
+        {
+            var requestBody = new Dictionary<string, object?>
+            {
+                ["commonName"] = "Required form test",
+                ["habitat"] = "Forest",
+                ["habitatTypes"] = new[] { "forest" },
+                ["rangeRegion"] = "Africa",
+                ["rangeAreas"] = new[] { "africa" }
+            };
+            requestBody[field] = field switch
+            {
+                "habitatTypes" => Array.Empty<string>(),
+                _ => " "
+            };
+            using var request = CreateRequest(method, method == HttpMethod.Post ? "/api/animals" : "/api/animals/1",
+                ApiFactory.TestKey, JsonContent.Create(requestBody));
+            using var response = await client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains(message, await response.Content.ReadAsStringAsync());
+        }
+
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(repository.UpdateRequests);
+    }
+
+    [Fact]
+    public async Task Request_bodies_with_is_domesticated_are_accepted_but_the_property_is_not_returned()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        const string body = """{"commonName":"Legacy animal","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","rangeAreas":["africa"],"isDomesticated":true}""";
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            new StringContent(body, Encoding.UTF8, "application/json"));
+        using var created = await client.SendAsync(createRequest);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        Assert.False(createdDocument.RootElement.TryGetProperty("isDomesticated", out _));
+        Assert.Null(typeof(Animal).GetProperty("IsDomesticated"));
+
+        var id = createdDocument.RootElement.GetProperty("id").GetInt32();
+        using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            new StringContent(body, Encoding.UTF8, "application/json"));
+        using var updated = await client.SendAsync(updateRequest);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+        Assert.False(updatedDocument.RootElement.TryGetProperty("isDomesticated", out _));
     }
 
     [Fact]
@@ -404,8 +644,16 @@ public class AnimalWorkflowEndpointTests
         var client = host.CreateClient();
         CreateAnimalRequest[] invalidRequests =
         [
-            new() { CommonName = "Invalid habitat", HabitatTypes = ["banana"] },
-            new() { CommonName = "Duplicate habitat", HabitatTypes = ["forest", "forest"] }
+            new()
+            {
+                CommonName = "Invalid habitat", Habitat = "Habitat", HabitatTypes = ["banana"],
+                RangeRegion = "Range", RangeAreas = ["africa"]
+            },
+            new()
+            {
+                CommonName = "Duplicate habitat", Habitat = "Habitat", HabitatTypes = ["forest", "forest"],
+                RangeRegion = "Range", RangeAreas = ["africa"]
+            }
         ];
 
         foreach (var invalidRequest in invalidRequests)
@@ -428,7 +676,7 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         const string imageUrl = "https://upload.wikimedia.org/example.jpg";
-        const string body = """{"commonName":"Media request","habitatTypes":[],"images":[{"kind":"male","url":"https://upload.wikimedia.org/example.jpg","caption":"Original caption","attribution":"Original credit","sourcePageUrl":"https://en.wikipedia.org/wiki/Example","media":{"src":"https://photos.example.com/image.webp","srcset":"https://photos.example.com/image.webp 480w","width":480,"height":320}}]}""";
+        const string body = """{"commonName":"Media request","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Region","rangeAreas":["africa"],"images":[{"kind":"male","url":"https://upload.wikimedia.org/example.jpg","caption":"Original caption","attribution":"Original credit","sourcePageUrl":"https://en.wikipedia.org/wiki/Example","focusX":25,"focusY":75,"media":{"src":"https://photos.example.com/image.webp","srcset":"https://photos.example.com/image.webp 480w","width":480,"height":320}}]}""";
 
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             new StringContent(body, Encoding.UTF8, "application/json"));
@@ -458,7 +706,7 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository, mediaQueue: mediaQueue);
         var client = host.CreateClient();
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
-            new StringContent("""{"commonName":"Pending photo","habitatTypes":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Pending photo","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-a.jpg","focusX":20,"focusY":80}]}""", Encoding.UTF8,
                 "application/json"));
         using var created = await client.SendAsync(createRequest);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -466,17 +714,24 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(1, mediaQueue.Notifications);
 
         using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TesterKey,
-            new StringContent("""{"commonName":"Pending photo edit","habitatTypes":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Pending photo edit","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-a.jpg","focusX":20,"focusY":80}]}""", Encoding.UTF8,
                 "application/json"));
         using var updated = await client.SendAsync(updateRequest);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.Equal(2, mediaQueue.Notifications);
 
+        using var addImageRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            new StringContent("""{"commonName":"Pending photo edit","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","rangeAreas":["africa"],"images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-b.jpg","focusX":80,"focusY":20}]}""", Encoding.UTF8,
+                "application/json"));
+        using var addedImage = await client.SendAsync(addImageRequest);
+        Assert.Equal(HttpStatusCode.OK, addedImage.StatusCode);
+        Assert.Equal(3, mediaQueue.Notifications);
+
         using var approveRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{id}/approve",
             ApiFactory.TestKey);
         using var approved = await client.SendAsync(approveRequest);
         Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
-        Assert.Equal(3, mediaQueue.Notifications);
+        Assert.Equal(4, mediaQueue.Notifications);
 
         using var approveAgainRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{id}/approve",
             ApiFactory.TestKey);
@@ -491,44 +746,155 @@ public class AnimalWorkflowEndpointTests
         using var testerDeleteRequest = CreateRequest(HttpMethod.Delete, $"/api/animals/{id}", ApiFactory.TesterKey);
         using var testerDelete = await client.SendAsync(testerDeleteRequest);
         Assert.Equal(HttpStatusCode.Forbidden, testerDelete.StatusCode);
-        Assert.Equal(3, mediaQueue.Notifications);
+        Assert.Equal(4, mediaQueue.Notifications);
 
         using var invalidCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Invalid photo","habitatTypes":["banana"]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Invalid photo","habitat":"Habitat","habitatTypes":["banana"],"rangeRegion":"Range","rangeAreas":["africa"]}""", Encoding.UTF8,
                 "application/json"));
         using var invalidCreated = await client.SendAsync(invalidCreateRequest);
         Assert.Equal(HttpStatusCode.BadRequest, invalidCreated.StatusCode);
 
         using var unknownUpdateRequest = CreateRequest(HttpMethod.Put, "/api/animals/999", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Missing photo","habitatTypes":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Missing photo","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":[]}""", Encoding.UTF8,
                 "application/json"));
         using var unknownUpdated = await client.SendAsync(unknownUpdateRequest);
         Assert.Equal(HttpStatusCode.NotFound, unknownUpdated.StatusCode);
 
         using var rejectedCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
-            new StringContent("""{"commonName":"Rejected photo","habitatTypes":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Rejected photo","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range"}""", Encoding.UTF8,
                 "application/json"));
         using var rejectedCreated = await client.SendAsync(rejectedCreateRequest);
         Assert.Equal(HttpStatusCode.Created, rejectedCreated.StatusCode);
         var rejectedId = JsonDocument.Parse(await rejectedCreated.Content.ReadAsStringAsync()).RootElement
             .GetProperty("id").GetInt32();
-        Assert.Equal(4, mediaQueue.Notifications);
+        Assert.Equal(5, mediaQueue.Notifications);
 
         using var rejectRequest = CreateRequest(HttpMethod.Post, $"/api/admin/review/animals/{rejectedId}/reject",
             ApiFactory.TestKey, JsonContent.Create(new { note = "Not ready" }));
         using var rejected = await client.SendAsync(rejectRequest);
         Assert.Equal(HttpStatusCode.NoContent, rejected.StatusCode);
-        Assert.Equal(5, mediaQueue.Notifications);
+        Assert.Equal(6, mediaQueue.Notifications);
 
         using var unknownDeleteRequest = CreateRequest(HttpMethod.Delete, "/api/animals/999", ApiFactory.TestKey);
         using var unknownDelete = await client.SendAsync(unknownDeleteRequest);
         Assert.Equal(HttpStatusCode.NotFound, unknownDelete.StatusCode);
-        Assert.Equal(5, mediaQueue.Notifications);
+        Assert.Equal(6, mediaQueue.Notifications);
 
         using var deleteRequest = CreateRequest(HttpMethod.Delete, $"/api/animals/{id}", ApiFactory.TestKey);
         using var deleted = await client.SendAsync(deleteRequest);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        Assert.Equal(6, mediaQueue.Notifications);
+        Assert.Equal(7, mediaQueue.Notifications);
+    }
+
+    [Fact]
+    public async Task New_photos_require_focus_and_focus_values_round_trip_on_animal_and_image_responses()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        const string imageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Animal.jpg/320px-Animal.jpg?utm_source=form";
+
+        var missingFocus = new CreateAnimalRequest
+        {
+            CommonName = "Focused animal",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
+            Images = [new CreateAnimalImageRequest { Kind = "male", Url = imageUrl }]
+        };
+        using var missingFocusRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(missingFocus));
+        using var missingFocusResponse = await client.SendAsync(missingFocusRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, missingFocusResponse.StatusCode);
+        Assert.Equal("Tap the photo to set its focus point.", await missingFocusResponse.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+
+        var create = new CreateAnimalRequest
+        {
+            CommonName = "Focused animal",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
+            Images = [new CreateAnimalImageRequest { Kind = "male", Url = imageUrl, FocusX = 25, FocusY = 75 }]
+        };
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(create));
+        using var created = await client.SendAsync(createRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = repository.Animals.Keys.Single();
+        var storedImage = Assert.Single(repository.Images[id]);
+        Assert.Equal(25, storedImage.FocusX);
+        Assert.Equal(75, storedImage.FocusY);
+        repository.AllResult = [repository.Animals[id]];
+
+        using var listResponse = await client.GetAsync("/api/animals");
+        using var animalList = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
+        var animal = Assert.Single(animalList.RootElement.EnumerateArray());
+        Assert.Equal(25, animal.GetProperty("thumbnailFocusX").GetInt32());
+        Assert.Equal(75, animal.GetProperty("thumbnailFocusY").GetInt32());
+
+        using var detailResponse = await client.GetAsync($"/api/animals/{id}");
+        using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
+        Assert.Equal(25, detailDocument.RootElement.GetProperty("thumbnailFocusX").GetInt32());
+        Assert.Equal(75, detailDocument.RootElement.GetProperty("thumbnailFocusY").GetInt32());
+
+        using var imagesResponse = await client.GetAsync($"/api/animals/{id}/images");
+        var returnedImage = Assert.Single(await imagesResponse.Content.ReadFromJsonAsync<List<AnimalImage>>() ?? []);
+        Assert.Equal(25, returnedImage.FocusX);
+        Assert.Equal(75, returnedImage.FocusY);
+
+        var sameImage = new CreateAnimalRequest
+        {
+            CommonName = "Focused animal",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"],
+            Images =
+            [
+                new CreateAnimalImageRequest
+                {
+                    Kind = "male",
+                    Url = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Animal.jpg/640px-Animal.jpg?utm_campaign=edit",
+                    FocusX = 25,
+                    FocusY = 75
+                }
+            ]
+        };
+        using var sameImageRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(sameImage));
+        using var sameImageResponse = await client.SendAsync(sameImageRequest);
+        Assert.Equal(HttpStatusCode.OK, sameImageResponse.StatusCode);
+
+        sameImage.Images[0].FocusX = null;
+        sameImage.Images[0].FocusY = null;
+        using var clearFocusRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(sameImage));
+        using var clearedFocus = await client.SendAsync(clearFocusRequest);
+        Assert.Equal(HttpStatusCode.OK, clearedFocus.StatusCode);
+        Assert.Null(Assert.Single(repository.Images[id]).FocusX);
+        Assert.Null(Assert.Single(repository.Images[id]).FocusY);
+
+        sameImage.Images[0].Url = "https://upload.wikimedia.org/new-photo.jpg";
+        using var newImageRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(sameImage));
+        using var newImageResponse = await client.SendAsync(newImageRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, newImageResponse.StatusCode);
+        Assert.Equal(2, repository.UpdateRequests.Count);
+
+        sameImage.Images[0].FocusX = 40;
+        sameImage.Images[0].FocusY = 15;
+        using var focusedNewImageRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
+            JsonContent.Create(sameImage));
+        using var focusedNewImage = await client.SendAsync(focusedNewImageRequest);
+        Assert.Equal(HttpStatusCode.OK, focusedNewImage.StatusCode);
+        var finalImage = Assert.Single(repository.Images[id]);
+        Assert.Equal(40, finalImage.FocusX);
+        Assert.Equal(15, finalImage.FocusY);
     }
 
     [Fact]
@@ -671,7 +1037,11 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Admin animal" }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Admin animal", Habitat = "Forest", HabitatTypes = ["forest"],
+                RangeRegion = "Africa", RangeAreas = ["africa"]
+            }));
 
         using var response = await client.SendAsync(request);
 
@@ -687,7 +1057,10 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Tester animal" }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Tester animal", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+            }));
 
         using var response = await client.SendAsync(request);
 
@@ -706,20 +1079,29 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var forbiddenRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+            }));
         using var forbidden = await client.SendAsync(forbiddenRequest);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal([Role.Tester], repository.UpdateRoles);
         Assert.Empty(repository.UpdatedIds);
 
         using var pendingRequest = CreateRequest(HttpMethod.Put, "/api/animals/2", ApiFactory.TesterKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+            }));
         using var pending = await client.SendAsync(pendingRequest);
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         Assert.Equal([2], repository.UpdatedIds);
 
         using var unknownRequest = CreateRequest(HttpMethod.Put, "/api/animals/99", ApiFactory.TesterKey,
-            JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
+            JsonContent.Create(new CreateAnimalRequest
+            {
+                CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+            }));
         using var unknown = await client.SendAsync(unknownRequest);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
@@ -734,7 +1116,11 @@ public class AnimalWorkflowEndpointTests
             using var host = new TestHost(repository);
             var client = host.CreateClient();
             using var request = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
-                JsonContent.Create(new CreateAnimalRequest { CommonName = "Updated" }));
+                JsonContent.Create(new CreateAnimalRequest
+                {
+                    CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"],
+                    RangeRegion = "Africa", RangeAreas = []
+                }));
 
             using var response = await client.SendAsync(request);
 
@@ -805,6 +1191,7 @@ public class AnimalWorkflowEndpointTests
     {
         var repository = new FakeAnimalRepository();
         repository.AddAnimal(1, AnimalStatus.Pending);
+        repository.Animals[1].RangeAreas = ["africa"];
         using var host = new TestHost(repository);
         var client = host.CreateClient();
 
@@ -825,6 +1212,7 @@ public class AnimalWorkflowEndpointTests
     {
         var repository = new FakeAnimalRepository();
         repository.AddAnimal(1, AnimalStatus.Pending);
+        repository.Animals[1].RangeAreas = ["africa"];
         using var host = new TestHost(repository);
         var client = host.CreateClient();
 
@@ -1055,13 +1443,24 @@ public class AnimalWorkflowEndpointTests
         public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer)
         {
             GetAllViewers.Add(viewer);
+            foreach (var animal in AllResult)
+            {
+                SetThumbnailFocus(animal);
+            }
+
             return Task.FromResult(AllResult);
         }
 
         public Task<Animal?> GetByIdAsync(int id, Role? viewer)
         {
             GetByIdViewers.Add(viewer);
-            return Task.FromResult(FindVisible(id, viewer));
+            var animal = FindVisible(id, viewer);
+            if (animal is not null)
+            {
+                SetThumbnailFocus(animal);
+            }
+
+            return Task.FromResult(animal);
         }
 
         public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
@@ -1074,6 +1473,14 @@ public class AnimalWorkflowEndpointTests
                 ? Array.Empty<AnimalImage>()
                 : Images.GetValueOrDefault(animalId) ?? [];
             return Task.FromResult(images);
+        }
+
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId)
+        {
+            IReadOnlyList<string> urls = Images.TryGetValue(animalId, out var images)
+                ? images.OrderBy(image => image.SortOrder).Select(image => image.Url).ToArray()
+                : Array.Empty<string>();
+            return Task.FromResult(urls);
         }
 
 
@@ -1089,6 +1496,11 @@ public class AnimalWorkflowEndpointTests
                 IucnStatus = request.IucnStatus,
                 IucnTaxonId = request.IucnTaxonId,
                 HabitatTypes = request.HabitatTypes.ToList(),
+                Habitat = request.Habitat,
+                RangeRegion = request.RangeRegion,
+                RangeAreas = request.RangeAreas.ToList(),
+                RangeCountries = request.RangeCountries.ToList(),
+                UnknownFacts = request.UnknownFacts.ToList(),
                 LengthMmMin = request.LengthMmMin,
                 LengthMmMax = request.LengthMmMax,
                 WingspanMmMin = request.WingspanMmMin,
@@ -1106,6 +1518,7 @@ public class AnimalWorkflowEndpointTests
             };
             Animals.Add(id, animal);
             Images[id] = CopyImages(id, request.Images);
+            SetThumbnailFocus(animal);
             return Task.FromResult(animal);
         }
 
@@ -1124,6 +1537,11 @@ public class AnimalWorkflowEndpointTests
             }
 
             animal.CommonName = request.CommonName;
+            animal.Habitat = request.Habitat;
+            animal.RangeRegion = request.RangeRegion;
+            animal.RangeAreas = request.RangeAreas.ToList();
+            animal.RangeCountries = request.RangeCountries.ToList();
+            animal.UnknownFacts = request.UnknownFacts.ToList();
             var iucnInputsChanged = animal.IucnStatus != request.IucnStatus ||
                                     animal.IucnTaxonId != request.IucnTaxonId;
             animal.IucnStatus = request.IucnStatus;
@@ -1137,6 +1555,7 @@ public class AnimalWorkflowEndpointTests
             }
 
             Images[id] = CopyImages(id, request.Images);
+            SetThumbnailFocus(animal);
             animal.HabitatTypes = request.HabitatTypes.ToList();
             animal.LengthMmMin = request.LengthMmMin;
             animal.LengthMmMax = request.LengthMmMax;
@@ -1166,8 +1585,17 @@ public class AnimalWorkflowEndpointTests
                 SourcePageUrl = image.SourcePageUrl,
                 LicenseName = image.LicenseName,
                 LicenseUrl = image.LicenseUrl,
+                FocusX = image.FocusX,
+                FocusY = image.FocusY,
                 SortOrder = index
             }).ToList();
+
+        private void SetThumbnailFocus(Animal animal)
+        {
+            var thumbnail = Images.GetValueOrDefault(animal.Id)?.OrderBy(image => image.SortOrder).FirstOrDefault();
+            animal.ThumbnailFocusX = thumbnail?.FocusX;
+            animal.ThumbnailFocusY = thumbnail?.FocusY;
+        }
 
 
         public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)

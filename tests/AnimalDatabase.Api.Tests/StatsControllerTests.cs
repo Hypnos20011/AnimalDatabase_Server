@@ -17,7 +17,7 @@ public class StatsControllerTests
         public AnimalStats Result { get; } = new()
         {
             TotalAnimals = 3,
-            DomesticatedAnimals = 1,
+            AnimalsMissingRangeAreas = 1,
             ByClass = new() { ["mammal"] = 2, ["unknown"] = 1 },
             ByIucnStatus = new() { ["endangered"] = 1, ["unknown"] = 2 },
             ByHabitatType = new() { ["deep sea"] = 1, ["forest"] = 1, ["unknown"] = 1 }
@@ -109,7 +109,8 @@ public class StatsControllerTests
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
         Assert.Equal(3, root.GetProperty("totalAnimals").GetInt32());
-        Assert.Equal(1, root.GetProperty("domesticatedAnimals").GetInt32());
+        Assert.Equal(1, root.GetProperty("animalsMissingRangeAreas").GetInt32());
+        Assert.False(root.TryGetProperty("domesticatedAnimals", out _));
         Assert.Equal(2, root.GetProperty("byClass").GetProperty("mammal").GetInt32());
         Assert.Equal(1, root.GetProperty("byClass").GetProperty("unknown").GetInt32());
         Assert.Equal(1, root.GetProperty("byIucnStatus").GetProperty("endangered").GetInt32());

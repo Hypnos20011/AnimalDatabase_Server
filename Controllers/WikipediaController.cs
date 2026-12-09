@@ -108,6 +108,10 @@ public class WikipediaController : ControllerBase
             }
             return Ok(result);
         }
+        catch (WikipediaNonAnimalException)
+        {
+            return UnprocessableEntity("That article isn't about an animal.");
+        }
         catch (HttpRequestException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, "Could not reach Wikipedia.");

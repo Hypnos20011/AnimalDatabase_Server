@@ -240,19 +240,18 @@ public class IucnStatusServiceTests
     }
 
     [Fact]
-    public async Task Domesticated_animals_do_not_make_version_or_taxon_requests()
+    public async Task Iucn_refresh_attempts_all_animal_records()
     {
         var store = new FakeIucnBackfillStore();
         store.Animals[1] = Animal(1, "Canis lupus familiaris", 123, null);
-        store.Animals[1].IsDomesticated = true;
         var client = new FakeIucnRedListClient();
         var service = CreateService(store, client);
 
         var result = await service.RefreshAnimalAsync(1, true, CancellationToken.None);
 
-        Assert.Equal(IucnRefreshOutcome.SkippedDomesticated, result.Outcome);
-        Assert.Equal(0, client.VersionCalls);
-        Assert.Empty(client.SisIds);
+        Assert.Equal(IucnRefreshOutcome.Failed, result.Outcome);
+        Assert.Equal(1, client.VersionCalls);
+        Assert.Equal([123], client.SisIds);
         Assert.Empty(store.Writes);
     }
 

@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using AnimalDatabase.Api.Security;
+using Microsoft.AspNetCore.Http;
 
 namespace AnimalDatabase.Api.Models;
 
@@ -11,8 +13,6 @@ public class CreateAnimalRequest : IValidatableObject
     [MaxLength(120)] public string? Family { get; set; }
 
     [MaxLength(40)] public string? TaxonomicClass { get; set; }
-
-    public bool IsDomesticated { get; set; }
 
     [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
     public decimal? LengthMmMin { get; set; }
@@ -61,7 +61,13 @@ public class CreateAnimalRequest : IValidatableObject
 
     public List<string> HabitatTypes { get; set; } = new();
 
+    public List<string> RangeAreas { get; set; } = new();
+
+    public List<string> RangeCountries { get; set; } = new();
+
     [MaxLength(255)] public string? RangeRegion { get; set; }
+
+    public List<string> UnknownFacts { get; set; } = new();
 
     [MaxLength(20000)] public string? Profile { get; set; }
 
@@ -72,9 +78,16 @@ public class CreateAnimalRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        var isTester = validationContext.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor accessor
+                       && accessor.HttpContext?.Items.TryGetValue(RequireRoleAttribute.RoleItemKey, out var role) == true
+                       && role is Role.Tester;
         if (HabitatTypes is null)
         {
             yield return new ValidationResult("Habitat types must be provided as an array.", [nameof(HabitatTypes)]);
+        }
+        else if (HabitatTypes.Count == 0)
+        {
+            yield return new ValidationResult("Choose at least one habitat type.", [nameof(HabitatTypes)]);
         }
         else if (HabitatTypes.Count > HabitatTypeCatalog.MaxPerAnimal)
         {
@@ -93,6 +106,125 @@ public class CreateAnimalRequest : IValidatableObject
         if (HabitatTypes is not null && HabitatTypes.Any(habitatType => !seenHabitatTypes.Add(habitatType)))
         {
             yield return new ValidationResult("Habitat types must not contain duplicates.", [nameof(HabitatTypes)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(Habitat))
+        {
+            yield return new ValidationResult("Habitat is required.", [nameof(Habitat)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(RangeRegion))
+        {
+            yield return new ValidationResult("Range / region is required.", [nameof(RangeRegion)]);
+        }
+
+        // Testers can submit animals but cannot write game facts; their values are ignored by the controller.
+        if (!isTester)
+        {
+            if (RangeAreas is null)
+            {
+                yield return new ValidationResult("Range areas must be provided as an array.", [nameof(RangeAreas)]);
+            }
+            else
+            {
+                if (RangeAreas.Count > RangeAreaCatalog.MaxPerAnimal)
+                {
+                    yield return new ValidationResult(
+                        $"No more than {RangeAreaCatalog.MaxPerAnimal} range areas are allowed.",
+                        [nameof(RangeAreas)]);
+                }
+
+                if (RangeAreas.Any(area => !RangeAreaCatalog.IsAllowed(area)))
+                {
+                    yield return new ValidationResult("Each range area must be a valid range area id.",
+                        [nameof(RangeAreas)]);
+                }
+
+                var seenAreas = new HashSet<string?>(StringComparer.Ordinal);
+                if (RangeAreas.Any(area => !seenAreas.Add(area)))
+                {
+                    yield return new ValidationResult("Range areas must not contain duplicates.",
+                        [nameof(RangeAreas)]);
+                }
+
+                if (RangeAreas.Count > 1 && RangeAreas.Contains("worldwide", StringComparer.Ordinal))
+                {
+                    yield return new ValidationResult("Worldwide can't be combined with other areas.",
+                        [nameof(RangeAreas)]);
+                }
+            }
+
+            if (RangeCountries is null)
+            {
+                yield return new ValidationResult("Range countries must be provided as an array.",
+                    [nameof(RangeCountries)]);
+            }
+            else
+            {
+                if (RangeCountries.Count > CountryCatalog.MaxPerAnimal)
+                {
+                    yield return new ValidationResult(
+                        $"No more than {CountryCatalog.MaxPerAnimal} range countries are allowed.",
+                        [nameof(RangeCountries)]);
+                }
+
+                if (RangeCountries.Any(country => !CountryCatalog.IsAllowed(country)))
+                {
+                    yield return new ValidationResult("Each country must be a valid ISO country code.",
+                        [nameof(RangeCountries)]);
+                }
+
+                var seenCountries = new HashSet<string?>(StringComparer.Ordinal);
+                if (RangeCountries.Any(country => !seenCountries.Add(country)))
+                {
+                    yield return new ValidationResult("Range countries must not contain duplicates.",
+                        [nameof(RangeCountries)]);
+                }
+            }
+        }
+
+        if (UnknownFacts is null)
+        {
+            yield return new ValidationResult("Unknown facts must be provided as an array.", [nameof(UnknownFacts)]);
+        }
+        else
+        {
+            if (UnknownFacts.Any(fact => !UnknownFactCatalog.TryGetLabel(fact, out _)))
+            {
+                yield return new ValidationResult("Each unknown fact must be a valid fact key.",
+                    [nameof(UnknownFacts)]);
+            }
+
+            var seenUnknownFacts = new HashSet<string?>(StringComparer.Ordinal);
+            if (UnknownFacts.Any(fact => !seenUnknownFacts.Add(fact)))
+            {
+                yield return new ValidationResult("Unknown facts must not contain duplicates.",
+                    [nameof(UnknownFacts)]);
+            }
+
+            foreach (var fact in UnknownFacts.Distinct(StringComparer.Ordinal))
+            {
+                if (!UnknownFactCatalog.TryGetLabel(fact, out var label))
+                {
+                    continue;
+                }
+
+                var range = fact switch
+                {
+                    "length" => (LengthMmMin, LengthMmMax),
+                    "wingspan" => (WingspanMmMin, WingspanMmMax),
+                    "legSpan" => (LegSpanMmMin, LegSpanMmMax),
+                    "height" => (HeightMmMin, HeightMmMax),
+                    "weight" => (WeightGramsMin, WeightGramsMax),
+                    "lifespan" => (LifespanMonthsMin, LifespanMonthsMax),
+                    _ => ((decimal?)null, (decimal?)null)
+                };
+                if (range.Item1 is not null || range.Item2 is not null)
+                {
+                    yield return new ValidationResult($"{label} can't have both a value and Unknown.",
+                        [nameof(UnknownFacts)]);
+                }
+            }
         }
 
         (string Label, decimal? Min, decimal? Max, string Member)[] ranges =

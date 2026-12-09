@@ -345,25 +345,30 @@ shell" below).
 
 ### Before you deploy: database scripts
 
-The API needs these scripts on the live database **before** the new code starts, or `/api/animals` fails. Run each one
-once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is already there:
+The API needs the prerequisite scripts on the live database **before** the new code starts, or `/api/animals` fails.
+Run each prerequisite once, in this order. The domestication drop is a separate final step after the new API is healthy.
+Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is already there:
 
-| Script                                | What it does                                                          |
-|---------------------------------------|-----------------------------------------------------------------------|
-| `Database/habitat_type.sql`           | Adds `animals.habitat_type`                                           |
-| `Database/animal_habitat_types.sql`   | Adds `animal_habitat_types` and copies `animals.habitat_type` into it |
-| `Database/animal_translations.sql`    | Adds the `animal_translations` table                                  |
-| `Database/animal_translations_de.sql` | Loads the German texts                                                |
-| `Database/animal_units.sql`           | Converts animal measurements to canonical base units                  |
-| `Database/weight_range.sql`           | Raises the weight limit to 9,999,999.99 kg                            |
-| `Database/source_url.sql`             | Adds `animals.source_url`                                             |
-| `Database/animal_status.sql`          | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`   |
-| `Database/iucn_taxon_id.sql`          | Adds `animals.iucn_taxon_id`                                          |
-| `Database/iucn_red_list.sql`          | Adds IUCN status source, assessment and version columns               |
-| `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                  |
-| `Database/animal_leg_span.sql`        | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
-| `Database/image_media.sql`            | Adds the URL-keyed image conversion and storage metadata table        |
-| `Database/image_licenses.sql`         | Adds `animal_images.license_name` and `license_url`                   |
+| Script                                  | What it does                                                          |
+|-----------------------------------------|-----------------------------------------------------------------------|
+| `Database/habitat_type.sql`             | Adds `animals.habitat_type`                                           |
+| `Database/animal_habitat_types.sql`     | Adds `animal_habitat_types` and copies `animals.habitat_type` into it |
+| `Database/animal_translations.sql`      | Adds the `animal_translations` table                                  |
+| `Database/animal_translations_de.sql`   | Loads the German texts                                                |
+| `Database/animal_units.sql`             | Converts animal measurements to canonical base units                  |
+| `Database/weight_range.sql`             | Raises the weight limit to 9,999,999.99 kg                            |
+| `Database/source_url.sql`               | Adds `animals.source_url`                                             |
+| `Database/animal_status.sql`            | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`   |
+| `Database/iucn_taxon_id.sql`            | Adds `animals.iucn_taxon_id`                                          |
+| `Database/iucn_red_list.sql`            | Adds IUCN status source, assessment and version columns               |
+| `Database/animal_wingspan.sql`          | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                  |
+| `Database/animal_leg_span.sql`          | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
+| `Database/image_media.sql`              | Adds the URL-keyed image conversion and storage metadata table        |
+| `Database/image_licenses.sql`           | Adds `animal_images.license_name` and `license_url`                   |
+| `Database/animal_range.sql`             | Adds ordered range area and country tables                            |
+| `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
+| `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
+| `Database/drop_is_domesticated.sql`     | Removes `animals.is_domesticated` after the API update and pre-check  |
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and
 deploying this API version.
@@ -373,6 +378,21 @@ API version starts.
 Run `Database/image_licenses.sql` locally first and confirm both nullable columns exist on `animal_images`. After a live
 backup and Leo's explicit approval, run it on the live database before this API starts; deploy this API before the
 matching UI.
+Run `Database/animal_range.sql` locally first and confirm both tables, their composite primary keys, indexes and
+cascading foreign keys. After a live backup and Leo's explicit approval, run it on the live database before this API
+starts; the old API ignores these tables.
+Run `Database/image_focus.sql` locally first and confirm both nullable `TINYINT UNSIGNED` columns exist on
+`animal_images`. After a live backup and Leo's explicit approval, run it on the live database before this API starts.
+Run `Database/animal_unknown_facts.sql` locally first and confirm the nullable `animals.unknown_facts` JSON column.
+After a live backup and Leo's explicit approval, run it on the live database before this API starts.
+Run the four new scripts on a throwaway database first. For the live rollout, read every status before any schema change:
+
+```sh
+cd /opt/animaldatabase/AnimalDatabase_Server/deploy && docker compose exec mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE" -e "SELECT id, common_name, status FROM animals WHERE is_domesticated = 1; SELECT status, COUNT(*) AS animals, SUM(is_domesticated) AS domesticated FROM animals GROUP BY status;"'
+```
+
+The first result must be empty and every status in the second result must have a domesticated count of zero (or NULL for
+an empty status group). If any animal is returned or any count is non-zero, stop and tell Leo; do not run the drop.
 Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backup and explicit approval, and deploy this
 API before the UI. Export missing IDs with
 `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill
@@ -405,6 +425,47 @@ WHERE a.habitat_type IS NOT NULL AND h.animal_id IS NULL;
 Merge the matching UI branch `feat/multiple-habitat-types` together with this API branch and deploy both together with
 `redeploy.ps1`, because the API now only speaks `habitatTypes`. Future data scripts must write to
 `animal_habitat_types`, not `animals.habitat_type`.
+After deploying this API and confirming `GET /api/animals` and `GET /api/stats` are healthy, take a second live backup
+and run `Database/drop_is_domesticated.sql`. This column has no API read or write path. Do not run the drop before the
+API update: an older API version still selects the column and will fail after it is removed. Rollback after the drop
+requires restoring the column before redeploying the previous API:
+`ALTER TABLE animals ADD COLUMN IF NOT EXISTS is_domesticated TINYINT(1) NOT NULL DEFAULT 0;`.
+
+### Strict animal form
+
+Animal create and update requests require at least one `habitatTypes` entry, non-blank `habitat`, and non-blank
+`rangeRegion`. The ids in `rangeAreas` are lowercase and come from the fixed list returned by `GET /api/form-options`;
+`worldwide` cannot be combined with another area. `rangeCountries` uses uppercase ISO 3166-1 alpha-2 codes and may be
+empty. Admin-created animals need at least one range area, but updates may keep or clear the list. Tester submissions
+cannot set range areas or countries; those values are ignored. Existing animals without range areas remain valid and are
+counted by `/api/stats` as `animalsMissingRangeAreas`.
+
+`GET /api/form-options` is public and cached for one hour. It returns pickable photo licences, range areas, countries,
+habitat types, and the maximum counts for each list. The licence allowlist is CC0, public domain, CC BY and CC BY-SA;
+ND and NC licences are rejected. The matching photo-source API work can use `LicenseCatalog.Classify`, and must retain
+the focus coordinates sent by this form when reconciling unchanged images. An open question for the UI is where the game
+reads and uses the selected range areas.
+
+`unknownFacts` is an array containing only `length`, `wingspan`, `legSpan`, `height`, `weight` and `lifespan`. A fact
+marked Unknown cannot also have either measurement endpoint set; for example, `weight` with a value is rejected as
+`Weight can't have both a value and Unknown.` A null database value returns an empty array. Ranking and quiz behavior
+remains in the UI and treats unknown measurements like empty values.
+
+Images may include `focusX` and `focusY`, both whole percentages from 0 to 100. `null`/`null` means no focus point;
+the pair appears as `thumbnailFocusX`/`thumbnailFocusY` on the animal and as `focusX`/`focusY` on each image. A new
+photo must include both coordinates or the API returns `Tap the photo to set its focus point.` Existing photos without
+a focus point remain saveable, and a client can clear an existing point with `null`/`null`.
+
+Wikipedia imports are accepted when Wikidata ancestry contains `Animalia`. A confirmed non-animal kingdom or a taxon
+with zero ancestors returns 422 with `That article isn't about an animal.` If the item has no `wikibase_item`, the
+ancestry request fails, or a non-empty chain has no identifiable kingdom, the import remains available and adds a
+warning instead. A failed claims request leaves those imported fields empty.
+
+Between this API deployment and the matching 27b UI deployment, the old form cannot create animals because it has no
+range-area picker; do not add animals during that interval. The old detail view will display every animal as Wild and
+the old stats page will show an empty Domesticated line, while its Wild-only filter continues to work because the
+pre-check must confirm there are no domesticated animals. Deploy 27c and 27b promptly with `redeploy.ps1`; the UI is
+built into the API image.
 
 ### IUCN Red List status
 
@@ -446,7 +507,7 @@ curl -X POST -H "X-Admin-Key: <admin-key>" https://example.com/api/admin/iucn/ba
 curl -X POST -H "X-Admin-Key: <admin-key>" "https://example.com/api/admin/iucn/backfill?force=true"
 ```
 
-The worker snapshots animals once, skips domesticated animals and records bounded change/problem details in its status.
+The worker snapshots animals once and records bounded change/problem details in its status.
 Take a fresh database backup before starting the pass. Review the changed statuses and unresolved/unmapped problems
 before making any manual corrections. Run the backfill again after each Red List release; animals already tagged with
 the current version are skipped unless `force=true` is used. It resolves only exact animal scientific-name matches and

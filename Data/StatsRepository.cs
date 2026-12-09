@@ -6,6 +6,10 @@ namespace AnimalDatabase.Api.Data;
 
 public class StatsRepository : IStatsRepository
 {
+    internal const string AnimalsMissingRangeAreasSql =
+        "SELECT COUNT(*) FROM animals a WHERE a.status = 'approved' " +
+        "AND NOT EXISTS (SELECT 1 FROM animal_range_areas r WHERE r.animal_id = a.id)";
+
     private readonly string _connectionString;
 
     public StatsRepository(IConfiguration configuration)
@@ -20,9 +24,8 @@ public class StatsRepository : IStatsRepository
         var stats = new AnimalStats();
         stats.TotalAnimals =
             await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM animals WHERE status = 'approved'");
-        stats.DomesticatedAnimals =
-            await connection.ExecuteScalarAsync<int>(
-                "SELECT COUNT(*) FROM animals WHERE is_domesticated = 1 AND status = 'approved'");
+        stats.AnimalsMissingRangeAreas =
+            await connection.ExecuteScalarAsync<int>(AnimalsMissingRangeAreasSql);
 
         var classRows = await connection.QueryAsync<(string Name, long Count)>(
             "SELECT COALESCE(taxonomic_class, 'unknown'), COUNT(*) FROM animals WHERE status = 'approved' GROUP BY 1");

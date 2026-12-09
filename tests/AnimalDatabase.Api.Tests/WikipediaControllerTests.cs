@@ -282,4 +282,167 @@ public class WikipediaControllerTests
         var result = Assert.IsType<WikipediaImportResult>(ok.Value);
         Assert.Equal(96m, result.LifespanMonthsMax);
     }
+
+    [Theory]
+    [InlineData("Rafflesia arnoldii")]
+    [InlineData("Amanita muscaria")]
+    public async Task Non_animal_kingdoms_return_422_without_enrichment(string title)
+    {
+        var iucn = new TestIucnStatusService { TokenConfigured = true };
+        var (controller, handler) = Create(iucn);
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var rejected = Assert.IsType<UnprocessableEntityObjectResult>(response.Result);
+        Assert.Equal("That article isn't about an animal.", rejected.Value);
+        Assert.Equal(0, iucn.EnrichCalls);
+        Assert.DoesNotContain(handler.RequestedKeys, key => key.StartsWith("eol-", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Albert Einstein")]
+    [InlineData("Vienna")]
+    public async Task Non_taxon_items_with_zero_bindings_return_422(string title)
+    {
+        var (controller, _) = Create();
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var rejected = Assert.IsType<UnprocessableEntityObjectResult>(response.Result);
+        Assert.Equal("That article isn't about an animal.", rejected.Value);
+    }
+
+    [Theory]
+    [InlineData("Euplectella aspergillum")]
+    [InlineData("Dodo")]
+    [InlineData("Bengal tiger")]
+    public async Task Animalia_ancestors_are_accepted_without_warnings(string title)
+    {
+        var (controller, _) = Create();
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public async Task Summary_without_a_wikibase_item_is_accepted_with_a_warning()
+    {
+        const string title = "Unknown taxon";
+        var (controller, _) = Create();
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Contains("Couldn't check on Wikidata whether this is an animal.", result.Warnings);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_taxon_queries_are_accepted_with_an_animal_check_warning(bool throwException)
+    {
+        const string title = "Sparql unavailable example";
+        const string qid = "Q1234567";
+        var (controller, handler) = Create();
+        handler.Override(SummaryKey(title), Summary(title, qid));
+        if (throwException)
+        {
+            handler.ThrowNext($"sparql/{qid}", new HttpRequestException("fixture failure"));
+        }
+        else
+        {
+            handler.FailNext($"sparql/{qid}", HttpStatusCode.InternalServerError);
+            handler.FailNext($"sparql/{qid}", HttpStatusCode.InternalServerError);
+        }
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Contains("Couldn't check on Wikidata whether this is an animal.", result.Warnings);
+    }
+
+    [Fact]
+    public async Task Nonempty_ancestor_chain_without_a_kingdom_is_accepted_with_a_warning()
+    {
+        const string title = "Unclassified taxon";
+        const string qid = "Q1234568";
+        var (controller, handler) = Create();
+        handler.Override(SummaryKey(title), Summary(title, qid));
+        handler.Override($"sparql/{qid}", SparqlResponse(("Eukaryota", "Q19858692")));
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Contains("Couldn't confirm on Wikidata that this is an animal.", result.Warnings);
+    }
+
+    [Fact]
+    public async Task Failed_claims_do_not_fail_import_or_fill_claim_fields()
+    {
+        const string title = "Claims unavailable example";
+        const string qid = "Q1234569";
+        var (controller, handler) = Create();
+        handler.Override(SummaryKey(title), Summary(title, qid));
+        handler.Override($"sparql/{qid}", SparqlResponse(("Animalia", "Q36732")));
+        handler.FailNext($"claims/{qid}", HttpStatusCode.InternalServerError);
+        handler.FailNext($"claims/{qid}", HttpStatusCode.InternalServerError);
+
+        var response = await controller.Import(WikipediaUrl(title));
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Null(result.ScientificName);
+        Assert.Null(result.IucnStatus);
+        Assert.Null(result.LengthMmMin);
+        Assert.Empty(result.Warnings);
+    }
+
+    private static string SummaryKey(string title) => "summary/" + title.Replace(' ', '_');
+
+    private static string WikipediaUrl(string title) =>
+        "https://en.wikipedia.org/wiki/" + Uri.EscapeDataString(title.Replace(' ', '_'));
+
+    private static string Summary(string title, string? qid)
+    {
+        var summary = new Dictionary<string, object?>
+        {
+            ["type"] = "standard",
+            ["title"] = title,
+            ["extract"] = $"{title} is a taxon."
+        };
+        if (qid is not null)
+        {
+            summary["wikibase_item"] = qid;
+        }
+
+        return JsonSerializer.Serialize(summary);
+    }
+
+    private static string SparqlResponse(params (string Name, string? Rank)[] taxa)
+    {
+        var bindings = taxa.Select(taxon =>
+        {
+            var binding = new Dictionary<string, object>
+            {
+                ["name"] = new { type = "literal", value = taxon.Name }
+            };
+            if (taxon.Rank is not null)
+            {
+                binding["rank"] = new
+                {
+                    type = "uri",
+                    value = $"http://www.wikidata.org/entity/{taxon.Rank}"
+                };
+            }
+
+            return binding;
+        }).ToArray();
+        return JsonSerializer.Serialize(new { head = new { vars = new[] { "rank", "name" } }, results = new { bindings } });
+    }
 }

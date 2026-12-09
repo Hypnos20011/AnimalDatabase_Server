@@ -17,10 +17,84 @@ namespace AnimalDatabase.Api.Tests;
 public class AnimalWorkflowEndpointTests
 {
     [Fact]
-    public async Task Create_and_update_round_trip_canonical_measurements()
+    public async Task Animal_list_keeps_existing_fields_and_exposes_only_public_iucn_metadata()
+    {
+        var repository = new FakeAnimalRepository
+        {
+            AllResult =
+            [
+                new Animal
+                {
+                    Id = 17,
+                    CommonName = "Lion",
+                    ScientificName = "Panthera leo",
+                    IucnStatus = "endangered",
+                    IucnTaxonId = 15951,
+                    IucnAssessmentId = 510003,
+                    IucnStatusSource = "iucn-red-list",
+                    IucnAssessmentYear = 2021,
+                    IucnRedListVersion = "2026-2"
+                }
+            ]
+        };
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/api/animals");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var animal = Assert.Single(document.RootElement.EnumerateArray());
+
+        foreach (var existingField in new[]
+                 {
+                     "id", "createdAt", "updatedAt", "commonName", "scientificName", "family", "taxonomicClass",
+                     "isDomesticated", "lengthMmMin", "lengthMmMax", "wingspanMmMin", "wingspanMmMax",
+                     "legSpanMmMin", "legSpanMmMax", "heightMmMin", "heightMmMax", "weightGramsMin",
+                     "weightGramsMax", "lifespanMonthsMin", "lifespanMonthsMax", "iucnStatus", "iucnTaxonId",
+                     "habitat", "habitatTypes", "rangeRegion", "profile", "sourceUrl", "thumbnailUrl",
+                     "thumbnail", "status", "submittedBy", "reviewedAt", "reviewNote"
+                 })
+        {
+            Assert.True(animal.TryGetProperty(existingField, out _), $"Missing existing JSON field {existingField}.");
+        }
+
+        Assert.Equal("iucn-red-list", animal.GetProperty("iucnStatusSource").GetString());
+        Assert.Equal(2021, animal.GetProperty("iucnAssessmentYear").GetInt32());
+        Assert.Equal("2026-2", animal.GetProperty("iucnRedListVersion").GetString());
+        Assert.Equal("https://www.iucnredlist.org/species/15951/510003",
+            animal.GetProperty("iucnAssessmentUrl").GetString());
+        Assert.False(animal.TryGetProperty("iucnAssessmentId", out _));
+    }
+
+    [Fact]
+    public async Task Animal_create_ignores_client_supplied_iucn_provenance_fields()
     {
         var repository = new FakeAnimalRepository();
         using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            new StringContent("""
+                {"commonName":"Test animal","iucnStatus":"endangered","iucnTaxonId":15951,
+                 "iucnStatusSource":"iucn-red-list","iucnAssessmentYear":2021,"iucnRedListVersion":"2026-2"}
+                """, Encoding.UTF8, "application/json"));
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var created = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("endangered", repository.CreateRequests.Single().IucnStatus);
+        Assert.Equal(15951, repository.CreateRequests.Single().IucnTaxonId);
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("iucnStatusSource").ValueKind);
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("iucnAssessmentYear").ValueKind);
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("iucnRedListVersion").ValueKind);
+    }
+
+    [Fact]
+    public async Task Create_and_update_round_trip_canonical_measurements()
+    {
+        var repository = new FakeAnimalRepository();
+        var iucnRefreshQueue = new FakeIucnRefreshQueue();
+        using var host = new TestHost(repository, iucnRefreshQueue: iucnRefreshQueue);
         var client = host.CreateClient();
         var create = new CreateAnimalRequest
         {
@@ -48,6 +122,7 @@ public class AnimalWorkflowEndpointTests
         AssertCanonicalMeasurements(createdAnimal, 12.34m, 56.78m, 78.9m, 123.45m, 245.67m, 300m, 9.01m,
             10.02m, 2m, 136000000m, 0.1m, 99999.9m);
         var id = createdAnimal.GetProperty("id").GetInt32();
+        Assert.Equal([id], iucnRefreshQueue.AnimalIds);
 
         var update = new CreateAnimalRequest
         {
@@ -73,6 +148,7 @@ public class AnimalWorkflowEndpointTests
         using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
         AssertCanonicalMeasurements(updatedDocument.RootElement, 87.65m, 98.76m, 111.11m, 222.22m, 333.33m,
             444.44m, 1.23m, 4.56m, 0.001m, 2000.005m, 1.1m, 12.9m);
+        Assert.Equal([id, id], iucnRefreshQueue.AnimalIds);
     }
 
     [Fact]
@@ -895,7 +971,8 @@ public class AnimalWorkflowEndpointTests
         private readonly WebApplicationFactory<Program> _factory;
 
         public TestHost(FakeAnimalRepository repository, ISearchRepository? searchRepository = null,
-            IMediaQueue? mediaQueue = null, IImageCreditLookup? imageCreditLookup = null)
+            IMediaQueue? mediaQueue = null, IImageCreditLookup? imageCreditLookup = null,
+            IIucnRefreshQueue? iucnRefreshQueue = null)
         {
             _parent = new ApiFactory();
             _factory = _parent.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -915,6 +992,11 @@ public class AnimalWorkflowEndpointTests
                 {
                     services.AddSingleton(imageCreditLookup);
                 }
+
+                if (iucnRefreshQueue is not null)
+                {
+                    services.AddSingleton(iucnRefreshQueue);
+                }
             }));
         }
 
@@ -932,6 +1014,13 @@ public class AnimalWorkflowEndpointTests
         public int Notifications { get; private set; }
 
         public void Notify() => Notifications++;
+    }
+
+    private sealed class FakeIucnRefreshQueue : IIucnRefreshQueue
+    {
+        public List<int> AnimalIds { get; } = [];
+
+        public void Enqueue(int animalId) => AnimalIds.Add(animalId);
     }
 
     private sealed class FakeAnimalRepository : IAnimalRepository
@@ -997,6 +1086,8 @@ public class AnimalWorkflowEndpointTests
             {
                 Id = id,
                 CommonName = request.CommonName,
+                IucnStatus = request.IucnStatus,
+                IucnTaxonId = request.IucnTaxonId,
                 HabitatTypes = request.HabitatTypes.ToList(),
                 LengthMmMin = request.LengthMmMin,
                 LengthMmMax = request.LengthMmMax,
@@ -1033,6 +1124,18 @@ public class AnimalWorkflowEndpointTests
             }
 
             animal.CommonName = request.CommonName;
+            var iucnInputsChanged = animal.IucnStatus != request.IucnStatus ||
+                                    animal.IucnTaxonId != request.IucnTaxonId;
+            animal.IucnStatus = request.IucnStatus;
+            animal.IucnTaxonId = request.IucnTaxonId;
+            if (iucnInputsChanged)
+            {
+                animal.IucnStatusSource = null;
+                animal.IucnAssessmentId = null;
+                animal.IucnAssessmentYear = null;
+                animal.IucnRedListVersion = null;
+            }
+
             Images[id] = CopyImages(id, request.Images);
             animal.HabitatTypes = request.HabitatTypes.ToList();
             animal.LengthMmMin = request.LengthMmMin;

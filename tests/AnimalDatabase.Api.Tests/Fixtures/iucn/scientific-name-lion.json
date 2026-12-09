@@ -1,0 +1,20 @@
+{
+  "taxon": {
+    "sis_id": 15951,
+    "scientific_name": "Panthera leo",
+    "kingdom_name": "ANIMALIA",
+    "genus_name": "Panthera",
+    "species_name": "leo"
+  },
+  "assessments": [
+    {
+      "assessment_id": 510003,
+      "year_published": "2021",
+      "latest": true,
+      "possibly_extinct": false,
+      "red_list_category_code": "EN",
+      "assessment_date": "2021-10-01",
+      "scopes": [{ "code": "1", "description": { "en": "Global" } }]
+    }
+  ]
+}

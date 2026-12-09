@@ -13,22 +13,27 @@ public class WikipediaController : ControllerBase
 {
     private readonly AnAgeSource _anAge;
     private readonly EolClient _eol;
+    private readonly IIucnStatusService _iucnStatusService;
     private readonly WikipediaImporter _importer;
+    private readonly ILogger<WikipediaController> _logger;
     private readonly SeaLifeBaseSource _seaLifeBase;
 
     public WikipediaController(WikipediaImporter importer, AnAgeSource anAge, SeaLifeBaseSource seaLifeBase,
-        EolClient eol)
+        EolClient eol, IIucnStatusService iucnStatusService, ILogger<WikipediaController> logger)
     {
         _importer = importer;
         _anAge = anAge;
         _seaLifeBase = seaLifeBase;
         _eol = eol;
+        _iucnStatusService = iucnStatusService;
+        _logger = logger;
     }
 
     [HttpGet("import")]
     [EnableRateLimiting(RateLimitPolicies.WikipediaImport)]
     [RequireRole(Role.Tester)]
-    public async Task<ActionResult<WikipediaImportResult>> Import([FromQuery] string q)
+    public async Task<ActionResult<WikipediaImportResult>> Import([FromQuery] string q,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(q) || q.Length > 300)
         {
@@ -78,6 +83,29 @@ public class WikipediaController : ControllerBase
                 }
             }
 
+            if (_iucnStatusService.TokenConfigured)
+            {
+                var fallback = (result.IucnStatus, result.IucnTaxonId, result.IucnStatusSource,
+                    result.IucnAssessmentYear);
+                try
+                {
+                    await _iucnStatusService.EnrichImportAsync(result, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    result.IucnStatus = fallback.IucnStatus;
+                    result.IucnTaxonId = fallback.IucnTaxonId;
+                    result.IucnStatusSource = fallback.IucnStatusSource;
+                    result.IucnAssessmentYear = fallback.IucnAssessmentYear;
+                    _logger.LogWarning(
+                        "IUCN import enrichment failed ({ExceptionType}); retaining the imported status",
+                        exception.GetType().Name);
+                }
+            }
             return Ok(result);
         }
         catch (HttpRequestException)

@@ -19,6 +19,29 @@ builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();
 builder.Services.AddSingleton<IImageMediaStore, ImageMediaStore>();
 builder.Services.AddSingleton<IImageLicenseBackfillStore, ImageLicenseBackfillStore>();
+builder.Services.AddOptions<IucnSettings>().Bind(builder.Configuration.GetSection(IucnSettings.SectionName));
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<IucnSettings>>().Value);
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton<IIucnDelay, IucnDelay>();
+builder.Services.AddSingleton<IucnRequestGate>();
+builder.Services.AddSingleton<IucnUnauthorizedBreaker>();
+builder.Services.AddSingleton<IIucnBackfillStore, IucnBackfillStore>();
+builder.Services.AddSingleton<IIucnStatusService, IucnStatusService>();
+builder.Services.AddSingleton<IucnRefreshQueue>();
+builder.Services.AddSingleton<IIucnRefreshQueue>(sp => sp.GetRequiredService<IucnRefreshQueue>());
+builder.Services.AddSingleton<IucnBackfillWorker>();
+builder.Services.AddSingleton<IIucnBackfill>(sp => sp.GetRequiredService<IucnBackfillWorker>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<IucnBackfillWorker>());
+builder.Services.AddHostedService<IucnRefreshWorker>();
+builder.Services.AddHostedService<IucnTokenWarningHostedService>();
+builder.Services.AddHttpClient<IIucnRedListClient, IucnRedListClient>((sp, client) =>
+{
+    var settings = sp.GetRequiredService<IOptions<IucnSettings>>().Value;
+    client.BaseAddress = new Uri(settings.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(Math.Max(1, settings.RequestTimeoutSeconds));
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 var mediaWorkerEnabled = builder.Configuration.GetValue<bool>("Media:WorkerEnabled") &&
                          !builder.Environment.IsEnvironment("Testing");
 builder.Services.AddSingleton(new MediaWorkQueue(mediaWorkerEnabled));

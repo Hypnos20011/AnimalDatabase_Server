@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using AnimalDatabase.Api.Hosting;
 using AnimalDatabase.Api.RateLimiting;
+using AnimalDatabase.Api.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 
@@ -113,6 +115,36 @@ public class DeploymentConfigTests
     }
 
     [Fact]
+    public void Iucn_settings_bind_and_deployment_templates_leave_the_token_empty()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Iucn:ApiToken"] = "test-iucn-token-not-real",
+            ["Iucn:AuthScheme"] = "Bearer"
+        }).Build();
+        var settings = configuration.GetSection(IucnSettings.SectionName).Get<IucnSettings>()!;
+        var root = FindRepositoryRoot();
+        using var appSettings = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "appsettings.json")));
+        var sampleToken = File.ReadAllLines(Path.Combine(root, "deploy", ".env.example"))
+            .Single(line => line.StartsWith("IUCN_API_TOKEN=", StringComparison.Ordinal));
+        var compose = File.ReadAllText(Path.Combine(root, "deploy", "docker-compose.yml"));
+
+        Assert.Equal("test-iucn-token-not-real", settings.ApiToken);
+        Assert.Equal("Bearer", settings.AuthScheme);
+        Assert.Equal("", appSettings.RootElement.GetProperty("Iucn").GetProperty("ApiToken").GetString());
+        Assert.Equal("https://api.iucnredlist.org/",
+            appSettings.RootElement.GetProperty("Iucn").GetProperty("BaseUrl").GetString());
+        Assert.Equal(1500, appSettings.RootElement.GetProperty("Iucn").GetProperty("DelayBetweenRequestsMs").GetInt32());
+        Assert.Equal(10, appSettings.RootElement.GetProperty("Iucn").GetProperty("RequestTimeoutSeconds").GetInt32());
+        Assert.Equal(24, appSettings.RootElement.GetProperty("Iucn").GetProperty("VersionCacheHours").GetInt32());
+        Assert.Equal("Warning", appSettings.RootElement.GetProperty("Logging").GetProperty("LogLevel")
+            .GetProperty("System.Net.Http.HttpClient").GetString());
+        Assert.Equal("IUCN_API_TOKEN=", sampleToken);
+        Assert.Contains("Iucn__ApiToken: ${IUCN_API_TOKEN:-}", compose);
+        Assert.Contains("Iucn__AuthScheme: ${IUCN_AUTH_SCHEME:-}", compose);
+    }
+
+    [Fact]
     public async Task Cors_allows_configured_origins_only()
     {
         using var factory = new ApiFactory(settings: new() { ["Cors:AllowedOrigins:0"] = "http://localhost:4200" });
@@ -154,5 +186,21 @@ public class DeploymentConfigTests
         using var response = await client.SendAsync(request);
 
         Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "AnimalDatabase.Api.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not find AnimalDatabase.Api.sln above the test output directory.");
     }
 }

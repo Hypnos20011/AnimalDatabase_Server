@@ -21,13 +21,23 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly Dictionary<string, string?> _settings;
     private readonly IImageCreditLookup? _imageCreditLookup;
     private readonly IImageLicenseBackfill? _imageLicenseBackfill;
+    private readonly IIucnBackfill? _iucnBackfill;
+    private readonly IIucnBackfillStore? _iucnBackfillStore;
+    private readonly IIucnStatusService? _iucnStatusService;
+    private readonly IIucnRefreshQueue? _iucnRefreshQueue;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
-        IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null)
+        IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
+        IIucnBackfill? iucnBackfill = null, IIucnBackfillStore? iucnBackfillStore = null,
+        IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
         _imageLicenseBackfill = imageLicenseBackfill;
+        _iucnBackfill = iucnBackfill;
+        _iucnBackfillStore = iucnBackfillStore;
+        _iucnStatusService = iucnStatusService;
+        _iucnRefreshQueue = iucnRefreshQueue;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -57,6 +67,26 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
             if (_imageLicenseBackfill is not null)
             {
                 services.AddSingleton(_imageLicenseBackfill);
+            }
+
+            if (_iucnBackfill is not null)
+            {
+                services.AddSingleton(_iucnBackfill);
+            }
+
+            if (_iucnBackfillStore is not null)
+            {
+                services.AddSingleton(_iucnBackfillStore);
+            }
+
+            if (_iucnStatusService is not null)
+            {
+                services.AddSingleton(_iucnStatusService);
+            }
+
+            if (_iucnRefreshQueue is not null)
+            {
+                services.AddSingleton(_iucnRefreshQueue);
             }
 
             services.AddSingleton<IStartupFilter, TestPeerStartupFilter>();

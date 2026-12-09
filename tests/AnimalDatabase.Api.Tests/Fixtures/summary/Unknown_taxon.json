@@ -1,0 +1,1 @@
+{"type":"standard","title":"Unknown taxon","description":"An example with no Wikidata item","extract":"This summary fixture omits the Wikidata item so the importer can test its graceful fallback."}

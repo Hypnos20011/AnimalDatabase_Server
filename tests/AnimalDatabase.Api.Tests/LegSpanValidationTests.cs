@@ -11,6 +11,9 @@ public class LegSpanValidationTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
             TaxonomicClass = taxonomicClass,
             LegSpanMmMin = min,
             LegSpanMmMax = max

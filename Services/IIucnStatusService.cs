@@ -19,7 +19,6 @@ public enum IucnRefreshOutcome
     StatusChanged,
     Unchanged,
     AlreadyCurrent,
-    SkippedDomesticated,
     NoTaxonId,
     NotAssessed,
     Unmapped,

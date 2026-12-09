@@ -61,6 +61,23 @@ public class AnimalsController : ControllerBase
     [RequireRole(Role.Tester)]
     public async Task<ActionResult<Animal>> Create(CreateAnimalRequest request)
     {
+        var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
+        if (role == Role.Admin && request.RangeAreas.Count == 0)
+        {
+            ModelState.AddModelError(nameof(request.RangeAreas), "Choose at least one continent or ocean, or Worldwide.");
+            return ValidationProblem(ModelState);
+        }
+
+        if (request.Images.Any(image => image.FocusX is null || image.FocusY is null))
+        {
+            return BadRequest("Tap the photo to set its focus point.");
+        }
+
+        if (role == Role.Tester)
+        {
+            request.RangeAreas = [];
+            request.RangeCountries = [];
+        }
         try
         {
             await _imageCreditLookup.PrepareForSaveAsync(request.Images, HttpContext.RequestAborted);
@@ -70,7 +87,6 @@ public class AnimalsController : ControllerBase
             return StatusCode(exception.StatusCode, exception.Message);
         }
 
-        var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var animal = await _repository.CreateAsync(request, role);
         _iucnRefreshQueue.Enqueue(animal.Id);
         _mediaQueue.Notify();
@@ -81,6 +97,26 @@ public class AnimalsController : ControllerBase
     [RequireRole(Role.Tester)]
     public async Task<ActionResult<Animal>> Update(int id, CreateAnimalRequest request)
     {
+        var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
+        var existingAnimal = await _repository.GetByIdAsync(id, Role.Admin);
+        if (existingAnimal is null)
+        {
+            return NotFound();
+        }
+
+        var existingImageUrls = await _repository.GetImageUrlsByAnimalIdAsync(id);
+        if (request.Images.Any(image => AnimalImageIdentity.IsNew(image.Url, existingImageUrls)
+                                        && (image.FocusX is null || image.FocusY is null)))
+        {
+            return BadRequest("Tap the photo to set its focus point.");
+        }
+
+        if (role == Role.Tester)
+        {
+            request.RangeAreas = existingAnimal.RangeAreas;
+            request.RangeCountries = existingAnimal.RangeCountries;
+        }
+
         try
         {
             await _imageCreditLookup.PrepareForSaveAsync(request.Images, HttpContext.RequestAborted);
@@ -90,7 +126,6 @@ public class AnimalsController : ControllerBase
             return StatusCode(exception.StatusCode, exception.Message);
         }
 
-        var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var result = await _repository.UpdateAsync(id, request, role);
         if (result.Status == AnimalWriteStatus.NotFound)
         {

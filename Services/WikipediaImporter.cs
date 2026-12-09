@@ -11,6 +11,7 @@ public class WikipediaImporter
 {
     private const string RankFamily = "Q35409";
     private const string RankGenus = "Q34740";
+    private const string RankKingdom = "Q36732";
     private const string AdultRole = "Q78101716";
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(400);
@@ -167,8 +168,9 @@ public class WikipediaImporter
         var qid = GetString(root, "wikibase_item");
         var imageTask = GetImageAsync(language, pageTitle);
         var claimsTask = qid is null ? Task.FromResult<JsonElement?>(null) : GetClaimsAsync(qid);
-        var ancestorsTask =
-            qid is null ? Task.FromResult(new List<(string? Rank, string Name)>()) : GetAncestorsAsync(qid);
+        var ancestorsTask = qid is null
+            ? Task.FromResult(new AncestorResult(AncestorState.Unavailable, []))
+            : GetAncestorsAsync(qid);
         var articleTask = GetArticleTextAsync(language, pageTitle);
         var wikitextTask = english ? GetWikitextAsync(language, pageTitle) : Task.FromResult<string?>(null);
         var imageInfoTask = english
@@ -176,10 +178,19 @@ public class WikipediaImporter
             : Task.FromResult(new Dictionary<string, ImageInfo>());
         await Task.WhenAll(imageTask, claimsTask, ancestorsTask, articleTask, wikitextTask, imageInfoTask);
 
+        if (qid is null)
+        {
+            result.Warnings.Add("Couldn't check on Wikidata whether this is an animal.");
+        }
+        else
+        {
+            CheckAnimal(title, qid, ancestorsTask.Result, result);
+        }
+
         var claims = claimsTask.Result;
         if (claims is not null)
         {
-            await FillFromWikidataAsync(claims.Value, ancestorsTask.Result, result);
+            await FillFromWikidataAsync(claims.Value, ancestorsTask.Result.Ancestors, result);
         }
 
         var wikitext = wikitextTask.Result;
@@ -554,7 +565,58 @@ public class WikipediaImporter
                titles.FirstOrDefault();
     }
 
-    private async Task<List<(string? Rank, string Name)>> GetAncestorsAsync(string qid)
+    private void CheckAnimal(string title, string qid, AncestorResult result, WikipediaImportResult importResult)
+    {
+        if (result.State == AncestorState.Unavailable)
+        {
+            importResult.Warnings.Add("Couldn't check on Wikidata whether this is an animal.");
+            return;
+        }
+
+        if (result.State == AncestorState.NotATaxon)
+        {
+            RejectNonAnimal(title, qid);
+        }
+
+        if (result.Ancestors.Any(ancestor => ancestor.Name.Equals("Animalia", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var knownNonAnimalKingdoms = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Plantae", "Fungi", "Chromista", "Protista", "Protozoa", "Bacteria", "Archaea"
+        };
+        var hasNonAnimalKingdom = result.Ancestors.Any(ancestor => ancestor.Rank == RankKingdom
+                                                                   || knownNonAnimalKingdoms.Contains(ancestor.Name));
+        if (hasNonAnimalKingdom)
+        {
+            RejectNonAnimal(title, qid);
+        }
+
+        importResult.Warnings.Add("Couldn't confirm on Wikidata that this is an animal.");
+    }
+
+    private void RejectNonAnimal(string title, string qid)
+    {
+        _logger.LogInformation("Rejected non-animal Wikipedia import for {Title} ({Qid})", title, qid);
+        throw new WikipediaNonAnimalException();
+    }
+
+    private async Task<AncestorResult> GetAncestorsAsync(string qid)
+    {
+        try
+        {
+            return await GetAncestorsCoreAsync(qid);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning("Wikidata taxon query failed ({Error}) for {Qid}", exception.GetType().Name, qid);
+            return new AncestorResult(AncestorState.Unavailable, []);
+        }
+    }
+
+    private async Task<AncestorResult> GetAncestorsCoreAsync(string qid)
     {
         var query = $$"""
                       SELECT ?rank ?name WHERE {
@@ -564,26 +626,46 @@ public class WikipediaImporter
                       }
                       """;
         var ranks = new List<(string? Rank, string Name)>();
-        using var doc = await GetJsonAsync(
+        using var doc = await TryGetJsonAsync(
             $"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}");
         if (doc is null
+            || doc.RootElement.ValueKind != JsonValueKind.Object
             || !doc.RootElement.TryGetProperty("results", out var results)
-            || !results.TryGetProperty("bindings", out var bindings))
+            || results.ValueKind != JsonValueKind.Object
+            || !results.TryGetProperty("bindings", out var bindings)
+            || bindings.ValueKind != JsonValueKind.Array)
         {
-            return ranks;
+            _logger.LogWarning("Wikidata taxon query returned an invalid response for {Qid}", qid);
+            return new AncestorResult(AncestorState.Unavailable, ranks);
+        }
+
+        if (bindings.GetArrayLength() == 0)
+        {
+            return new AncestorResult(AncestorState.NotATaxon, ranks);
         }
 
         foreach (var row in bindings.EnumerateArray())
         {
-            var rank = row.TryGetProperty("rank", out var r) ? GetString(r, "value")?.Split('/').Last() : null;
-            var name = row.TryGetProperty("name", out var n) ? GetString(n, "value") : null;
-            if (name is not null)
+            if (row.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var rank = row.TryGetProperty("rank", out var rankValue)
+                       && rankValue.ValueKind == JsonValueKind.Object
+                ? GetString(rankValue, "value")?.Split('/').Last()
+                : null;
+            var name = row.TryGetProperty("name", out var nameValue)
+                       && nameValue.ValueKind == JsonValueKind.Object
+                ? GetString(nameValue, "value")
+                : null;
+            if (!string.IsNullOrWhiteSpace(name))
             {
                 ranks.Add((rank, name));
             }
         }
 
-        return ranks;
+        return new AncestorResult(AncestorState.Loaded, ranks);
     }
 
     private async Task<string?> GetImageAsync(string language, string title)
@@ -729,13 +811,31 @@ public class WikipediaImporter
 
     private async Task<JsonElement?> GetClaimsAsync(string qid)
     {
-        using var doc = await GetJsonAsync(
+        try
+        {
+            return await GetClaimsCoreAsync(qid);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning("Wikidata claims request failed ({Error}) for {Qid}", exception.GetType().Name, qid);
+            return null;
+        }
+    }
+
+    private async Task<JsonElement?> GetClaimsCoreAsync(string qid)
+    {
+        using var doc = await TryGetJsonAsync(
             $"https://www.wikidata.org/w/api.php?action=wbgetentities&props=claims&format=json&ids={Uri.EscapeDataString(qid)}");
         if (doc is null
+            || doc.RootElement.ValueKind != JsonValueKind.Object
             || !doc.RootElement.TryGetProperty("entities", out var entities)
+            || entities.ValueKind != JsonValueKind.Object
             || !entities.TryGetProperty(qid, out var entity)
-            || !entity.TryGetProperty("claims", out var claims))
+            || entity.ValueKind != JsonValueKind.Object
+            || !entity.TryGetProperty("claims", out var claims)
+            || claims.ValueKind != JsonValueKind.Object)
         {
+            _logger.LogWarning("Wikidata claims returned an invalid response for {Qid}", qid);
             return null;
         }
 
@@ -954,6 +1054,15 @@ public class WikipediaImporter
     {
         return value is null ? null : value.Length <= max ? value : value[..max];
     }
+
+    private enum AncestorState
+    {
+        Loaded,
+        NotATaxon,
+        Unavailable
+    }
+
+    private sealed record AncestorResult(AncestorState State, List<(string? Rank, string Name)> Ancestors);
 
     internal sealed record ImageInfo(
         string Title,

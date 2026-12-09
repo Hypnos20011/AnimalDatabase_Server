@@ -186,9 +186,6 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
             case IucnRefreshOutcome.Updated:
                 status.Updated++;
                 break;
-            case IucnRefreshOutcome.SkippedDomesticated:
-                status.SkippedDomesticated++;
-                break;
             case IucnRefreshOutcome.NoTaxonId:
                 status.NoTaxonId++;
                 AddProblem(status, new IucnBackfillProblem
@@ -260,7 +257,6 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
         Updated = status.Updated,
         StatusChanged = status.StatusChanged,
         ResolvedTaxonIds = status.ResolvedTaxonIds,
-        SkippedDomesticated = status.SkippedDomesticated,
         NoTaxonId = status.NoTaxonId,
         NotAssessed = status.NotAssessed,
         Unmapped = status.Unmapped,

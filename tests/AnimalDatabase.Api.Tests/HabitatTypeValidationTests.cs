@@ -11,7 +11,14 @@ public class HabitatTypeValidationTests
 
     private static List<ValidationResult> Validate(List<string>? habitatTypes = null)
     {
-        var request = new CreateAnimalRequest { CommonName = "Okapi", HabitatTypes = habitatTypes ?? new() };
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = habitatTypes ?? new(),
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"]
+        };
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;
@@ -31,9 +38,10 @@ public class HabitatTypeValidationTests
     }
 
     [Fact]
-    public void An_empty_habitat_type_list_is_accepted()
+    public void An_empty_habitat_type_list_is_rejected()
     {
-        Assert.Empty(Validate([]));
+        var error = Assert.Single(Validate([]));
+        Assert.Contains(nameof(CreateAnimalRequest.HabitatTypes), error.MemberNames);
     }
 
     [Fact]

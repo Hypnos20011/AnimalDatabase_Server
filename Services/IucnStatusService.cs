@@ -164,10 +164,6 @@ public sealed class IucnStatusService : IIucnStatusService
                 return new IucnRefreshResult(IucnRefreshOutcome.Failed, ProblemReason: "Animal was not found");
             }
 
-            if (animal.IsDomesticated)
-            {
-                return new IucnRefreshResult(IucnRefreshOutcome.SkippedDomesticated);
-            }
 
             var version = await GetCurrentRedListVersionAsync(cancellationToken);
             if (version is null)

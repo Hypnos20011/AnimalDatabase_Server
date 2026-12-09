@@ -12,6 +12,7 @@ public interface IAnimalRepository
     Task<bool> IsVisibleAsync(int id, Role? viewer);
 
     Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer);
+    Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId);
 
     Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter);
 

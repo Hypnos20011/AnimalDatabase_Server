@@ -1,0 +1,1 @@
+ALTER TABLE animals DROP COLUMN IF EXISTS is_domesticated;

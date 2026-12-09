@@ -25,7 +25,8 @@ public class AnimalRepositoryMappingTests
             LifespanMonthsMin = 0.1m,
             LifespanMonthsMax = 99999.9m,
             IucnTaxonId = 22697583,
-            HabitatTypes = ["ocean", "freshwater"]
+            HabitatTypes = ["ocean", "freshwater"],
+            UnknownFacts = ["weight"]
         };
 
         var parameters = AnimalRepository.ToParameters(request);
@@ -43,6 +44,7 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.LifespanMonthsMin, parameters.Get<decimal?>("LifespanMonthsMin"));
         Assert.Equal(request.LifespanMonthsMax, parameters.Get<decimal?>("LifespanMonthsMax"));
         Assert.Equal(request.IucnTaxonId, parameters.Get<int?>("IucnTaxonId"));
+        Assert.Equal("[\"weight\"]", parameters.Get<string?>("UnknownFactsJson"));
         Assert.DoesNotContain("HabitatType", parameters.ParameterNames);
         Assert.DoesNotContain("HabitatTypes", parameters.ParameterNames);
     }
@@ -125,5 +127,59 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(["wetland", "forest"], grouped[1]);
         Assert.Equal(["ocean", "freshwater"], grouped[2]);
         Assert.Empty(grouped[3]);
+    }
+
+    [Fact]
+    public void Range_area_rows_are_grouped_in_sort_order_and_default_to_empty()
+    {
+        var rows = new[]
+        {
+            new AnimalRangeAreaRow { AnimalId = 2, Area = "asia", SortOrder = 1 },
+            new AnimalRangeAreaRow { AnimalId = 1, Area = "africa", SortOrder = 0 },
+            new AnimalRangeAreaRow { AnimalId = 2, Area = "oceania", SortOrder = 0 }
+        };
+
+        var grouped = AnimalRepository.GroupRangeAreas([1, 2, 3], rows);
+
+        Assert.Equal(["africa"], grouped[1]);
+        Assert.Equal(["oceania", "asia"], grouped[2]);
+        Assert.Empty(grouped[3]);
+    }
+
+    [Fact]
+    public void Range_area_row_builder_preserves_order()
+    {
+        var rows = AnimalRepository.BuildRangeAreaRows(9, ["north america", "south america"]);
+
+        Assert.Equal([0, 1], rows.Select(row => row.SortOrder));
+        Assert.Equal(["north america", "south america"], rows.Select(row => row.Area));
+        Assert.All(rows, row => Assert.Equal(9, row.AnimalId));
+    }
+
+    [Fact]
+    public void Range_country_rows_are_grouped_in_sort_order_and_default_to_empty()
+    {
+        var rows = new[]
+        {
+            new AnimalRangeCountryRow { AnimalId = 2, CountryCode = "DE", SortOrder = 1 },
+            new AnimalRangeCountryRow { AnimalId = 1, CountryCode = "AT", SortOrder = 0 },
+            new AnimalRangeCountryRow { AnimalId = 2, CountryCode = "CD", SortOrder = 0 }
+        };
+
+        var grouped = AnimalRepository.GroupRangeCountries([1, 2, 3], rows);
+
+        Assert.Equal(["AT"], grouped[1]);
+        Assert.Equal(["CD", "DE"], grouped[2]);
+        Assert.Empty(grouped[3]);
+    }
+
+    [Fact]
+    public void Range_country_row_builder_preserves_order()
+    {
+        var rows = AnimalRepository.BuildRangeCountryRows(9, ["CD", "CI"]);
+
+        Assert.Equal([0, 1], rows.Select(row => row.SortOrder));
+        Assert.Equal(["CD", "CI"], rows.Select(row => row.CountryCode));
+        Assert.All(rows, row => Assert.Equal(9, row.AnimalId));
     }
 }

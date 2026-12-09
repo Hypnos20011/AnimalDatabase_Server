@@ -31,6 +31,17 @@ public class ReviewController : ControllerBase
     [HttpPost("{id:int}/approve")]
     public async Task<IActionResult> Approve(int id)
     {
+        var animal = await _repository.GetByIdAsync(id, Role.Admin);
+        if (animal is null)
+        {
+            return NotFound();
+        }
+
+        if (animal.Status == AnimalStatus.Pending && animal.RangeAreas.Count == 0)
+        {
+            return BadRequest("Add at least one range area under Game facts before approving.");
+        }
+
         var result = await _repository.ApproveAsync(id);
         if (result.Status == AnimalReviewStatus.NotFound)
         {

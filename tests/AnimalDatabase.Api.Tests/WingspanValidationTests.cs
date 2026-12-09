@@ -11,6 +11,9 @@ public class WingspanValidationTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Okapi",
+            Habitat = "Forest",
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
             TaxonomicClass = taxonomicClass,
             WingspanMmMin = min,
             WingspanMmMax = max

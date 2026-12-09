@@ -9,7 +9,7 @@ namespace AnimalDatabase.Api.Data;
 
 public class AnimalRepository : IAnimalRepository
 {
-    private const string SelectAnimals =
+    internal const string SelectAnimals =
         "SELECT a.id," +
         " a.created_at," +
         " a.updated_at," +
@@ -30,6 +30,7 @@ public class AnimalRepository : IAnimalRepository
         " a.weight_grams_max," +
         " a.lifespan_months_min," +
         " a.lifespan_months_max,a.iucn_status, a.iucn_taxon_id," +
+        " a.iucn_status_source, a.iucn_assessment_id, a.iucn_assessment_year, a.iucn_red_list_version," +
         " a.habitat," +
         " a.range_region," +
         " a.profile," +
@@ -41,6 +42,14 @@ public class AnimalRepository : IAnimalRepository
         "LEFT JOIN animal_images ti ON ti.id = (SELECT i.id FROM animal_images i " +
         "WHERE i.animal_id = a.id ORDER BY i.sort_order, i.id LIMIT 1) " +
         "LEFT JOIN image_media tm ON tm.source_url = ti.url COLLATE utf8mb4_bin AND tm.status = 'ready'";
+
+    internal const string ClearIucnProvenanceSql = """
+        UPDATE animals
+        SET iucn_status_source = NULL, iucn_assessment_id = NULL,
+            iucn_assessment_year = NULL, iucn_red_list_version = NULL
+        WHERE id = @Id
+          AND NOT (iucn_status <=> @IucnStatus AND iucn_taxon_id <=> @IucnTaxonId)
+        """;
 
     private readonly string _connectionString;
     private readonly IMediaStorage _mediaStorage;
@@ -169,6 +178,7 @@ public class AnimalRepository : IAnimalRepository
 
         var parameters = ToParameters(request);
         parameters.Add("Id", id);
+        await connection.ExecuteAsync(ClearIucnProvenanceSql, parameters, transaction);
         await connection.ExecuteAsync(
             """
             UPDATE animals SET

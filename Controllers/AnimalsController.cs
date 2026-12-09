@@ -12,14 +12,17 @@ namespace AnimalDatabase.Api.Controllers;
 public class AnimalsController : ControllerBase
 {
     private readonly IImageCreditLookup _imageCreditLookup;
+    private readonly IIucnRefreshQueue _iucnRefreshQueue;
     private readonly IMediaQueue _mediaQueue;
     private readonly IAnimalRepository _repository;
 
-    public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue, IImageCreditLookup imageCreditLookup)
+    public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue, IImageCreditLookup imageCreditLookup,
+        IIucnRefreshQueue iucnRefreshQueue)
     {
         _repository = repository;
         _mediaQueue = mediaQueue;
         _imageCreditLookup = imageCreditLookup;
+        _iucnRefreshQueue = iucnRefreshQueue;
     }
 
     [HttpGet]
@@ -69,6 +72,7 @@ public class AnimalsController : ControllerBase
 
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var animal = await _repository.CreateAsync(request, role);
+        _iucnRefreshQueue.Enqueue(animal.Id);
         _mediaQueue.Notify();
         return CreatedAtAction(nameof(GetById), new { id = animal.Id }, animal);
     }
@@ -98,6 +102,7 @@ public class AnimalsController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, "Editing an approved animal needs admin approval.");
         }
 
+        _iucnRefreshQueue.Enqueue(id);
         _mediaQueue.Notify();
         return Ok(result.Animal);
     }

@@ -67,6 +67,8 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `ForwardedHeaders__KnownProxies__0`          | none (loopback is always trusted)           | Proxy IPs whose `X-Forwarded-For` is trusted                        |
 | `ForwardedHeaders__KnownNetworks__0`         | none                                        | Same, as CIDR ranges                                                |
 | `RateLimiting__*`                            | see appsettings                             | Per-IP limits                                                       |
+| `Iucn__ApiToken` / `IUCN_API_TOKEN`           | empty                                       | Optional IUCN Red List API token; blank disables lookups            |
+| `Iucn__AuthScheme` / `IUCN_AUTH_SCHEME`       | empty                                       | Set to `Bearer` only if the IUCN token check requires it             |
 | `Media__WorkerEnabled`                       | `false`                                     | Compose enables the single background conversion worker             |
 | `Media__Provider`                            | `Local`                                     | `Local` files or S3-compatible object storage                       |
 | `Media__PublicBaseUrl`                       | `/media/`                                   | Prefix used to build every returned media URL                       |
@@ -357,6 +359,7 @@ once, in this order. Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` 
 | `Database/source_url.sql`             | Adds `animals.source_url`                                             |
 | `Database/animal_status.sql`          | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`   |
 | `Database/iucn_taxon_id.sql`          | Adds `animals.iucn_taxon_id`                                          |
+| `Database/iucn_red_list.sql`          | Adds IUCN status source, assessment and version columns               |
 | `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                  |
 | `Database/animal_leg_span.sql`        | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
 | `Database/image_media.sql`            | Adds the URL-keyed image conversion and storage metadata table        |
@@ -374,6 +377,9 @@ Run `Database/iucn_taxon_id.sql` locally first; apply it live only after a backu
 API before the UI. Export missing IDs with
 `SELECT id, common_name, scientific_name FROM animals WHERE iucn_taxon_id IS NULL;`, generate and review the backfill
 SQL, then apply it manually.
+Run `Database/iucn_red_list.sql` locally first and confirm all four `iucn_status_source`, `iucn_assessment_id`,
+`iucn_assessment_year` and `iucn_red_list_version` columns exist. After a live backup and Leo's explicit approval, run
+it on the live database before this API starts; the old API ignores these columns.
 Run `Database/animal_wingspan.sql` locally first; apply it live only after a backup and Leo's explicit approval, then
 deploy this API before the UI.
 Run `Database/animal_leg_span.sql` locally first and confirm `SHOW COLUMNS FROM animals LIKE 'leg_span%'` shows both
@@ -399,6 +405,65 @@ WHERE a.habitat_type IS NOT NULL AND h.animal_id IS NULL;
 Merge the matching UI branch `feat/multiple-habitat-types` together with this API branch and deploy both together with
 `redeploy.ps1`, because the API now only speaks `habitatTypes`. Future data scripts must write to
 `animal_habitat_types`, not `animals.habitat_type`.
+
+### IUCN Red List status
+
+When `IUCN_API_TOKEN` is configured, the API can enrich imports and asynchronously refresh animal statuses from the
+official IUCN Red List API v4. A blank token leaves the existing Wikipedia/Wikidata fallback in place and logs a single
+startup warning; it does not prevent the API from starting. `IUCN_AUTH_SCHEME` is empty by default and sends the token
+as the raw `Authorization` value; set it to `Bearer` only if Leo's token check confirms that form is required. Requests
+use a shared delay gate, a short retry policy and an authorization breaker. The API stores only the mapped category,
+assessment id/year, Red List version and assessment link; it does not retain or expose raw responses, criteria, scopes,
+threats, ranges or other assessment content. `GET /api/iucn/citation` returns the citation for the highest stored
+version and is cached publicly for one hour.
+
+Before enabling the integration, Leo should verify the authorization form and response shape on his PC using the
+encrypted-drive token without putting it in chat, source control or a log:
+
+```powershell
+$t = Read-Host "IUCN token" -MaskInput
+curl.exe -s -H "Authorization: $t" -H "Accept: application/json" https://api.iucnredlist.org/api/v4/information/red_list_version
+```
+
+If the response says unauthorised, try `-H "Authorization: Bearer $t"` instead and set
+`IUCN_AUTH_SCHEME=Bearer` only if that form succeeds. Then check the documented taxon response shape:
+
+```powershell
+curl.exe -s -H "Authorization: $t" -H "Accept: application/json" https://api.iucnredlist.org/api/v4/taxa/sis/15951
+Remove-Variable t
+```
+
+Confirm it has `assessments` with `red_list_category_code`, `year_published`, `latest`, `scopes` and `assessment_id`.
+The v4 response shape and accepted authorization forms were verified from the published documentation only; no
+authenticated API response, token or live rate limit was tested here. After 401/403 the client pauses further lookups
+for 60 minutes.
+
+After the migration and API deployment, an admin can inspect or start the backfill:
+
+```bash
+curl -H "X-Admin-Key: <admin-key>" https://example.com/api/admin/iucn/backfill
+curl -X POST -H "X-Admin-Key: <admin-key>" https://example.com/api/admin/iucn/backfill
+curl -X POST -H "X-Admin-Key: <admin-key>" "https://example.com/api/admin/iucn/backfill?force=true"
+```
+
+The worker snapshots animals once, skips domesticated animals and records bounded change/problem details in its status.
+Take a fresh database backup before starting the pass. Review the changed statuses and unresolved/unmapped problems
+before making any manual corrections. Run the backfill again after each Red List release; animals already tagged with
+the current version are skipped unless `force=true` is used. It resolves only exact animal scientific-name matches and
+never guesses synonyms. The existing `tools/IucnTaxonIdBackfill` remains available for IDs the automatic name lookup
+cannot resolve.
+
+The IUCN terms require non-commercial use; the site must remain free of ads, paid features and sponsorship. The terms
+permit use of Red List categories but restrict redistribution of assessment data in its original format. Confirm with
+IUCN at `redlist@iucn.org` that this limited storage and serving of category, assessment year, version and link is
+acceptable, and ask about caching permission before relying on long-term cached data. The service displays possibly
+extinct CR assessments as `critically endangered`.
+
+For rollout, Leo verifies the token form and response shape first, runs the migration locally and checks
+`SHOW COLUMNS FROM animals LIKE 'iucn%';`, then backs up the live database and obtains explicit approval before applying
+it there. Add the token to the server's protected `.env`, merge and deploy this API, verify `tokenConfigured` in the
+admin status, back up again and start the backfill; then merge and deploy the matching UI credit-line change. No server,
+live database, live volume or UI repository is changed as part of this API work.
 
 ### Photo licences
 

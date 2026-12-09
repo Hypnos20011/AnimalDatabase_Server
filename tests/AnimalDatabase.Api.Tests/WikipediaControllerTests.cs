@@ -9,7 +9,9 @@ namespace AnimalDatabase.Api.Tests;
 
 public class WikipediaControllerTests
 {
-    private static (WikipediaController Controller, FixtureHttpHandler Handler) Create()
+    private static (WikipediaController Controller, FixtureHttpHandler Handler) Create(
+        TestIucnStatusService? iucnStatusService = null,
+        TestIucnLogger<WikipediaController>? logger = null)
     {
         var (importer, handler) = TestImporter.Create();
         var anAge = new AnAgeSource(Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "anage_data.txt")); 
@@ -17,8 +19,10 @@ public class WikipediaControllerTests
             Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "sealifebase_data.txt"), 
             Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "fishbase_data.txt")); 
         var eol = new EolClient(new HttpClient(handler));
-        
-        return (new WikipediaController(importer, anAge, sealife, eol), handler);
+
+        return (new WikipediaController(importer, anAge, sealife, eol,
+            iucnStatusService ?? new TestIucnStatusService(), logger ?? new TestIucnLogger<WikipediaController>()),
+            handler);
     }
 
     [Fact]
@@ -167,6 +171,91 @@ public class WikipediaControllerTests
         
         Assert.IsType<OkObjectResult>(response.Result);
     }
+
+    [Fact]
+    public async Task Import_uses_iucn_fields_when_enrichment_succeeds()
+    {
+        var iucn = new TestIucnStatusService
+        {
+            TokenConfigured = true,
+            Enrich = result =>
+            {
+                result.IucnTaxonId = 15951;
+                result.IucnStatus = "endangered";
+                result.IucnStatusSource = "iucn-red-list";
+                result.IucnAssessmentYear = 2021;
+            }
+        };
+        var (controller, _) = Create(iucn);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Equal(15951, result.IucnTaxonId);
+        Assert.Equal("endangered", result.IucnStatus);
+        Assert.Equal("iucn-red-list", result.IucnStatusSource);
+        Assert.Equal(2021, result.IucnAssessmentYear);
+        Assert.Equal(1, iucn.EnrichCalls);
+    }
+
+    [Fact]
+    public async Task Import_does_not_call_iucn_enrichment_when_the_token_is_missing()
+    {
+        var iucn = new TestIucnStatusService
+        {
+            Enrich = _ => throw new InvalidOperationException("Enrichment should not run")
+        };
+        var (baselineController, _) = Create();
+        var baselineResponse = await baselineController.Import("okapi");
+        var baselineOk = Assert.IsType<OkObjectResult>(baselineResponse.Result);
+        var baseline = Assert.IsType<WikipediaImportResult>(baselineOk.Value);
+        var (controller, _) = Create(iucn);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Equal(0, iucn.EnrichCalls);
+        Assert.Equal(baseline.IucnStatus, result.IucnStatus);
+        Assert.Equal(baseline.IucnTaxonId, result.IucnTaxonId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Import_keeps_fallback_fields_when_iucn_enrichment_throws(bool timeout)
+    {
+        var (baselineController, _) = Create();
+        var baselineResponse = await baselineController.Import("okapi");
+        var baselineOk = Assert.IsType<OkObjectResult>(baselineResponse.Result);
+        var baseline = Assert.IsType<WikipediaImportResult>(baselineOk.Value);
+        var iucn = new TestIucnStatusService
+        {
+            TokenConfigured = true,
+            Enrich = result =>
+            {
+                result.IucnStatus = "endangered";
+                result.IucnStatusSource = "iucn-red-list";
+                throw timeout
+                    ? new TaskCanceledException("timeout")
+                    : new HttpRequestException("test-iucn-token-not-real");
+            }
+        };
+        var logger = new TestIucnLogger<WikipediaController>();
+        var (controller, _) = Create(iucn, logger);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Equal(baseline.IucnStatus, result.IucnStatus);
+        Assert.Equal(baseline.IucnTaxonId, result.IucnTaxonId);
+        Assert.Equal(baseline.IucnStatusSource, result.IucnStatusSource);
+        Assert.Equal(baseline.IucnAssessmentYear, result.IucnAssessmentYear);
+        Assert.Contains(logger.Messages, message => message.Contains("retaining the imported status"));
+        Assert.DoesNotContain("test-iucn-token-not-real", string.Join(" ", logger.Messages));
+    }
     
     [Fact]
     public async Task Shoebill_gets_lifespan_from_eol_when_anage_has_none()
@@ -184,7 +273,8 @@ public class WikipediaControllerTests
             Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "sealifebase_data.txt"), 
             Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "fishbase_data.txt"));
         var eol = new EolClient(new HttpClient(handler));
-        var controller = new WikipediaController(importer, anAge, sealife, eol);
+        var controller = new WikipediaController(importer, anAge, sealife, eol, new TestIucnStatusService(),
+            new TestIucnLogger<WikipediaController>());
 
         var response = await controller.Import("shoebill");
 

@@ -16,6 +16,8 @@ public class WikipediaImportResult
     public decimal? LifespanMonthsMax { get; set; }
     public string? IucnStatus { get; set; }
     public int? IucnTaxonId { get; set; }
+    public string? IucnStatusSource { get; set; }
+    public int? IucnAssessmentYear { get; set; }
     public string? Habitat { get; set; }
     public string? RangeRegion { get; set; }
     public string? Profile { get; set; }

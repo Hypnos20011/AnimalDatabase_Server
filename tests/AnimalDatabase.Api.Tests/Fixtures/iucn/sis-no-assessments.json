@@ -1,0 +1,8 @@
+{
+  "taxon": {
+    "sis_id": 70123,
+    "scientific_name": "Example animal",
+    "kingdom_name": "ANIMALIA"
+  },
+  "assessments": []
+}

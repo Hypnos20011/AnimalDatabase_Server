@@ -30,6 +30,14 @@ public class Animal
 
     public string? IucnStatus { get; set; }
     public int? IucnTaxonId { get; set; }
+    [JsonIgnore] public int? IucnAssessmentId { get; set; }
+    public string? IucnStatusSource { get; set; }
+    public int? IucnAssessmentYear { get; set; }
+    public string? IucnRedListVersion { get; set; }
+    public string? IucnAssessmentUrl => IucnStatusSource == "iucn-red-list" && IucnTaxonId is not null
+                                        && IucnAssessmentId is not null
+        ? $"https://www.iucnredlist.org/species/{IucnTaxonId}/{IucnAssessmentId}"
+        : null;
     public string? Habitat { get; set; }
     public List<string> HabitatTypes { get; set; } = new();
     public string? RangeRegion { get; set; }

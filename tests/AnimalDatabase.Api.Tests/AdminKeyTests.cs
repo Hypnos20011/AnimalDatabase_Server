@@ -199,6 +199,19 @@ public class AdminKeyTests
     }
 
     [Theory]
+    [InlineData("GET", "/api/admin/iucn/backfill")]
+    [InlineData("POST", "/api/admin/iucn/backfill")]
+    public async Task Iucn_backfill_routes_reject_missing_keys(string method, string path)
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
     [InlineData("POST", "/api/animals")]
     [InlineData("PUT", "/api/animals/1")]
     public async Task Tester_key_is_allowed_for_animal_create_and_update(string method, string path)
@@ -221,6 +234,8 @@ public class AdminKeyTests
     [InlineData("POST", "/api/admin/media/retry-failed")]
     [InlineData("GET", "/api/admin/image-licenses/backfill")]
     [InlineData("POST", "/api/admin/image-licenses/backfill")]
+    [InlineData("GET", "/api/admin/iucn/backfill")]
+    [InlineData("POST", "/api/admin/iucn/backfill")]
     public async Task Tester_key_is_forbidden_for_each_admin_only_endpoint(string method, string path)
     {
         using var factory = new ApiFactory();
@@ -302,6 +317,7 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(AdminMediaController)
                 && endpoint.Controller != typeof(StatsController)
                 && endpoint.Controller != typeof(AdminImageLicensesController)
+                && endpoint.Controller != typeof(AdminIucnController)
                 && endpoint.Controller != typeof(ImageLookupController)
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();

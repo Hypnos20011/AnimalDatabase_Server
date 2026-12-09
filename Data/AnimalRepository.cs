@@ -132,7 +132,8 @@ public class AnimalRepository : IAnimalRepository
         return urls.ToList();
     }
 
-    public async Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter)
+    public async Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+        Role submitter)
     {
         var status = submitter == Role.Admin ? AnimalStatus.Approved : AnimalStatus.Pending;
         var submittedBy = submitter == Role.Admin ? "admin" : "tester";
@@ -161,7 +162,7 @@ public class AnimalRepository : IAnimalRepository
             CreateParameters(request, status, submittedBy),
             transaction);
 
-        await InsertImagesAsync(connection, transaction, id, request.Images);
+        await InsertImagesAsync(connection, transaction, id, images);
         await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
         await InsertRangeCountriesAsync(connection, transaction, id, request.RangeCountries);
@@ -170,7 +171,8 @@ public class AnimalRepository : IAnimalRepository
         return (await GetByIdAsync(id, Role.Admin))!;
     }
 
-    public async Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, Role editor)
+    public async Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
+        IReadOnlyList<AnimalImage> images, Role editor)
     {
         await using var connection = new MySqlConnection(_connectionString);
         await connection.OpenAsync();
@@ -190,6 +192,39 @@ public class AnimalRepository : IAnimalRepository
         {
             await transaction.RollbackAsync();
             return new AnimalWriteResult(AnimalWriteStatus.Forbidden, null);
+        }
+
+        var storedImages = await connection.QueryAsync<AnimalImage>(
+            "SELECT id, url, license_name, license_url, openverse_id FROM animal_images " +
+            "WHERE animal_id = @Id FOR UPDATE",
+            new { Id = id },
+            transaction);
+        var storedImagesById = storedImages.ToDictionary(image => image.Id);
+        if (images.Any(image => image.Id != 0
+                                && (!storedImagesById.TryGetValue(image.Id, out var storedImage)
+                                    || !AnimalImageIdentity.Matches(image.Url, storedImage.Url))))
+        {
+            await transaction.RollbackAsync();
+            return new AnimalWriteResult(AnimalWriteStatus.PhotosChanged, null);
+        }
+
+        foreach (var image in images.Where(image => image.Id != 0))
+        {
+            var storedImage = storedImagesById[image.Id];
+            var selectedLicense = LicenseCatalog.Pickable.FirstOrDefault(entry =>
+                string.Equals(entry.Name, image.LicenseName, StringComparison.OrdinalIgnoreCase));
+            if (selectedLicense is not null)
+            {
+                image.LicenseName = selectedLicense.Name;
+                image.LicenseUrl = selectedLicense.Url;
+            }
+            else
+            {
+                image.LicenseName = storedImage.LicenseName;
+                image.LicenseUrl = storedImage.LicenseUrl;
+            }
+
+            image.OpenverseId = storedImage.OpenverseId;
         }
 
         var parameters = ToParameters(request);
@@ -230,7 +265,7 @@ public class AnimalRepository : IAnimalRepository
             "DELETE FROM animal_images WHERE animal_id = @Id",
             new { Id = id },
             transaction);
-        await InsertImagesAsync(connection, transaction, id, request.Images);
+        await InsertImagesAsync(connection, transaction, id, images);
         await connection.ExecuteAsync(
             "DELETE FROM animal_habitat_types WHERE animal_id = @Id",
             new { Id = id },
@@ -383,7 +418,7 @@ public class AnimalRepository : IAnimalRepository
         MySqlConnection connection,
         MySqlTransaction transaction,
         int animalId,
-        IEnumerable<CreateAnimalImageRequest> images)
+        IEnumerable<AnimalImage> images)
     {
         var sortOrder = 0;
         foreach (var image in images)
@@ -392,16 +427,16 @@ public class AnimalRepository : IAnimalRepository
                 """
                 INSERT INTO animal_images (
                     animal_id, kind, url, caption, attribution, source_page_url, license_name, license_url,
-                    focus_x, focus_y, sort_order)
+                    openverse_id, focus_x, focus_y, sort_order)
                 VALUES (
                     @AnimalId, @Kind, @Url, @Caption, @Attribution, @SourcePageUrl, @LicenseName, @LicenseUrl,
-                    @FocusX, @FocusY, @SortOrder);
+                    @OpenverseId, @FocusX, @FocusY, @SortOrder);
                 """,
                 new
                 {
                     AnimalId = animalId, image.Kind, Url = AnimalImageIdentity.Normalize(image.Url), image.Caption,
                     image.Attribution, image.SourcePageUrl, image.LicenseName, image.LicenseUrl,
-                    image.FocusX, image.FocusY,
+                    image.OpenverseId, image.FocusX, image.FocusY,
                     SortOrder = sortOrder++
                 },
                 transaction);

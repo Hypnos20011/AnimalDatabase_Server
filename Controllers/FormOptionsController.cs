@@ -17,6 +17,7 @@ public class FormOptionsController : ControllerBase
             RangeAreas = RangeAreaCatalog.Areas,
             Countries = CountryCatalog.Countries,
             HabitatTypes = HabitatTypeCatalog.Allowed,
+            MaxImages = CreateAnimalRequest.MaxImagesPerAnimal,
             MaxHabitatTypes = HabitatTypeCatalog.MaxPerAnimal,
             MaxRangeAreas = RangeAreaCatalog.MaxPerAnimal,
             MaxRangeCountries = CountryCatalog.MaxPerAnimal

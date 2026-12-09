@@ -80,17 +80,16 @@ public class AnimalsController : ControllerBase
         }
         try
         {
-            await _imageCreditLookup.PrepareForSaveAsync(request.Images, HttpContext.RequestAborted);
+            var images = await _imageCreditLookup.PrepareForSaveAsync(request.Images, [], HttpContext.RequestAborted);
+            var animal = await _repository.CreateAsync(request, images, role);
+            _iucnRefreshQueue.Enqueue(animal.Id);
+            _mediaQueue.Notify();
+            return CreatedAtAction(nameof(GetById), new { id = animal.Id }, animal);
         }
         catch (ImageCreditLookupException exception)
         {
             return StatusCode(exception.StatusCode, exception.Message);
         }
-
-        var animal = await _repository.CreateAsync(request, role);
-        _iucnRefreshQueue.Enqueue(animal.Id);
-        _mediaQueue.Notify();
-        return CreatedAtAction(nameof(GetById), new { id = animal.Id }, animal);
     }
 
     [HttpPut("{id:int}")]
@@ -104,8 +103,8 @@ public class AnimalsController : ControllerBase
             return NotFound();
         }
 
-        var existingImageUrls = await _repository.GetImageUrlsByAnimalIdAsync(id);
-        if (request.Images.Any(image => AnimalImageIdentity.IsNew(image.Url, existingImageUrls)
+        var existingImages = await _repository.GetImagesByAnimalIdAsync(id, Role.Admin);
+        if (request.Images.Any(image => AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
                                         && (image.FocusX is null || image.FocusY is null)))
         {
             return BadRequest("Tap the photo to set its focus point.");
@@ -119,27 +118,32 @@ public class AnimalsController : ControllerBase
 
         try
         {
-            await _imageCreditLookup.PrepareForSaveAsync(request.Images, HttpContext.RequestAborted);
+            var images = await _imageCreditLookup.PrepareForSaveAsync(request.Images, existingImages,
+                HttpContext.RequestAborted);
+            var result = await _repository.UpdateAsync(id, request, images, role);
+            if (result.Status == AnimalWriteStatus.NotFound)
+            {
+                return NotFound();
+            }
+
+            if (result.Status == AnimalWriteStatus.Forbidden)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, "Editing an approved animal needs admin approval.");
+            }
+
+            if (result.Status == AnimalWriteStatus.PhotosChanged)
+            {
+                return Conflict("The photos changed while you were editing. Reload and try again.");
+            }
+
+            _iucnRefreshQueue.Enqueue(id);
+            _mediaQueue.Notify();
+            return Ok(result.Animal);
         }
         catch (ImageCreditLookupException exception)
         {
             return StatusCode(exception.StatusCode, exception.Message);
         }
-
-        var result = await _repository.UpdateAsync(id, request, role);
-        if (result.Status == AnimalWriteStatus.NotFound)
-        {
-            return NotFound();
-        }
-
-        if (result.Status == AnimalWriteStatus.Forbidden)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, "Editing an approved animal needs admin approval.");
-        }
-
-        _iucnRefreshQueue.Enqueue(id);
-        _mediaQueue.Notify();
-        return Ok(result.Animal);
     }
 
     [HttpDelete("{id:int}")]

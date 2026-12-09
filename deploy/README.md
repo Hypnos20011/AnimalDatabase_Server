@@ -365,6 +365,7 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/animal_leg_span.sql`          | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
 | `Database/image_media.sql`              | Adds the URL-keyed image conversion and storage metadata table        |
 | `Database/image_licenses.sql`           | Adds `animal_images.license_name` and `license_url`                   |
+| `Database/image_openverse_id.sql`       | Adds `animal_images.openverse_id`                                     |
 | `Database/animal_range.sql`             | Adds ordered range area and country tables                            |
 | `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
 | `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
@@ -378,6 +379,8 @@ API version starts.
 Run `Database/image_licenses.sql` locally first and confirm both nullable columns exist on `animal_images`. After a live
 backup and Leo's explicit approval, run it on the live database before this API starts; deploy this API before the
 matching UI.
+Run `Database/image_openverse_id.sql` locally first and check `SHOW COLUMNS FROM animal_images LIKE 'openverse_id';`.
+After a live backup and Leo's explicit approval, run it on the live database before this API starts.
 Run `Database/animal_range.sql` locally first and confirm both tables, their composite primary keys, indexes and
 cascading foreign keys. After a live backup and Leo's explicit approval, run it on the live database before this API
 starts; the old API ignores these tables.
@@ -441,10 +444,11 @@ cannot set range areas or countries; those values are ignored. Existing animals 
 counted by `/api/stats` as `animalsMissingRangeAreas`.
 
 `GET /api/form-options` is public and cached for one hour. It returns pickable photo licences, range areas, countries,
-habitat types, and the maximum counts for each list. The licence allowlist is CC0, public domain, CC BY and CC BY-SA;
-ND and NC licences are rejected. The matching photo-source API work can use `LicenseCatalog.Classify`, and must retain
-the focus coordinates sent by this form when reconciling unchanged images. An open question for the UI is where the game
-reads and uses the selected range areas.
+habitat types, and the maximum counts for each list, including the 10-photo limit. The photo licence allowlist is CC0,
+public domain, CC BY and CC BY-SA; ND, NC, GFDL, fair-use and unlisted licences are rejected. New photos must come from
+Wikimedia Commons, a language-local Wikipedia, or a verified Openverse page/UUID; the API verifies and stores the licence
+itself. The image form must retain the focus coordinates and stored licence for unchanged photos. The UI reads and uses
+the selected range areas in its range editor.
 
 `unknownFacts` is an array containing only `length`, `wingspan`, `legSpan`, `height`, `weight` and `lifespan`. A fact
 marked Unknown cannot also have either measurement endpoint set; for example, `weight` with a value is rejected as
@@ -528,15 +532,25 @@ live database, live volume or UI repository is changed as part of this API work.
 
 ### Photo licences
 
-`animal_images.license_name` and `license_url` hold the short licence name and link separately from the artist
-attribution. The Wikipedia importer reads `LicenseShortName` and `LicenseUrl` from Commons; saving an Openverse image
-page resolves it to a direct file URL and fills only empty credit fields. Openverse's long attribution sentence is not
-stored, and the UI formats the artist and licence separately.
+`animal_images.license_name` and `license_url` hold the verified licence name and link separately from the artist
+attribution. New photos can come only from Wikimedia Commons files, Wikipedia-local files, or an Openverse page/UUID.
+Commons files use `commons.wikimedia.org`; a Wikipedia-local file such as `/wikipedia/de/` is checked against that
+language's Wikipedia API. Openverse pages resolve to direct file URLs and their UUID is retained in
+`animal_images.openverse_id` for later re-checks. Bare URLs on Openverse file hosts are not verifiable and are rejected.
 
-The tester-only `GET /api/images/lookup?url=...` endpoint accepts a Wikimedia file URL or Openverse image page;
-`?id=...` also accepts an Openverse UUID. ND images are rejected because the site crops photos and overlays text.
-Wikimedia and Openverse lookups use existing image-import rate limiting. The Openverse result is used only to discover
-the direct image URL and credit data; Openverse pages are never stored as image URLs.
+The allowlist is CC0, Public domain, CC BY and CC BY-SA; ND, NC, GFDL, fair-use and unlisted licences are rejected. The
+server looks up and stores its own canonical licence data for every new photo, ignoring client-supplied licence fields.
+For unchanged photos during an update, the server keeps its stored licence and Openverse ID; the edit form may select
+one of the 10 pickable licences, while legacy licences remain unchanged when their name is sent back. If a new photo's
+licence cannot be checked because a source is unavailable, the save fails with HTTP 502 and no animal changes are
+written. Existing photos are not re-checked, so legacy sources and licences remain saveable.
+
+Openverse's long attribution sentence is not stored, and the UI formats the artist and licence separately.
+
+The tester-only `GET /api/images/lookup?url=...` endpoint applies the same source and licence rules;
+`?id=...` also accepts an Openverse UUID. It returns the canonical licence and a `licenseId` when the licence is one
+of the 10 pickable entries. ND images are rejected because the site crops photos and overlays text. Wikimedia and
+Openverse lookups use existing image-import rate limiting. Openverse pages are never stored as image URLs.
 
 After deploying the API and before deploying the matching photo-licences UI, an admin can start or resume the one-time
 Wikimedia metadata backfill. `POST /api/admin/image-licenses/backfill` starts it and returns `202`; a request while one

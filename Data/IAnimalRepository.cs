@@ -14,9 +14,10 @@ public interface IAnimalRepository
     Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer);
     Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId);
 
-    Task<Animal> CreateAsync(CreateAnimalRequest request, Role submitter);
+    Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter);
 
-    Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, Role editor);
+    Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+        Role editor);
 
 
     Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly);

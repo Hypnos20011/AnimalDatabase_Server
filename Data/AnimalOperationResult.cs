@@ -6,6 +6,7 @@ public enum AnimalWriteStatus
 {
     NotFound,
     Forbidden,
+    PhotosChanged,
     Updated
 }
 

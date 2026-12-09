@@ -1,0 +1,2 @@
+ALTER TABLE animal_images
+    ADD COLUMN IF NOT EXISTS openverse_id CHAR(36) DEFAULT NULL;

@@ -95,7 +95,7 @@ public class ImageAttributionMappingTests
         handler.Override(
             "imageinfo/Okapi",
             """
-            {"query":{"pages":[{"title":"File:Okapia johnstoni 17zz.jpg","imageinfo":[{"mime":"image/jpeg","width":1000,"height":1348,"url":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","thumburl":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg","extmetadata":{"Artist":{"value":"<b>Charles J. Sharp</b>"},"ObjectName":{"value":"Okapi"},"ImageDescription":{"value":"Okapi at a zoo"},"Categories":{"value":"Okapia johnstoni"},"DateTimeOriginal":{"value":"2012-01-01"}}}]}]}}
+            {"query":{"pages":[{"title":"File:Okapia johnstoni 17zz.jpg","imageinfo":[{"mime":"image/jpeg","width":1000,"height":1348,"url":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","thumburl":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg","extmetadata":{"Artist":{"value":"<b>Charles J. Sharp</b>"},"LicenseShortName":{"value":"CC BY-SA 4.0"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by-sa/4.0/"},"ObjectName":{"value":"Okapi"},"ImageDescription":{"value":"Okapi at a zoo"},"Categories":{"value":"Okapia johnstoni"},"DateTimeOriginal":{"value":"2012-01-01"}}}]}]}}
             """);
 
         var result = await importer.ImportByNameAsync("okapi");
@@ -104,5 +104,7 @@ public class ImageAttributionMappingTests
         Assert.Equal("https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg", result.ImageUrl);
         Assert.Equal("Charles J. Sharp", result.Attribution);
         Assert.Equal("https://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg", result.SourcePageUrl);
+        Assert.Equal("CC BY-SA 4.0", result.LicenseName);
+        Assert.Equal("https://creativecommons.org/licenses/by-sa/4.0/", result.LicenseUrl);
     }
 }

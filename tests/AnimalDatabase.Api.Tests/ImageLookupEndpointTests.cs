@@ -40,6 +40,7 @@ public class ImageLookupEndpointTests
         Assert.Equal("CC BY 2.0", commonsDocument.RootElement.GetProperty("licenseName").GetString());
         Assert.Equal("https://creativecommons.org/licenses/by/2.0/",
             commonsDocument.RootElement.GetProperty("licenseUrl").GetString());
+        Assert.Equal("cc-by-2.0", commonsDocument.RootElement.GetProperty("licenseId").GetString());
 
         using var openverse = await Lookup(client, $"https://openverse.org/image/{OpenverseId}");
         Assert.Equal(HttpStatusCode.OK, openverse.StatusCode);
@@ -52,6 +53,8 @@ public class ImageLookupEndpointTests
         Assert.Equal("CC BY-SA 4.0", openverseDocument.RootElement.GetProperty("licenseName").GetString());
         Assert.Equal("https://creativecommons.org/licenses/by-sa/4.0/",
             openverseDocument.RootElement.GetProperty("licenseUrl").GetString());
+        Assert.Equal("cc-by-sa-4.0", openverseDocument.RootElement.GetProperty("licenseId").GetString());
+        Assert.Equal(OpenverseId, openverseDocument.RootElement.GetProperty("openverseId").GetString());
     }
 
     [Fact]
@@ -69,7 +72,7 @@ public class ImageLookupEndpointTests
 
         using var random = await Lookup(client, "https://images.example.org/photo.jpg");
         Assert.Equal(HttpStatusCode.BadRequest, random.StatusCode);
-        Assert.Contains("Paste a Wikimedia file link or an Openverse image link.",
+        Assert.Contains(ImageCreditLookup.UnsupportedSourceMessage,
             await random.Content.ReadAsStringAsync());
     }
 
@@ -85,8 +88,12 @@ public class ImageLookupEndpointTests
         return client.SendAsync(request);
     }
 
-    private static string CommonsImage(string artist, string licenseName) =>
-        $$"""
+    private static string CommonsImage(string artist, string licenseName)
+    {
+        var licenseUrl = licenseName.Contains("ND", StringComparison.OrdinalIgnoreCase)
+            ? "https://creativecommons.org/licenses/by-nd/4.0/"
+            : "https://creativecommons.org/licenses/by/2.0/";
+        return $$"""
         {
           "query": {
             "pages": [{
@@ -95,11 +102,12 @@ public class ImageLookupEndpointTests
                 "extmetadata": {
                   "Artist": { "value": "{{artist}}" },
                   "LicenseShortName": { "value": "{{licenseName}}" },
-                  "LicenseUrl": { "value": "http://creativecommons.org/licenses/by/2.0/" }
+                  "LicenseUrl": { "value": "{{licenseUrl}}" }
                 }
               }]
             }]
           }
         }
         """;
+    }
 }

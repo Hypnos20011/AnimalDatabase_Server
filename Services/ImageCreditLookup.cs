@@ -10,8 +10,8 @@ public interface IImageCreditLookup
 {
     Task<ImageCredit> LookupAsync(string input, CancellationToken cancellationToken = default);
 
-    Task PrepareForSaveAsync(IReadOnlyList<CreateAnimalImageRequest> images,
-        CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AnimalImage>> PrepareForSaveAsync(IReadOnlyList<CreateAnimalImageRequest> images,
+        IReadOnlyList<AnimalImage>? storedImages = null, CancellationToken cancellationToken = default);
 
     Task<ImageCredit?> LookupWikimediaAsync(string fileUrl, bool allowNoDerivatives,
         CancellationToken cancellationToken = default);
@@ -22,10 +22,16 @@ public sealed class ImageCreditLookupException(int statusCode, string message) :
     public int StatusCode { get; } = statusCode;
 }
 
+internal sealed record WikimediaFileSource(Uri FileUri, string? Language);
+
 public sealed partial class ImageCreditLookup : IImageCreditLookup
 {
     public const string NoDerivativesMessage =
         "This image does not allow changes (ND licence). The site crops photos and adds text, so it cannot be used.";
+    public const string UnsupportedSourceMessage =
+        "Only Wikimedia Commons, Wikipedia or Openverse images can be added. For other sites, find the image on openverse.org and paste that link.";
+    public const string LicenseCheckUnavailableMessage =
+        "Couldn't check the photo licence right now. Try again in a minute.";
 
     private static readonly string[] OpenverseSlugs = ["by", "by-sa", "by-nc", "by-nc-sa", "cc0", "pdm"];
     private readonly HashSet<string> _allowedHosts;
@@ -39,85 +45,56 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 
     public async Task<ImageCredit> LookupAsync(string input, CancellationToken cancellationToken = default)
     {
-        if (TryGetOpenverseId(input, out var id))
-        {
-            return await LookupOpenverseAsync(id, cancellationToken);
-        }
-
-        if (TryGetWikimediaUri(input, out _))
-        {
-            return await LookupWikimediaAsync(input, false, cancellationToken)
-                   ?? throw new ImageCreditLookupException(StatusCodes.Status404NotFound,
-                       "Couldn't find licence information for that image.");
-        }
-
-        throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
-            "Paste a Wikimedia file link or an Openverse image link.");
+        return await VerifyImageAsync(input, cancellationToken);
     }
 
-    public async Task PrepareForSaveAsync(IReadOnlyList<CreateAnimalImageRequest> images,
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<AnimalImage>> PrepareForSaveAsync(IReadOnlyList<CreateAnimalImageRequest> images,
+        IReadOnlyList<AnimalImage>? storedImages = null, CancellationToken cancellationToken = default)
     {
+        storedImages ??= [];
+        var preparedImages = new List<AnimalImage>(images.Count);
         foreach (var image in images)
         {
-            if (TryGetOpenverseId(image.Url, out var id))
+            var normalizedUrl = AnimalImageIdentity.Normalize(image.Url);
+            var storedImage = storedImages.FirstOrDefault(existing =>
+                AnimalImageIdentity.Matches(normalizedUrl, existing.Url));
+            if (storedImage is not null)
             {
-                try
-                {
-                    ApplyCredit(image, await LookupOpenverseAsync(id, cancellationToken));
-                }
-                catch (ImageCreditLookupException exception) when
-                    (exception.StatusCode == StatusCodes.Status404NotFound)
-                {
-                    throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
-                        "Couldn't find that Openverse image.");
-                }
-            }
-            else if (IsOpenverseHost(image.Url))
-            {
-                throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
-                    "Paste a Wikimedia file link or an Openverse image link.");
+                var (licenseName, licenseUrl) = ResolveExistingLicense(image.LicenseName, storedImage);
+                image.Url = normalizedUrl;
+                image.LicenseName = licenseName;
+                image.LicenseUrl = licenseUrl;
+                image.SourcePageUrl = NormalizeHttpUrl(image.SourcePageUrl, 500);
+                preparedImages.Add(CreateAnimalImage(image, normalizedUrl, image.Attribution, image.SourcePageUrl,
+                    licenseName, licenseUrl, storedImage.OpenverseId, storedImage.Id));
+                continue;
             }
 
-            if (TryGetWikimediaUri(image.Url, out _))
-            {
-                image.Url = NormalizeWikimediaUrl(image.Url);
-                if (HasMissingCredit(image))
-                {
-                    try
-                    {
-                        var credit = await LookupWikimediaAsync(image.Url, false, cancellationToken);
-                        if (credit is not null)
-                        {
-                            ApplyCredit(image, credit);
-                        }
-                    }
-                    catch (ImageCreditLookupException exception) when (exception.StatusCode !=
-                                                                       StatusCodes.Status400BadRequest)
-                    {
-                    }
-                    catch (JsonException)
-                    {
-                    }
-                    catch (IOException)
-                    {
-                    }
-                }
-            }
-
-            image.SourcePageUrl = NormalizeHttpUrl(image.SourcePageUrl, 500);
-            image.LicenseUrl = NormalizeHttpUrl(image.LicenseUrl, 500);
+            var credit = await VerifyImageAsync(image.Url, cancellationToken);
+            normalizedUrl = AnimalImageIdentity.Normalize(credit.Url);
+            var attribution = FirstNonEmpty(credit.Attribution, NormalizeText(image.Attribution, 500));
+            var sourcePageUrl = FirstNonEmpty(credit.SourcePageUrl, NormalizeSourcePageUrl(image.SourcePageUrl));
+            image.Url = normalizedUrl;
+            image.Attribution = attribution;
+            image.SourcePageUrl = sourcePageUrl;
+            image.LicenseName = credit.LicenseName;
+            image.LicenseUrl = credit.LicenseUrl;
+            preparedImages.Add(CreateAnimalImage(image, normalizedUrl, attribution, sourcePageUrl,
+                credit.LicenseName, credit.LicenseUrl, credit.OpenverseId, 0));
         }
+
+        return preparedImages;
     }
 
     public async Task<ImageCredit?> LookupWikimediaAsync(string fileUrl, bool allowNoDerivatives,
         CancellationToken cancellationToken = default)
     {
-        if (!TryGetWikimediaUri(fileUrl, out var fileUri))
+        if (!TryGetWikimediaFileSource(fileUrl, out var source))
         {
             return null;
         }
 
+        var fileUri = source.FileUri;
         var fileName = WikipediaImporter.FileNameFromUrl(fileUri.AbsolutePath);
         if (fileName is null)
         {
@@ -129,8 +106,8 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                     "&prop=imageinfo&iiprop=url%7Cextmetadata" +
                     "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl" +
                     "&iiextmetadatalanguage=en&format=json&formatversion=2";
-        using var response = await SendAsync(
-            new Uri("https://commons.wikimedia.org/w/api.php?" + query), cancellationToken);
+        var apiHost = source.Language is null ? "commons.wikimedia.org" : $"{source.Language}.wikipedia.org";
+        using var response = await SendAsync(new Uri($"https://{apiHost}/w/api.php?" + query), cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -138,25 +115,63 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                 return null;
             }
 
-            throw CreateHttpException(response.StatusCode, "Wikimedia Commons");
+            throw CreateHttpException(response.StatusCode,
+                source.Language is null ? "Wikimedia Commons" : "Wikipedia");
         }
 
-        using var document = await ReadJsonAsync(response, "Wikimedia Commons", cancellationToken);
-        if (!document.RootElement.TryGetProperty("query", out var queryElement)
+        var serviceName = source.Language is null ? "Wikimedia Commons" : "Wikipedia";
+        using var document = await ReadJsonAsync(response, serviceName, cancellationToken);
+        if (document.RootElement.ValueKind != JsonValueKind.Object
+            || !document.RootElement.TryGetProperty("query", out var queryElement)
+            || queryElement.ValueKind != JsonValueKind.Object
             || !queryElement.TryGetProperty("pages", out var pages)
-            || pages.ValueKind != JsonValueKind.Array
-            || pages.GetArrayLength() == 0
-            || !pages[0].TryGetProperty("imageinfo", out var imageInfo)
-            || imageInfo.ValueKind != JsonValueKind.Array
-            || imageInfo.GetArrayLength() == 0
-            || !imageInfo[0].TryGetProperty("extmetadata", out var metadata))
+            || pages.ValueKind != JsonValueKind.Array)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway,
+                $"{serviceName} returned invalid image credit data.");
+        }
+
+        if (pages.GetArrayLength() == 0)
         {
             return null;
         }
 
+        var page = pages[0];
+        if (page.ValueKind != JsonValueKind.Object)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway,
+                $"{serviceName} returned invalid image credit data.");
+        }
+
+        if (page.TryGetProperty("missing", out _))
+        {
+            return null;
+        }
+
+        if (!page.TryGetProperty("imageinfo", out var imageInfo) || imageInfo.ValueKind != JsonValueKind.Array)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway,
+                $"{serviceName} returned invalid image credit data.");
+        }
+
+        if (imageInfo.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var imageInfoEntry = imageInfo[0];
+        if (imageInfoEntry.ValueKind != JsonValueKind.Object)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway,
+                $"{serviceName} returned invalid image credit data.");
+        }
+
+        var metadata = imageInfoEntry.TryGetProperty("extmetadata", out var metadataElement)
+            ? metadataElement
+            : default;
         var commonsCredit = CreateCommonsCredit(fileUrl,
             WikipediaImporter.MetaValue(metadata, "Artist"),
-            GetString(imageInfo[0], "descriptionurl"),
+            GetString(imageInfoEntry, "descriptionurl"),
             WikipediaImporter.MetaValue(metadata, "LicenseShortName"),
             WikipediaImporter.MetaValue(metadata, "LicenseUrl"));
         if (!allowNoDerivatives && IsNoDerivatives(commonsCredit.LicenseName))
@@ -232,7 +247,7 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 
     public static bool IsWikimediaFileUrl(string value)
     {
-        return TryGetWikimediaUri(value, out _);
+        return TryGetWikimediaFileSource(value, out _);
     }
 
     public static string? MapOpenverseLicense(string? slug, string? version)
@@ -292,6 +307,12 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 
         using var document = await ReadJsonAsync(response, "Openverse", cancellationToken);
         var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway,
+                "Openverse returned invalid image credit data.");
+        }
+
         var slug = GetString(root, "license");
         if (string.Equals(slug, "by-nd", StringComparison.OrdinalIgnoreCase)
             || string.Equals(slug, "by-nc-nd", StringComparison.OrdinalIgnoreCase))
@@ -302,8 +323,18 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         var licenseName = MapOpenverseLicense(slug, GetString(root, "license_version"));
         if (licenseName is null)
         {
-            throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
-                $"This licence ({slug ?? "unknown"}) is not supported.");
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                throw CreateUnsupportedLicenseException(null);
+            }
+
+            throw CreateUnsupportedLicenseException(slug);
+        }
+
+        var classification = LicenseCatalog.Classify(licenseName);
+        if (!classification.Allowed)
+        {
+            throw CreateUnsupportedLicenseException(licenseName, classification.Reason);
         }
 
         var directUrl = NormalizeHttpUrl(GetString(root, "url"), 500);
@@ -323,21 +354,22 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
             Url = url,
             Attribution = NormalizeText(GetString(root, "creator"), 500),
             SourcePageUrl = NormalizeHttpUrl(GetString(root, "foreign_landing_url"), 500),
-            LicenseName = licenseName,
-            LicenseUrl = NormalizeHttpUrl(GetString(root, "license_url"), 500)
+            LicenseName = classification.Name,
+            LicenseUrl = classification.Url,
+            OpenverseId = id
         };
 
-        if (!TryGetWikimediaUri(url, out _))
+        if (!TryGetWikimediaFileSource(url, out _))
         {
             return fallback;
         }
 
         try
         {
-            var commonsCredit = await LookupWikimediaAsync(url, false, cancellationToken);
+            var commonsCredit = await LookupWikimediaAsync(url, true, cancellationToken);
             return commonsCredit is null ? fallback : MergeMissing(commonsCredit, fallback);
         }
-        catch (ImageCreditLookupException exception) when (exception.StatusCode != StatusCodes.Status400BadRequest)
+        catch (ImageCreditLookupException exception) when (exception.StatusCode == StatusCodes.Status404NotFound)
         {
             return fallback;
         }
@@ -411,7 +443,8 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
             Attribution = FirstNonEmpty(source.Attribution, fallback.Attribution),
             SourcePageUrl = FirstNonEmpty(source.SourcePageUrl, fallback.SourcePageUrl),
             LicenseName = FirstNonEmpty(source.LicenseName, fallback.LicenseName),
-            LicenseUrl = FirstNonEmpty(source.LicenseUrl, fallback.LicenseUrl)
+            LicenseUrl = FirstNonEmpty(source.LicenseUrl, fallback.LicenseUrl),
+            OpenverseId = fallback.OpenverseId
         };
     }
 
@@ -420,38 +453,153 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return string.IsNullOrWhiteSpace(primary) ? fallback : primary;
     }
 
-    private static void ApplyCredit(CreateAnimalImageRequest image, ImageCredit credit)
+    private async Task<ImageCredit> VerifyImageAsync(string input, CancellationToken cancellationToken)
     {
-        image.Url = credit.Url;
-        image.Attribution = FirstNonEmpty(image.Attribution, credit.Attribution);
-        image.SourcePageUrl = FirstNonEmpty(image.SourcePageUrl, credit.SourcePageUrl);
-        image.LicenseName = FirstNonEmpty(image.LicenseName, credit.LicenseName);
-        image.LicenseUrl = FirstNonEmpty(image.LicenseUrl, credit.LicenseUrl);
-    }
-
-    private static bool HasMissingCredit(CreateAnimalImageRequest image)
-    {
-        return string.IsNullOrWhiteSpace(image.Attribution)
-               || string.IsNullOrWhiteSpace(image.SourcePageUrl)
-               || string.IsNullOrWhiteSpace(image.LicenseName)
-               || string.IsNullOrWhiteSpace(image.LicenseUrl);
-    }
-
-    private static bool TryGetWikimediaUri(string value, out Uri uri)
-    {
-        if (Uri.TryCreate(value, UriKind.Absolute, out var parsed)
-            && parsed.Scheme == Uri.UriSchemeHttps
-            && parsed.IsDefaultPort
-            && string.IsNullOrEmpty(parsed.UserInfo)
-            && (parsed.Host.Equals("upload.wikimedia.org", StringComparison.OrdinalIgnoreCase)
-                || parsed.Host.Equals("thumb.wikimedia.org", StringComparison.OrdinalIgnoreCase)))
+        try
         {
-            uri = parsed;
-            return true;
+            ImageCredit credit;
+            if (TryGetOpenverseId(input, out var id))
+            {
+                credit = await LookupOpenverseAsync(id, cancellationToken);
+            }
+            else if (TryGetWikimediaFileSource(input, out _))
+            {
+                credit = await LookupWikimediaAsync(input, true, cancellationToken)
+                         ?? throw new ImageCreditLookupException(StatusCodes.Status404NotFound,
+                             "Couldn't find licence information for that image.");
+            }
+            else
+            {
+                throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, UnsupportedSourceMessage);
+            }
+
+            var classification = LicenseCatalog.Classify(credit.LicenseName, credit.LicenseUrl);
+            if (!classification.Allowed)
+            {
+                if (classification.Reason == LicenseRejectionReason.NoDerivatives)
+                {
+                    throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, NoDerivativesMessage);
+                }
+
+                throw CreateUnsupportedLicenseException(credit.LicenseName, classification.Reason);
+            }
+
+            return new ImageCredit
+            {
+                Url = credit.Url,
+                Attribution = credit.Attribution,
+                SourcePageUrl = credit.SourcePageUrl,
+                LicenseName = classification.Name,
+                LicenseUrl = classification.Url,
+                LicenseId = LicenseCatalog.Pickable.FirstOrDefault(entry =>
+                    string.Equals(entry.Name, classification.Name, StringComparison.OrdinalIgnoreCase))?.Id,
+                OpenverseId = credit.OpenverseId
+            };
+        }
+        catch (ImageCreditLookupException exception) when (exception.StatusCode == StatusCodes.Status502BadGateway)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway, LicenseCheckUnavailableMessage);
+        }
+    }
+
+    private static ImageCreditLookupException CreateUnsupportedLicenseException(string? licenseName,
+        LicenseRejectionReason? reason = null)
+    {
+        if (reason == LicenseRejectionReason.NoDerivatives)
+        {
+            return new ImageCreditLookupException(StatusCodes.Status400BadRequest, NoDerivativesMessage);
         }
 
-        uri = null!;
-        return false;
+        var name = string.IsNullOrWhiteSpace(licenseName) ? "unknown" : licenseName;
+        return new ImageCreditLookupException(StatusCodes.Status400BadRequest,
+            $"This photo's licence ({name}) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.");
+    }
+
+    private static AnimalImage CreateAnimalImage(CreateAnimalImageRequest image, string url, string? attribution,
+        string? sourcePageUrl, string? licenseName, string? licenseUrl, string? openverseId, int id)
+    {
+        return new AnimalImage
+        {
+            Id = id,
+            Kind = image.Kind,
+            Url = url,
+            Caption = image.Caption,
+            Attribution = attribution,
+            SourcePageUrl = sourcePageUrl,
+            LicenseName = licenseName,
+            LicenseUrl = licenseUrl,
+            OpenverseId = openverseId,
+            FocusX = image.FocusX,
+            FocusY = image.FocusY
+        };
+    }
+
+    private static (string? LicenseName, string? LicenseUrl) ResolveExistingLicense(string? requestedName,
+        AnimalImage storedImage)
+    {
+        var catalogEntry = LicenseCatalog.Pickable.FirstOrDefault(entry =>
+            string.Equals(entry.Name, requestedName, StringComparison.OrdinalIgnoreCase));
+        if (catalogEntry is not null)
+        {
+            return (catalogEntry.Name, catalogEntry.Url);
+        }
+
+        if (string.Equals(requestedName, storedImage.LicenseName, StringComparison.OrdinalIgnoreCase))
+        {
+            return (storedImage.LicenseName, storedImage.LicenseUrl);
+        }
+
+        throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
+            "Photo licence: pick one of the allowed licences.");
+    }
+
+    internal static bool TryGetWikimediaFileSource(string value, out WikimediaFileSource source)
+    {
+        source = null!;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !uri.IsDefaultPort
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !(uri.Host.Equals("upload.wikimedia.org", StringComparison.OrdinalIgnoreCase)
+                 || uri.Host.Equals("thumb.wikimedia.org", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 5 || !parts[0].Equals("wikipedia", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string? language = null;
+        if (!parts[1].Equals("commons", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Regex.IsMatch(parts[1], @"^[a-z]{2,3}(-[a-z]{2,8})?$", RegexOptions.CultureInvariant))
+            {
+                return false;
+            }
+
+            language = parts[1];
+        }
+
+        var isThumb = parts.Length > 2 && parts[2].Equals("thumb", StringComparison.Ordinal);
+        if (parts.Length != (isThumb ? 7 : 5))
+        {
+            return false;
+        }
+
+        var hashIndex = isThumb ? 3 : 2;
+        if (!Regex.IsMatch(parts[hashIndex], "^[0-9a-f]$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            || !Regex.IsMatch(parts[hashIndex + 1], "^[0-9a-f]{2}$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            || string.IsNullOrWhiteSpace(WikipediaImporter.FileNameFromUrl(uri.AbsolutePath)))
+        {
+            return false;
+        }
+
+        source = new WikimediaFileSource(uri, language);
+        return true;
     }
 
     private static string NormalizeWikimediaUrl(string url)

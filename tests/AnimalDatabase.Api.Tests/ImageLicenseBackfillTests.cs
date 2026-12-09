@@ -94,6 +94,57 @@ public class ImageLicenseBackfillTests
         await worker.StopAsync(CancellationToken.None);
     }
 
+    [Fact]
+    public async Task Backfill_fills_license_for_a_wikipedia_local_upload()
+    {
+        const string fileName = "Synodontis-nigriventris-Zebra-ZA-GLA31-133.jpg";
+        var store = new MemoryBackfillStore(
+        [
+            new ImageLicenseBackfillPhoto
+            {
+                Id = 79,
+                Url = "https://upload.wikimedia.org/wikipedia/de/7/70/Synodontis-nigriventris-Zebra-ZA-GLA31-133.jpg",
+                Attribution = "<a href=\"https://de.wikipedia.org/wiki/Benutzer:Haps\">Benutzer:Haps</a> / CC-by-sa 3.0"
+            }
+        ]);
+        var handler = new FixtureHttpHandler();
+        handler.Override($"imageinfo/File_{fileName}", """
+        {
+          "query": {
+            "pages": [{
+              "imageinfo": [{
+                "descriptionurl": "https://de.wikipedia.org/wiki/Datei:Synodontis-nigriventris-Zebra-ZA-GLA31-133.jpg",
+                "extmetadata": {
+                  "Artist": { "value": "<a href=\"https://de.wikipedia.org/wiki/Benutzer:Haps\">Benutzer:Haps</a>" },
+                  "LicenseShortName": { "value": "CC-by-sa 3.0" },
+                  "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-sa/3.0/" }
+                }
+              }]
+            }]
+          }
+        }
+        """);
+        var lookup = new ImageCreditLookup(
+            new HttpClient(handler) { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings());
+        var worker = new ImageLicenseBackfillWorker(store, lookup, new MediaSettings
+        {
+            DelayBetweenDownloadsSeconds = 0
+        });
+        await worker.StartAsync(CancellationToken.None);
+
+        Assert.True(worker.TryStart());
+        await WaitUntilDone(worker);
+
+        var photo = store.Photos[79];
+        Assert.Equal(1, (await worker.GetStatusAsync(CancellationToken.None)).Filled);
+        Assert.Equal("CC-by-sa 3.0", photo.LicenseName);
+        Assert.Equal("https://creativecommons.org/licenses/by-sa/3.0/", photo.LicenseUrl);
+        Assert.Equal("Benutzer:Haps", photo.Attribution);
+        Assert.Equal("de.wikipedia.org", Assert.Single(handler.RequestedUris).Host);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
     private static async Task WaitUntilDone(ImageLicenseBackfillWorker worker)
     {
         for (var attempt = 0; attempt < 200; attempt++)
@@ -171,8 +222,9 @@ public class ImageLicenseBackfillTests
         public Task<ImageCredit> LookupAsync(string input, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task PrepareForSaveAsync(IReadOnlyList<CreateAnimalImageRequest> images,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<AnimalImage>> PrepareForSaveAsync(IReadOnlyList<CreateAnimalImageRequest> images,
+            IReadOnlyList<AnimalImage>? storedImages = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AnimalImage>>([]);
 
         public async Task<ImageCredit?> LookupWikimediaAsync(string fileUrl, bool allowNoDerivatives,
             CancellationToken cancellationToken = default)

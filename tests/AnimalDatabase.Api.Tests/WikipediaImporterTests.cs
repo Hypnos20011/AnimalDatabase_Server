@@ -133,6 +133,33 @@ public class WikipediaImporterTests
     }
 
     [Fact]
+    public async Task Import_drops_fair_use_photos_and_adds_a_warning()
+    {
+        var (importer, handler) = TestImporter.Create();
+        handler.Override(
+            "pageimages/Okapi",
+            """
+            {"query":{"pages":[{"title":"Okapi","thumbnail":{"source":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","width":1000,"height":1348}}]}}
+            """);
+        handler.Override(
+            "imageinfo/Okapi",
+            """
+            {"query":{"pages":[{"title":"File:Okapia johnstoni 17zz.jpg","imageinfo":[{"mime":"image/jpeg","width":1000,"height":1348,"url":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","thumburl":"https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Okapia_johnstoni_17zz.jpg","extmetadata":{"Artist":{"value":"Charles J. Sharp"},"LicenseShortName":{"value":"Fair use"}}}]}]}}
+            """);
+
+        var result = await importer.ImportByNameAsync("okapi");
+
+        Assert.NotNull(result);
+        Assert.Null(result.ImageUrl);
+        Assert.Null(result.Attribution);
+        Assert.Null(result.SourcePageUrl);
+        Assert.Null(result.LicenseName);
+        Assert.Null(result.LicenseUrl);
+        Assert.Contains("The Wikipedia photo can't be used (Fair use). Add another photo.", result.Warnings);
+        Assert.Empty(handler.MissingKeys);
+    }
+
+    [Fact]
     public async Task Unknown_name_returns_null()
     {
         var (importer, handler) = TestImporter.Create();

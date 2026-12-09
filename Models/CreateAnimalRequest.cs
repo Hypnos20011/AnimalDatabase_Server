@@ -14,7 +14,6 @@ public class CreateAnimalRequest : IValidatableObject
 
     [MaxLength(40)] public string? TaxonomicClass { get; set; }
 
-    // The form does not ask users to classify animals as domesticated.
     [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
     public decimal? LengthMmMin { get; set; }
 
@@ -119,6 +118,7 @@ public class CreateAnimalRequest : IValidatableObject
             yield return new ValidationResult("Range / region is required.", [nameof(RangeRegion)]);
         }
 
+        // Testers can submit animals but cannot write game facts; their values are ignored by the controller.
         if (!isTester)
         {
             if (RangeAreas is null)

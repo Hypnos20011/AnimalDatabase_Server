@@ -11,9 +11,9 @@ namespace AnimalDatabase.Api.Controllers;
 [Route("api/animals")]
 public class AnimalsController : ControllerBase
 {
-    private readonly IAnimalRepository _repository;
-    private readonly IMediaQueue _mediaQueue;
     private readonly IImageCreditLookup _imageCreditLookup;
+    private readonly IMediaQueue _mediaQueue;
+    private readonly IAnimalRepository _repository;
 
     public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue, IImageCreditLookup imageCreditLookup)
     {

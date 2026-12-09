@@ -28,8 +28,8 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         "This image does not allow changes (ND licence). The site crops photos and adds text, so it cannot be used.";
 
     private static readonly string[] OpenverseSlugs = ["by", "by-sa", "by-nc", "by-nc-sa", "cc0", "pdm"];
-    private readonly HttpClient _client;
     private readonly HashSet<string> _allowedHosts;
+    private readonly HttpClient _client;
 
     public ImageCreditLookup(HttpClient client, MediaSettings settings)
     {
@@ -66,7 +66,8 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                 {
                     ApplyCredit(image, await LookupOpenverseAsync(id, cancellationToken));
                 }
-                catch (ImageCreditLookupException exception) when (exception.StatusCode == StatusCodes.Status404NotFound)
+                catch (ImageCreditLookupException exception) when
+                    (exception.StatusCode == StatusCodes.Status404NotFound)
                 {
                     throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
                         "Couldn't find that Openverse image.");
@@ -91,7 +92,8 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                             ApplyCredit(image, credit);
                         }
                     }
-                    catch (ImageCreditLookupException exception) when (exception.StatusCode != StatusCodes.Status400BadRequest)
+                    catch (ImageCreditLookupException exception) when (exception.StatusCode !=
+                                                                       StatusCodes.Status400BadRequest)
                     {
                     }
                     catch (JsonException)
@@ -221,12 +223,17 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return true;
     }
 
-    public static bool IsOpenverseHost(string input) =>
-        Uri.TryCreate(input, UriKind.Absolute, out var uri)
-        && (uri.Host.Equals("openverse.org", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.Equals("www.openverse.org", StringComparison.OrdinalIgnoreCase));
+    public static bool IsOpenverseHost(string input)
+    {
+        return Uri.TryCreate(input, UriKind.Absolute, out var uri)
+               && (uri.Host.Equals("openverse.org", StringComparison.OrdinalIgnoreCase)
+                   || uri.Host.Equals("www.openverse.org", StringComparison.OrdinalIgnoreCase));
+    }
 
-    public static bool IsWikimediaFileUrl(string value) => TryGetWikimediaUri(value, out _);
+    public static bool IsWikimediaFileUrl(string value)
+    {
+        return TryGetWikimediaUri(value, out _);
+    }
 
     public static string? MapOpenverseLicense(string? slug, string? version)
     {
@@ -245,10 +252,12 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return NormalizeText(displayName, 80);
     }
 
-    public static bool IsNoDerivatives(string? licenseName) =>
-        licenseName is not null &&
-        (licenseName.Contains("ND", StringComparison.OrdinalIgnoreCase)
-         || licenseName.Contains("NoDeriv", StringComparison.OrdinalIgnoreCase));
+    public static bool IsNoDerivatives(string? licenseName)
+    {
+        return licenseName is not null &&
+               (licenseName.Contains("ND", StringComparison.OrdinalIgnoreCase)
+                || licenseName.Contains("NoDeriv", StringComparison.OrdinalIgnoreCase));
+    }
 
     public static string? CleanAttribution(string? attribution, string? licenseName)
     {
@@ -260,7 +269,7 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         var clean = attribution;
         if (Regex.IsMatch(clean, "<[^>]+>"))
         {
-            clean = System.Net.WebUtility.HtmlDecode(Regex.Replace(clean, "<[^>]+>", " "));
+            clean = WebUtility.HtmlDecode(Regex.Replace(clean, "<[^>]+>", " "));
             clean = Regex.Replace(clean, @"\s+", " ").Trim();
         }
 
@@ -379,7 +388,10 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         }
     }
 
-    private Uri OpenverseUri(string path) => new(_client.BaseAddress ?? new Uri("https://api.openverse.org/"), path);
+    private Uri OpenverseUri(string path)
+    {
+        return new Uri(_client.BaseAddress ?? new Uri("https://api.openverse.org/"), path);
+    }
 
     private void ValidateAllowedOpenverseHost(Uri uri)
     {
@@ -391,17 +403,22 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         }
     }
 
-    private static ImageCredit MergeMissing(ImageCredit source, ImageCredit fallback) => new()
+    private static ImageCredit MergeMissing(ImageCredit source, ImageCredit fallback)
     {
-        Url = source.Url,
-        Attribution = FirstNonEmpty(source.Attribution, fallback.Attribution),
-        SourcePageUrl = FirstNonEmpty(source.SourcePageUrl, fallback.SourcePageUrl),
-        LicenseName = FirstNonEmpty(source.LicenseName, fallback.LicenseName),
-        LicenseUrl = FirstNonEmpty(source.LicenseUrl, fallback.LicenseUrl)
-    };
+        return new ImageCredit
+        {
+            Url = source.Url,
+            Attribution = FirstNonEmpty(source.Attribution, fallback.Attribution),
+            SourcePageUrl = FirstNonEmpty(source.SourcePageUrl, fallback.SourcePageUrl),
+            LicenseName = FirstNonEmpty(source.LicenseName, fallback.LicenseName),
+            LicenseUrl = FirstNonEmpty(source.LicenseUrl, fallback.LicenseUrl)
+        };
+    }
 
-    private static string? FirstNonEmpty(string? primary, string? fallback) =>
-        string.IsNullOrWhiteSpace(primary) ? fallback : primary;
+    private static string? FirstNonEmpty(string? primary, string? fallback)
+    {
+        return string.IsNullOrWhiteSpace(primary) ? fallback : primary;
+    }
 
     private static void ApplyCredit(CreateAnimalImageRequest image, ImageCredit credit)
     {
@@ -412,11 +429,13 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         image.LicenseUrl = FirstNonEmpty(image.LicenseUrl, credit.LicenseUrl);
     }
 
-    private static bool HasMissingCredit(CreateAnimalImageRequest image) =>
-        string.IsNullOrWhiteSpace(image.Attribution)
-        || string.IsNullOrWhiteSpace(image.SourcePageUrl)
-        || string.IsNullOrWhiteSpace(image.LicenseName)
-        || string.IsNullOrWhiteSpace(image.LicenseUrl);
+    private static bool HasMissingCredit(CreateAnimalImageRequest image)
+    {
+        return string.IsNullOrWhiteSpace(image.Attribution)
+               || string.IsNullOrWhiteSpace(image.SourcePageUrl)
+               || string.IsNullOrWhiteSpace(image.LicenseName)
+               || string.IsNullOrWhiteSpace(image.LicenseUrl);
+    }
 
     private static bool TryGetWikimediaUri(string value, out Uri uri)
     {
@@ -435,7 +454,10 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return false;
     }
 
-    private static string NormalizeWikimediaUrl(string url) => WikimediaUrl.Normalize(StripTrackingParameters(url));
+    private static string NormalizeWikimediaUrl(string url)
+    {
+        return WikimediaUrl.Normalize(StripTrackingParameters(url));
+    }
 
     private static string StripTrackingParameters(string url)
     {
@@ -510,23 +532,28 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return attribution;
     }
 
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
+    private static string? GetString(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
-    private static ImageCreditLookupException CreateHttpException(HttpStatusCode statusCode, string serviceName) =>
-        statusCode == HttpStatusCode.TooManyRequests
+    private static ImageCreditLookupException CreateHttpException(HttpStatusCode statusCode, string serviceName)
+    {
+        return statusCode == HttpStatusCode.TooManyRequests
             ? new ImageCreditLookupException(StatusCodes.Status502BadGateway,
                 $"{serviceName} is rate limiting image credit requests.")
             : new ImageCreditLookupException(StatusCodes.Status502BadGateway,
                 $"{serviceName} could not provide image credit information.");
+    }
 
     [GeneratedRegex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")]
     private static partial Regex OpenverseUuid();
 
-    [GeneratedRegex("^/(?:[a-zA-Z]{2,3}/)?image/(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/?$")]
+    [GeneratedRegex(
+        "^/(?:[a-zA-Z]{2,3}/)?image/(?<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/?$")]
     private static partial Regex OpenversePath();
 }

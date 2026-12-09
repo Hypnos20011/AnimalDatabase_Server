@@ -34,11 +34,16 @@ public static class MediaPresentationFactory
         };
     }
 
-    public static string ObjectKey(string contentHash, int width) =>
-        IsValidHash(contentHash) && width > 0
+    public static string ObjectKey(string contentHash, int width)
+    {
+        return IsValidHash(contentHash) && width > 0
             ? $"{contentHash[..2]}/{contentHash}-{width}.webp"
             : throw new ArgumentException("Invalid media object key components.");
+    }
 
-    public static bool IsValidHash(string? contentHash) => contentHash is { Length: 32 } &&
-        contentHash.All(Uri.IsHexDigit);
+    public static bool IsValidHash(string? contentHash)
+    {
+        return contentHash is { Length: 32 } &&
+               contentHash.All(Uri.IsHexDigit);
+    }
 }

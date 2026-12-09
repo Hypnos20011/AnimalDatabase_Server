@@ -9,7 +9,6 @@ namespace AnimalDatabase.Api.Controllers;
 [Route("api/admin")]
 public class AdminController : ControllerBase
 {
-
     [HttpGet("check")]
     [EnableRateLimiting(RateLimitPolicies.AdminCheck)]
     [RequireRole(Role.Tester)]
@@ -18,5 +17,4 @@ public class AdminController : ControllerBase
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         return Ok(new { role = role.ToString().ToLowerInvariant() });
     }
-
 }

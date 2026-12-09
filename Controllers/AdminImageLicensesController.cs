@@ -18,8 +18,10 @@ public sealed class AdminImageLicensesController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<ImageLicenseBackfillStatus>> Get(CancellationToken cancellationToken) =>
-        Ok(await _backfill.GetStatusAsync(cancellationToken));
+    public async Task<ActionResult<ImageLicenseBackfillStatus>> Get(CancellationToken cancellationToken)
+    {
+        return Ok(await _backfill.GetStatusAsync(cancellationToken));
+    }
 
     [HttpPost]
     public async Task<ActionResult<ImageLicenseBackfillStatus>> Start(CancellationToken cancellationToken)

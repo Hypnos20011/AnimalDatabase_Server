@@ -4,13 +4,14 @@ namespace AnimalDatabase.Api.Services.Media;
 
 public sealed class MediaWorkQueue : IMediaQueue
 {
-    private readonly bool _enabled;
     private readonly Channel<bool> _channel = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.DropWrite,
         SingleReader = true,
         SingleWriter = false
     });
+
+    private readonly bool _enabled;
 
     public MediaWorkQueue(bool enabled)
     {

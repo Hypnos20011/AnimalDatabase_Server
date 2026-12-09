@@ -10,6 +10,7 @@ public sealed class MediaSettings
     public string TempRoot { get; set; } = "/tmp/animaldatabase-media";
     public LocalMediaSettings Local { get; set; } = new();
     public S3MediaSettings S3 { get; set; } = new();
+
     public string[] AllowedHosts { get; set; } =
     [
         "upload.wikimedia.org",
@@ -21,6 +22,7 @@ public sealed class MediaSettings
         "collections.museumsvictoria.com.au",
         "ids.si.edu"
     ];
+
     public int[] Widths { get; set; } = [480, 960, 1600, 2400];
     public int Quality { get; set; } = 80;
     public int MaxDownloadBytes { get; set; } = 31457280;

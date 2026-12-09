@@ -6,8 +6,8 @@ namespace AnimalDatabase.Api.Services.Media;
 public sealed class MediaSocketConnector
 {
     private readonly HashSet<string> _allowedHosts;
-    private readonly MediaUrlPolicy _policy;
     private readonly Func<IPAddress, int, CancellationToken, ValueTask<Stream>> _connect;
+    private readonly MediaUrlPolicy _policy;
 
     public MediaSocketConnector(MediaSettings settings, MediaUrlPolicy policy,
         Func<IPAddress, int, CancellationToken, ValueTask<Stream>>? connect = null)

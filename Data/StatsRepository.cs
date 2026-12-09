@@ -18,9 +18,11 @@ public class StatsRepository : IStatsRepository
     {
         await using var connection = new MySqlConnection(_connectionString);
         var stats = new AnimalStats();
-        stats.TotalAnimals = await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM animals WHERE status = 'approved'");
+        stats.TotalAnimals =
+            await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM animals WHERE status = 'approved'");
         stats.DomesticatedAnimals =
-            await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM animals WHERE is_domesticated = 1 AND status = 'approved'");
+            await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM animals WHERE is_domesticated = 1 AND status = 'approved'");
 
         var classRows = await connection.QueryAsync<(string Name, long Count)>(
             "SELECT COALESCE(taxonomic_class, 'unknown'), COUNT(*) FROM animals WHERE status = 'approved' GROUP BY 1");

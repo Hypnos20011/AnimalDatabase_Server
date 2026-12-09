@@ -1,3 +1,4 @@
+using System.Net;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -6,11 +7,12 @@ namespace AnimalDatabase.Api.Services.Media;
 
 public sealed class AwsS3ObjectClient : IS3ObjectClient, IDisposable
 {
-    private readonly IAmazonS3 _client;
     private readonly string _bucket;
+    private readonly IAmazonS3 _client;
 
     public AwsS3ObjectClient(S3MediaSettings settings)
-        : this(new AmazonS3Client(new BasicAWSCredentials(settings.AccessKey, settings.SecretKey), CreateConfig(settings)),
+        : this(
+            new AmazonS3Client(new BasicAWSCredentials(settings.AccessKey, settings.SecretKey), CreateConfig(settings)),
             settings.Bucket)
     {
     }
@@ -21,19 +23,9 @@ public sealed class AwsS3ObjectClient : IS3ObjectClient, IDisposable
         _client = client;
     }
 
-    private static AmazonS3Config CreateConfig(S3MediaSettings settings)
+    public void Dispose()
     {
-        var config = new AmazonS3Config
-        {
-            ServiceURL = settings.Endpoint,
-            ForcePathStyle = settings.ForcePathStyle
-        };
-        if (!string.IsNullOrWhiteSpace(settings.Region))
-        {
-            config.AuthenticationRegion = settings.Region;
-        }
-
-        return config;
+        _client.Dispose();
     }
 
     public async Task PutAsync(string key, Stream content, long contentLength,
@@ -62,7 +54,7 @@ public sealed class AwsS3ObjectClient : IS3ObjectClient, IDisposable
             }, cancellationToken);
             return true;
         }
-        catch (AmazonS3Exception exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound ||
+        catch (AmazonS3Exception exception) when (exception.StatusCode == HttpStatusCode.NotFound ||
                                                   exception.ErrorCode is "NoSuchKey" or "NotFound")
         {
             return false;
@@ -78,5 +70,18 @@ public sealed class AwsS3ObjectClient : IS3ObjectClient, IDisposable
         }, cancellationToken);
     }
 
-    public void Dispose() => _client.Dispose();
+    private static AmazonS3Config CreateConfig(S3MediaSettings settings)
+    {
+        var config = new AmazonS3Config
+        {
+            ServiceURL = settings.Endpoint,
+            ForcePathStyle = settings.ForcePathStyle
+        };
+        if (!string.IsNullOrWhiteSpace(settings.Region))
+        {
+            config.AuthenticationRegion = settings.Region;
+        }
+
+        return config;
+    }
 }

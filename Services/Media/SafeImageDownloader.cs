@@ -1,15 +1,16 @@
 using System.Net;
-using System.Net.Sockets;
 
 namespace AnimalDatabase.Api.Services.Media;
 
 public sealed class SafeImageDownloader : IImageDownloader, IDisposable
 {
-    private const string UserAgent = "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)";
-    private readonly MediaSettings _settings;
-    private readonly MediaUrlPolicy _policy;
-    private readonly MediaSocketConnector _socketConnector;
+    private const string UserAgent =
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)";
+
     private readonly HttpClient _client;
+    private readonly MediaUrlPolicy _policy;
+    private readonly MediaSettings _settings;
+    private readonly MediaSocketConnector _socketConnector;
 
     public SafeImageDownloader(MediaSettings settings, HttpMessageHandler? handler = null,
         Func<string, CancellationToken, Task<IPAddress[]>>? resolver = null)
@@ -33,6 +34,11 @@ public sealed class SafeImageDownloader : IImageDownloader, IDisposable
         }
     }
 
+    public void Dispose()
+    {
+        _client.Dispose();
+    }
+
     public async Task<DownloadedImage> DownloadAsync(Uri source, CancellationToken cancellationToken)
     {
         var current = source;
@@ -41,7 +47,7 @@ public sealed class SafeImageDownloader : IImageDownloader, IDisposable
         timeout.CancelAfter(TimeSpan.FromSeconds(_settings.DownloadTimeoutSeconds));
         try
         {
-            for (var redirects = 0; ; redirects++)
+            for (var redirects = 0;; redirects++)
             {
                 await ValidateHostAsync(current, timeout.Token);
                 if (sentRequest && _settings.DelayBetweenDownloadsSeconds > 0)
@@ -121,8 +127,6 @@ public sealed class SafeImageDownloader : IImageDownloader, IDisposable
         }
     }
 
-    public void Dispose() => _client.Dispose();
-
     private async Task ValidateHostAsync(Uri uri, CancellationToken cancellationToken)
     {
         _policy.ValidateUri(uri);
@@ -130,8 +134,11 @@ public sealed class SafeImageDownloader : IImageDownloader, IDisposable
     }
 
     private async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context,
-        CancellationToken cancellationToken) =>
-        await _socketConnector.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        return await _socketConnector.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port,
+            cancellationToken);
+    }
 
     private async Task<DownloadedImage> SaveResponseAsync(HttpResponseMessage response, Uri source,
         string mediaType, CancellationToken cancellationToken)
@@ -201,22 +208,29 @@ public sealed class SafeImageDownloader : IImageDownloader, IDisposable
         return total;
     }
 
-    private static bool HasValidSignature(ReadOnlySpan<byte> bytes, string mediaType) => mediaType switch
+    private static bool HasValidSignature(ReadOnlySpan<byte> bytes, string mediaType)
     {
-        "image/jpeg" => bytes.Length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff,
-        "image/png" => bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
-        "image/webp" => bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) &&
-                         bytes.Slice(8, 4).SequenceEqual("WEBP"u8),
-        _ => false
-    };
+        return mediaType switch
+        {
+            "image/jpeg" => bytes.Length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff,
+            "image/png" => bytes.Length >= 8 &&
+                           bytes[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+            "image/webp" => bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) &&
+                            bytes.Slice(8, 4).SequenceEqual("WEBP"u8),
+            _ => false
+        };
+    }
 
-    private static bool IsRedirect(HttpStatusCode statusCode) => statusCode is
-        HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.RedirectMethod or
-        HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+    private static bool IsRedirect(HttpStatusCode statusCode)
+    {
+        return statusCode is
+            HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.RedirectMethod or
+            HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+    }
 
     private static MediaProcessingException? FindPolicyFailure(Exception exception)
     {
-        Exception? current = exception;
+        var current = exception;
         while (current is not null)
         {
             if (current is MediaProcessingException failure)

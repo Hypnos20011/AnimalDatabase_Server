@@ -124,8 +124,8 @@ public sealed class ImageMediaStore : IImageMediaStore
             {
                 Id = id,
                 Status = decision.Retry ? "pending" : "failed",
-                Attempts = decision.Attempts,
-                NextAttemptAt = decision.NextAttemptAt,
+                decision.Attempts,
+                decision.NextAttemptAt,
                 Error = error.Length <= 500 ? error : error[..500]
             },
             cancellationToken: cancellationToken));

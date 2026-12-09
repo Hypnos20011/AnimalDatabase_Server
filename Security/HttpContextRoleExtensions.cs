@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Http;
-
 namespace AnimalDatabase.Api.Security;
 
 public static class HttpContextRoleExtensions

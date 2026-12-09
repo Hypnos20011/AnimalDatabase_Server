@@ -57,7 +57,7 @@ public sealed class MediaSettingsValidator : IValidateOptions<MediaSettings>
 
         if (settings.AllowedHosts is null || settings.AllowedHosts.Length == 0 ||
             settings.AllowedHosts.Any(host => string.IsNullOrWhiteSpace(host) || host != host.Trim() ||
-                                               host.Contains('*') || Uri.CheckHostName(host) != UriHostNameType.Dns))
+                                              host.Contains('*') || Uri.CheckHostName(host) != UriHostNameType.Dns))
         {
             errors.Add("Media:AllowedHosts must contain at least one host.");
         }

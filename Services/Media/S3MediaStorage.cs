@@ -11,14 +11,24 @@ public sealed class S3MediaStorage : IMediaStorage
         _publicBaseUrl = publicBaseUrl;
     }
 
-    public string GetPublicUrl(string objectKey) => MediaPublicUrlBuilder.Build(_publicBaseUrl, objectKey);
+    public string GetPublicUrl(string objectKey)
+    {
+        return MediaPublicUrlBuilder.Build(_publicBaseUrl, objectKey);
+    }
 
     public Task WriteAsync(string objectKey, Stream content, long contentLength,
-        CancellationToken cancellationToken) => _client.PutAsync(objectKey, content, contentLength, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        return _client.PutAsync(objectKey, content, contentLength, cancellationToken);
+    }
 
-    public Task<bool> ExistsAsync(string objectKey, CancellationToken cancellationToken) =>
-        _client.ExistsAsync(objectKey, cancellationToken);
+    public Task<bool> ExistsAsync(string objectKey, CancellationToken cancellationToken)
+    {
+        return _client.ExistsAsync(objectKey, cancellationToken);
+    }
 
-    public Task DeleteAsync(string objectKey, CancellationToken cancellationToken) =>
-        _client.DeleteAsync(objectKey, cancellationToken);
+    public Task DeleteAsync(string objectKey, CancellationToken cancellationToken)
+    {
+        return _client.DeleteAsync(objectKey, cancellationToken);
+    }
 }

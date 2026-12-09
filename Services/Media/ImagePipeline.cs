@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using NetVips;
@@ -15,9 +16,9 @@ public sealed class ImagePipeline
         _settings = settings;
         _storage = storage;
         _pipelineVersion = $"webp-q{settings.Quality}-e4-w{string.Join('-', settings.Widths)}-v1";
-        NetVips.Cache.Max = 0;
-        NetVips.Cache.MaxMem = 0;
-        NetVips.Cache.MaxFiles = 0;
+        Cache.Max = 0;
+        Cache.MaxMem = 0;
+        Cache.MaxFiles = 0;
         NetVips.NetVips.Concurrency = 1;
     }
 
@@ -27,7 +28,7 @@ public sealed class ImagePipeline
         {
             using var header = Image.NewFromFile(downloaded.Path, access: Enums.Access.Sequential);
             var orientationText = header.GetFields().Contains("exif-ifd0-Orientation")
-                ? Convert.ToString(header.Get("exif-ifd0-Orientation"), System.Globalization.CultureInfo.InvariantCulture)
+                ? Convert.ToString(header.Get("exif-ifd0-Orientation"), CultureInfo.InvariantCulture)
                 : null;
             var orientation = int.TryParse(orientationText?.Split(' ')[0], out var parsedOrientation)
                 ? parsedOrientation
@@ -56,7 +57,7 @@ public sealed class ImagePipeline
                     : targetWidth;
                 using var thumbnail = Image.Thumbnail(downloaded.Path, inputWidth, size: Enums.Size.Down,
                     noRotate: false, outputProfile: "srgb");
-                var bytes = thumbnail.WebpsaveBuffer(q: _settings.Quality, effort: 4, smartSubsample: true,
+                var bytes = thumbnail.WebpsaveBuffer(_settings.Quality, effort: 4, smartSubsample: true,
                     keep: Enums.ForeignKeep.None);
                 var key = MediaPresentationFactory.ObjectKey(contentHash, thumbnail.Width);
                 await using var stream = new MemoryStream(bytes, false);
@@ -78,10 +79,6 @@ public sealed class ImagePipeline
 
             return new ProcessedImage(contentHash, actualWidths[^1], largestHeight,
                 string.Join(',', actualWidths), (int)bytesTotal);
-        }
-        catch (MediaProcessingException)
-        {
-            throw;
         }
         catch (VipsException exception)
         {

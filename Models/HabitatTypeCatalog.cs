@@ -19,6 +19,8 @@ public static class HabitatTypeCatalog
         "underground"
     });
 
-    public static bool IsAllowed(string? habitatType) =>
-        habitatType is not null && Allowed.Contains(habitatType, StringComparer.Ordinal);
+    public static bool IsAllowed(string? habitatType)
+    {
+        return habitatType is not null && Allowed.Contains(habitatType, StringComparer.Ordinal);
+    }
 }

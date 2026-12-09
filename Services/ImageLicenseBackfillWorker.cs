@@ -14,16 +14,18 @@ public interface IImageLicenseBackfill
 
 public sealed class ImageLicenseBackfillWorker : BackgroundService, IImageLicenseBackfill
 {
-    private readonly IImageLicenseBackfillStore _store;
+    private readonly object _gate = new();
     private readonly IImageCreditLookup _lookup;
     private readonly MediaSettings _settings;
+
     private readonly Channel<bool> _starts = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.DropWrite,
         SingleReader = true,
         SingleWriter = false
     });
-    private readonly object _gate = new();
+
+    private readonly IImageLicenseBackfillStore _store;
     private ImageLicenseBackfillStatus _status = new();
 
     public ImageLicenseBackfillWorker(IImageLicenseBackfillStore store, IImageCreditLookup lookup,
@@ -101,7 +103,8 @@ public sealed class ImageLicenseBackfillWorker : BackgroundService, IImageLicens
 
                     if (hasMadeCommonsRequest && _settings.DelayBetweenDownloadsSeconds > 0)
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(_settings.DelayBetweenDownloadsSeconds), cancellationToken);
+                        await Task.Delay(TimeSpan.FromSeconds(_settings.DelayBetweenDownloadsSeconds),
+                            cancellationToken);
                     }
 
                     hasMadeCommonsRequest = true;

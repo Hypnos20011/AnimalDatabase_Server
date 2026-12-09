@@ -24,4 +24,12 @@ public class AnimalImageIdentityTests
             "https://images.example.com/photo.jpg?size=small&utm_campaign=form",
             "https://images.example.com/photo.jpg?size=large"));
     }
+
+    [Fact]
+    public void Openverse_references_are_always_new_photos()
+    {
+        const string url = "https://openverse.org/image/550e8400-e29b-41d4-a716-446655440000";
+
+        Assert.True(AnimalImageIdentity.IsNew(url, [url]));
+    }
 }

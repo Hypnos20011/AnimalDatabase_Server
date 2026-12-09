@@ -65,7 +65,8 @@ public class WeightValidationTests
             LifespanMonthsMin = min,
             LifespanMonthsMax = max
         };
-        var results = request.Validate(new ValidationContext(request)).ToList();
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(request, new ValidationContext(request), results, true);
 
         Assert.Equal(errors, results.Count);
     }

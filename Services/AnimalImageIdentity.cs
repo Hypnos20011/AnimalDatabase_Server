@@ -7,7 +7,7 @@ public static class AnimalImageIdentity
         && Normalize(left).Equals(Normalize(right), StringComparison.Ordinal);
 
     public static bool IsNew(string url, IEnumerable<string> existingUrls) =>
-        !existingUrls.Any(existingUrl => Matches(url, existingUrl));
+        IsOpenverseReference(url) || !existingUrls.Any(existingUrl => Matches(url, existingUrl));
 
     public static string Normalize(string url)
     {
@@ -32,4 +32,9 @@ public static class AnimalImageIdentity
               + (fragmentStart < 0 ? string.Empty : url[fragmentStart..]);
         return WikimediaUrl.Normalize(cleaned);
     }
+
+    private static bool IsOpenverseReference(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && (uri.Host.Equals("openverse.org", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".openverse.org", StringComparison.OrdinalIgnoreCase));
 }

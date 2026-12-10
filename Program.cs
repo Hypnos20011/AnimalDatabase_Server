@@ -9,6 +9,7 @@ using Dapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,6 +23,7 @@ builder.Services.AddSingleton<IImageLicenseBackfillStore, ImageLicenseBackfillSt
 builder.Services.AddOptions<IucnSettings>().Bind(builder.Configuration.GetSection(IucnSettings.SectionName));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<IucnSettings>>().Value);
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IIucnDelay, IucnDelay>();
 builder.Services.AddSingleton<IucnRequestGate>();
 builder.Services.AddSingleton<IucnUnauthorizedBreaker>();
@@ -102,6 +104,18 @@ builder.Services.AddHttpClient("image-credits", client =>
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
     client.Timeout = TimeSpan.FromSeconds(15);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("commons-candidates", client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ICommonsPhotoCandidates>(sp => new CommonsPhotoCandidates(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("commons-candidates"),
+    sp.GetRequiredService<IMemoryCache>(),
+    sp.GetRequiredService<IAnimalRepository>(),
+    sp.GetRequiredService<ILogger<CommonsPhotoCandidates>>(),
+    sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddTransient<ImageCreditLookup>(sp => new ImageCreditLookup(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("image-credits"),
     sp.GetRequiredService<MediaSettings>()));

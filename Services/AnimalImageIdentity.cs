@@ -2,6 +2,42 @@ namespace AnimalDatabase.Api.Services;
 
 public static class AnimalImageIdentity
 {
+    public static IReadOnlySet<string> Keys(string url, string? openverseId = null)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var id = openverseId;
+        if (string.IsNullOrWhiteSpace(id) && ImageCreditLookup.TryGetOpenverseId(url, out var parsedId))
+        {
+            id = parsedId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            keys.Add("openverse:" + id.Trim().ToLowerInvariant());
+        }
+
+        if (ImageCreditLookup.TryGetWikimediaFileSource(url, out var source))
+        {
+            var fileName = WikipediaImporter.FileNameFromUrl(source.FileUri.AbsolutePath);
+            if (fileName is not null)
+            {
+                var fileKey = WikipediaImporter.FileKey(fileName);
+                var prefix = source.Language is null ? "commons:" : $"wikipedia-{source.Language.ToLowerInvariant()}:";
+                keys.Add(prefix + fileKey);
+            }
+        }
+
+        if (keys.Count == 0)
+        {
+            keys.Add("url:" + Normalize(url));
+        }
+
+        return keys;
+    }
+
+    public static bool SamePhoto(string leftUrl, string? leftOpenverseId, string rightUrl, string? rightOpenverseId) =>
+        Keys(leftUrl, leftOpenverseId).Overlaps(Keys(rightUrl, rightOpenverseId));
+
     public static bool Matches(string? left, string? right) =>
         left is not null && right is not null
         && Normalize(left).Equals(Normalize(right), StringComparison.Ordinal);

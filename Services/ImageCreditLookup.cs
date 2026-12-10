@@ -103,7 +103,7 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 
         var title = "File:" + WikipediaImporter.FileKey(fileName);
         var query = "action=query&titles=" + Uri.EscapeDataString(title) +
-                    "&prop=imageinfo&iiprop=url%7Cextmetadata" +
+                    "&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata" +
                     "&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl" +
                     "&iiextmetadatalanguage=en&format=json&formatversion=2";
         var apiHost = source.Language is null ? "commons.wikimedia.org" : $"{source.Language}.wikipedia.org";
@@ -173,7 +173,8 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
             WikipediaImporter.MetaValue(metadata, "Artist"),
             GetString(imageInfoEntry, "descriptionurl"),
             WikipediaImporter.MetaValue(metadata, "LicenseShortName"),
-            WikipediaImporter.MetaValue(metadata, "LicenseUrl"));
+            WikipediaImporter.MetaValue(metadata, "LicenseUrl"),
+            GetInt(imageInfoEntry, "width"), GetInt(imageInfoEntry, "height"));
         if (!allowNoDerivatives && IsNoDerivatives(commonsCredit.LicenseName))
         {
             throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, NoDerivativesMessage);
@@ -183,7 +184,7 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
     }
 
     public static ImageCredit CreateCommonsCredit(string url, string? attribution, string? sourcePageUrl,
-        string? licenseName, string? licenseUrl)
+        string? licenseName, string? licenseUrl, int? width = null, int? height = null)
     {
         var normalizedLicenseName = NormalizeText(licenseName, 80);
         var normalizedAttribution = NormalizeText(attribution, 500);
@@ -198,7 +199,9 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
             Attribution = normalizedAttribution,
             SourcePageUrl = NormalizeSourcePageUrl(sourcePageUrl),
             LicenseName = normalizedLicenseName,
-            LicenseUrl = NormalizeHttpUrl(licenseUrl, 500)
+            LicenseUrl = NormalizeHttpUrl(licenseUrl, 500),
+            Width = width,
+            Height = height
         };
     }
 
@@ -291,6 +294,32 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return licenseName is null ? clean : StripLicenseSuffix(clean, licenseName);
     }
 
+    public static ImageCredit? TryClassify(ImageCredit credit, out string? rejectionMessage)
+    {
+        var classification = LicenseCatalog.Classify(credit.LicenseName, credit.LicenseUrl);
+        if (!classification.Allowed)
+        {
+            rejectionMessage = CreateUnsupportedLicenseException(credit.LicenseName, classification.Reason).Message;
+            return null;
+        }
+
+        rejectionMessage = null;
+        return new ImageCredit
+        {
+            Url = credit.Url,
+            Attribution = credit.Attribution,
+            SourcePageUrl = credit.SourcePageUrl,
+            LicenseName = classification.Name,
+            LicenseUrl = classification.Url,
+            LicenseId = LicenseCatalog.Pickable.FirstOrDefault(entry =>
+                string.Equals(entry.Name, classification.Name, StringComparison.OrdinalIgnoreCase))?.Id,
+            OpenverseId = credit.OpenverseId,
+            Width = credit.Width,
+            Height = credit.Height,
+            UsedOnAnimal = credit.UsedOnAnimal
+        };
+    }
+
     private async Task<ImageCredit> LookupOpenverseAsync(string id, CancellationToken cancellationToken)
     {
         using var response = await SendAsync(
@@ -356,7 +385,9 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
             SourcePageUrl = NormalizeHttpUrl(GetString(root, "foreign_landing_url"), 500),
             LicenseName = classification.Name,
             LicenseUrl = classification.Url,
-            OpenverseId = id
+            OpenverseId = id,
+            Width = GetInt(root, "width"),
+            Height = GetInt(root, "height")
         };
 
         if (!TryGetWikimediaFileSource(url, out _))
@@ -444,7 +475,9 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
             SourcePageUrl = FirstNonEmpty(source.SourcePageUrl, fallback.SourcePageUrl),
             LicenseName = FirstNonEmpty(source.LicenseName, fallback.LicenseName),
             LicenseUrl = FirstNonEmpty(source.LicenseUrl, fallback.LicenseUrl),
-            OpenverseId = fallback.OpenverseId
+            OpenverseId = fallback.OpenverseId,
+            Width = source.Width ?? fallback.Width,
+            Height = source.Height ?? fallback.Height
         };
     }
 
@@ -473,28 +506,13 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                 throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, UnsupportedSourceMessage);
             }
 
-            var classification = LicenseCatalog.Classify(credit.LicenseName, credit.LicenseUrl);
-            if (!classification.Allowed)
+            var classified = TryClassify(credit, out var rejectionMessage);
+            if (classified is null)
             {
-                if (classification.Reason == LicenseRejectionReason.NoDerivatives)
-                {
-                    throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, NoDerivativesMessage);
-                }
-
-                throw CreateUnsupportedLicenseException(credit.LicenseName, classification.Reason);
+                throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, rejectionMessage!);
             }
 
-            return new ImageCredit
-            {
-                Url = credit.Url,
-                Attribution = credit.Attribution,
-                SourcePageUrl = credit.SourcePageUrl,
-                LicenseName = classification.Name,
-                LicenseUrl = classification.Url,
-                LicenseId = LicenseCatalog.Pickable.FirstOrDefault(entry =>
-                    string.Equals(entry.Name, classification.Name, StringComparison.OrdinalIgnoreCase))?.Id,
-                OpenverseId = credit.OpenverseId
-            };
+            return classified;
         }
         catch (ImageCreditLookupException exception) when (exception.StatusCode == StatusCodes.Status502BadGateway)
         {
@@ -686,6 +704,16 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                && element.TryGetProperty(property, out var value)
                && value.ValueKind == JsonValueKind.String
             ? value.GetString()
+            : null;
+    }
+
+    private static int? GetInt(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.Number
+               && value.TryGetInt32(out var number)
+            ? number
             : null;
     }
 

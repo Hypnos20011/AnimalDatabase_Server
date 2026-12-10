@@ -319,12 +319,35 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(AdminImageLicensesController)
                 && endpoint.Controller != typeof(AdminIucnController)
                 && endpoint.Controller != typeof(ImageLookupController)
+                && endpoint.Controller != typeof(CommonsCandidatesController)
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();
 
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(SearchesController) && endpoint.Method == "POST");
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(AnimalsController) && endpoint.Method == "GET");
         Assert.All(open, endpoint => Assert.False(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
+    }
+
+    [Fact]
+    public async Task Commons_photo_search_requires_a_tester_or_admin_key()
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        using var anonymous = await client.GetAsync(
+            "/api/images/commons-candidates?scientificName=Okapia%20johnstoni");
+        using var tester = new HttpRequestMessage(HttpMethod.Get,
+            "/api/images/commons-candidates?scientificName=Okapia%20johnstoni");
+        tester.Headers.Add(AdminKey.HeaderName, ApiFactory.TesterKey);
+        using var testerResponse = await client.SendAsync(tester);
+        using var admin = new HttpRequestMessage(HttpMethod.Get,
+            "/api/images/commons-candidates?scientificName=Okapia%20johnstoni");
+        admin.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
+        using var adminResponse = await client.SendAsync(admin);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, testerResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, adminResponse.StatusCode);
     }
 
 }

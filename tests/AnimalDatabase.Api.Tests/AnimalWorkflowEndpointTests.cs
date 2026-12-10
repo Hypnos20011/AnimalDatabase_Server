@@ -257,6 +257,85 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
+    public async Task Create_rejects_raw_commons_and_thumbnail_duplicates_before_lookup()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var requestBody = CreateAnimalRequestWithImages(
+            "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg",
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Okapi.jpg/320px-Okapi.jpg");
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Photos 1 and 2 are the same photo. Remove one of them.",
+            await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+    }
+
+    [Fact]
+    public async Task Update_rejects_raw_commons_and_thumbnail_duplicates_before_lookup()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var requestBody = CreateAnimalRequestWithImages(
+            "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg",
+            "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Okapi.jpg/320px-Okapi.jpg");
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Photos 1 and 2 are the same photo. Remove one of them.",
+            await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.UpdateRequests);
+    }
+
+    [Fact]
+    public async Task Create_rejects_duplicates_that_only_match_after_openverse_resolution()
+    {
+        const string imageId = "550e8400-e29b-41d4-a716-446655440000";
+        const string commonsUrl = "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg";
+        var handler = new FixtureHttpHandler();
+        handler.Override($"openverse/{imageId}", $$"""
+        {
+          "url": "{{commonsUrl}}",
+          "creator": "Photographer",
+          "foreign_landing_url": "https://openverse.org/image/{{imageId}}",
+          "license": "by-sa",
+          "license_version": "4.0",
+          "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+        }
+        """);
+        handler.Override("commons/File_Okapi.jpg", CommonsImageInfo("CC BY-SA 4.0",
+            "https://creativecommons.org/licenses/by-sa/4.0/"));
+        var imageLookup = new ImageCreditLookup(new HttpClient(handler)
+            { BaseAddress = new Uri("https://api.openverse.org/") },
+            new MediaSettings { AllowedHosts = ["upload.wikimedia.org"] });
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        var requestBody = CreateAnimalRequestWithImages("https://openverse.org/image/" + imageId, commonsUrl);
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Photos 1 and 2 are the same photo. Remove one of them.",
+            await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+        Assert.Equal([$"openverse/{imageId}", "commons/File_Okapi.jpg", "commons/File_Okapi.jpg"],
+            handler.RequestedKeys);
+    }
+
+    [Fact]
     public async Task Create_and_update_reject_no_derivatives_images_before_writing()
     {
         const string imageId = "550e8400-e29b-41d4-a716-446655440000";
@@ -1749,6 +1828,22 @@ public class AnimalWorkflowEndpointTests
         }
         """;
 
+    private static CreateAnimalRequest CreateAnimalRequestWithImages(params string[] urls) => new()
+    {
+        CommonName = "Duplicate photo test animal",
+        Habitat = "Forest",
+        HabitatTypes = ["forest"],
+        RangeRegion = "Africa",
+        RangeAreas = ["africa"],
+        Images = urls.Select(url => new CreateAnimalImageRequest
+        {
+            Kind = "unspecified",
+            Url = url,
+            FocusX = 50,
+            FocusY = 50
+        }).ToList()
+    };
+
     private sealed class FakeAnimalRepository : IAnimalRepository
     {
         private int _nextId = 100;
@@ -1821,6 +1916,34 @@ public class AnimalWorkflowEndpointTests
                 ? images.OrderBy(image => image.SortOrder).Select(image => image.Url).ToArray()
                 : Array.Empty<string>();
             return Task.FromResult(urls);
+        }
+
+        public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
+            Role? viewer, int? excludedAnimalId = null)
+        {
+            var visibleStatuses = AnimalVisibility.StatusesFor(viewer);
+            var result = new Dictionary<string, UsedOnAnimal>(StringComparer.Ordinal);
+            foreach (var (animalId, images) in Images.OrderBy(pair => pair.Key))
+            {
+                if (animalId == excludedAnimalId || !Animals.TryGetValue(animalId, out var animal)
+                    || !visibleStatuses.Contains(animal.Status))
+                {
+                    continue;
+                }
+
+                foreach (var image in images)
+                {
+                    foreach (var key in AnimalImageIdentity.Keys(image.Url, image.OpenverseId))
+                    {
+                        if (identityKeys.Contains(key))
+                        {
+                            result.TryAdd(key, new UsedOnAnimal(animal.Id, animal.CommonName));
+                        }
+                    }
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(result);
         }
 
 

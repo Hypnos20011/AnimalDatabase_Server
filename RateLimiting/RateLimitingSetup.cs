@@ -26,6 +26,8 @@ public static class RateLimitingSetup
                 PerClient(context, settings => settings.SearchLogPerWindow, true));
             options.AddPolicy(RateLimitPolicies.AdminCheck, context =>
                 PerClient(context, settings => settings.AdminCheckPerWindow, false));
+            options.AddPolicy(RateLimitPolicies.CommonsCandidates, context =>
+                PerClient(context, settings => settings.CommonsCandidatesPerWindow, false));
         });
 
         return services;
@@ -88,6 +90,10 @@ public static class RateLimitingSetup
         response.StatusCode = StatusCodes.Status429TooManyRequests;
         response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
         response.ContentType = "text/plain; charset=utf-8";
-        await response.WriteAsync($"Too many requests. Try again in {seconds} seconds.", cancellationToken);
+        var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
+        var message = policy == RateLimitPolicies.CommonsCandidates
+            ? "Too many photo searches. Wait a moment and try again."
+            : $"Too many requests. Try again in {seconds} seconds.";
+        await response.WriteAsync(message, cancellationToken);
     }
 }

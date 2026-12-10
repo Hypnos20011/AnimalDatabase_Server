@@ -1,3 +1,4 @@
+using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.RateLimiting;
 using AnimalDatabase.Api.Security;
@@ -12,17 +13,19 @@ namespace AnimalDatabase.Api.Controllers;
 public sealed class ImageLookupController : ControllerBase
 {
     private readonly IImageCreditLookup _lookup;
+    private readonly IAnimalRepository _repository;
 
-    public ImageLookupController(IImageCreditLookup lookup)
+    public ImageLookupController(IImageCreditLookup lookup, IAnimalRepository repository)
     {
         _lookup = lookup;
+        _repository = repository;
     }
 
     [HttpGet]
     [RequireRole(Role.Tester)]
     [EnableRateLimiting(RateLimitPolicies.WikipediaImport)]
     public async Task<ActionResult<ImageCredit>> Get([FromQuery] string? url, [FromQuery] string? id,
-        CancellationToken cancellationToken)
+        [FromQuery] int? animalId, CancellationToken cancellationToken)
     {
         var input = string.IsNullOrWhiteSpace(url) ? id : url;
         if (string.IsNullOrWhiteSpace(input))
@@ -32,7 +35,11 @@ public sealed class ImageLookupController : ControllerBase
 
         try
         {
-            return Ok(await _lookup.LookupAsync(input, cancellationToken));
+            var credit = await _lookup.LookupAsync(input, cancellationToken);
+            var keys = AnimalImageIdentity.Keys(credit.Url, credit.OpenverseId);
+            var usages = await _repository.FindUsedImagesAsync(keys, HttpContext.GetViewerRole(), animalId);
+            credit.UsedOnAnimal = keys.Select(key => usages.GetValueOrDefault(key)).FirstOrDefault(usage => usage is not null);
+            return Ok(credit);
         }
         catch (ImageCreditLookupException exception)
         {

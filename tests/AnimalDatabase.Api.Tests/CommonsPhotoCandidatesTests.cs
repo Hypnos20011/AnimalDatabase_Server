@@ -101,10 +101,13 @@ public class CommonsPhotoCandidatesTests
             harness.Service.GetAsync(ScientificName, alteredCursor, null, Role.Tester));
         var wrongSpecies = await Assert.ThrowsAsync<ImageCreditLookupException>(() =>
             harness.Service.GetAsync("Panthera leo", first.NextCursor, null, Role.Tester));
+        var injectedParameter = await Assert.ThrowsAsync<ImageCreditLookupException>(() =>
+            harness.Service.GetAsync(ScientificName, first.NextCursor + "&gcmcontinue=injected", null, Role.Tester));
 
         Assert.Equal(400, altered.StatusCode);
         Assert.Equal(CommonsPhotoCandidates.InvalidCursorMessage, altered.Message);
         Assert.Equal(400, wrongSpecies.StatusCode);
+        Assert.Equal(400, injectedParameter.StatusCode);
         Assert.Equal(initialCallCount, harness.Handler.RequestedUris.Count);
 
         var next = await harness.Service.GetAsync(ScientificName, first.NextCursor, null, Role.Tester);
@@ -437,6 +440,38 @@ public class CommonsPhotoCandidatesTests
     }
 
     [Fact]
+    public async Task Usage_hints_obey_pending_and_rejected_animal_visibility()
+    {
+        const string url = "https://legacy.example/photo.jpg";
+        var repository = new UsageRepository();
+        var key = Assert.Single(AnimalImageIdentity.Keys(url));
+        repository.Usage[key] = new UsedOnAnimal(13, "Hidden animal");
+        repository.Statuses[13] = AnimalStatus.Pending;
+        using var factory = new ApiFactory(animalRepository: repository);
+        var client = factory.CreateClient();
+
+        using var pendingRequest = ImageLookupRequest(url, 27);
+        using var pendingResponse = await client.SendAsync(pendingRequest);
+        using var pendingDocument = JsonDocument.Parse(await pendingResponse.Content.ReadAsStringAsync());
+        repository.Statuses[13] = AnimalStatus.Rejected;
+        using var testerRejectedRequest = ImageLookupRequest(url, 27);
+        using var testerRejectedResponse = await client.SendAsync(testerRejectedRequest);
+        using var testerRejectedDocument = JsonDocument.Parse(await testerRejectedResponse.Content.ReadAsStringAsync());
+        using var adminRequest = ImageLookupRequest(url, 27, ApiFactory.TestKey);
+        using var adminResponse = await client.SendAsync(adminRequest);
+        using var adminDocument = JsonDocument.Parse(await adminResponse.Content.ReadAsStringAsync());
+        using var anonymousResponse = await client.GetAsync("/api/images/lookup?url=" + Uri.EscapeDataString(url));
+
+        Assert.Equal(HttpStatusCode.OK, pendingResponse.StatusCode);
+        Assert.Equal(13, pendingDocument.RootElement.GetProperty("usedOnAnimal").GetProperty("id").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, testerRejectedResponse.StatusCode);
+        Assert.Equal(JsonValueKind.Null, testerRejectedDocument.RootElement.GetProperty("usedOnAnimal").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, adminResponse.StatusCode);
+        Assert.Equal(13, adminDocument.RootElement.GetProperty("usedOnAnimal").GetProperty("id").GetInt32());
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
+    }
+
+    [Fact]
     public void Commons_original_thumb_and_openverse_references_have_stable_identity_keys()
     {
         const string original = "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg";
@@ -504,11 +539,16 @@ public class CommonsPhotoCandidatesTests
         return JsonSerializer.Serialize(result);
     }
 
-    private static HttpRequestMessage ImageLookupRequest(string url, int animalId)
+    private static HttpRequestMessage ImageLookupRequest(string url, int animalId,
+        string? apiKey = ApiFactory.TesterKey)
     {
         var request = new HttpRequestMessage(HttpMethod.Get,
             "/api/images/lookup?url=" + Uri.EscapeDataString(url) + "&animalId=" + animalId);
-        request.Headers.Add("X-Admin-Key", ApiFactory.TesterKey);
+        if (apiKey is not null)
+        {
+            request.Headers.Add("X-Admin-Key", apiKey);
+        }
+
         return request;
     }
 
@@ -707,6 +747,7 @@ public class CommonsPhotoCandidatesTests
     private sealed class UsageRepository : IAnimalRepository
     {
         public Dictionary<string, UsedOnAnimal> Usage { get; } = new(StringComparer.Ordinal);
+        public Dictionary<int, string> Statuses { get; } = new();
         public List<int?> ExcludedAnimalIds { get; } = [];
         public List<Role?> Viewers { get; } = [];
 
@@ -715,8 +756,12 @@ public class CommonsPhotoCandidatesTests
         {
             ExcludedAnimalIds.Add(excludedAnimalId);
             Viewers.Add(viewer);
+            var visibleStatuses = AnimalVisibility.StatusesFor(viewer);
             IReadOnlyDictionary<string, UsedOnAnimal> matches = Usage
-                .Where(entry => identityKeys.Contains(entry.Key) && entry.Value.Id != excludedAnimalId)
+                .Where(entry => identityKeys.Contains(entry.Key)
+                                && entry.Value.Id != excludedAnimalId
+                                && visibleStatuses.Contains(Statuses.GetValueOrDefault(entry.Value.Id,
+                                    AnimalStatus.Approved)))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
             return Task.FromResult(matches);
         }

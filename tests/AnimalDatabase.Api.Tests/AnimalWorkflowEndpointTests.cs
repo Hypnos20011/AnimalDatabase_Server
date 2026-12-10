@@ -260,7 +260,11 @@ public class AnimalWorkflowEndpointTests
     public async Task Create_rejects_raw_commons_and_thumbnail_duplicates_before_lookup()
     {
         var repository = new FakeAnimalRepository();
-        using var host = new TestHost(repository);
+        var handler = new FixtureHttpHandler();
+        using var lookupClient = new HttpClient(handler);
+        var imageLookup = new ImageCreditLookup(lookupClient,
+            new MediaSettings { AllowedHosts = ["upload.wikimedia.org"] });
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
         var client = host.CreateClient();
         var requestBody = CreateAnimalRequestWithImages(
             "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg",
@@ -274,6 +278,50 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal("Photos 1 and 2 are the same photo. Remove one of them.",
             await response.Content.ReadAsStringAsync());
         Assert.Empty(repository.CreateRequests);
+        Assert.Empty(handler.RequestedKeys);
+    }
+
+    [Fact]
+    public async Task Create_accepts_two_different_photos()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var requestBody = CreateAnimalRequestWithImages(
+            "https://upload.wikimedia.org/wikipedia/commons/1/12/Okapi.jpg",
+            "https://upload.wikimedia.org/wikipedia/commons/2/21/Forest_giraffe.jpg");
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(2, repository.CreateRequests.Single().Images.Count);
+    }
+
+    [Fact]
+    public async Task Create_rejects_the_same_openverse_photo_twice_before_lookup()
+    {
+        const string imageId = "550e8400-e29b-41d4-a716-446655440000";
+        var handler = new FixtureHttpHandler();
+        using var lookupClient = new HttpClient(handler);
+        var imageLookup = new ImageCreditLookup(lookupClient,
+            new MediaSettings { AllowedHosts = ["upload.wikimedia.org"] });
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository, imageCreditLookup: imageLookup);
+        var client = host.CreateClient();
+        var openverseUrl = "https://openverse.org/image/" + imageId;
+        var requestBody = CreateAnimalRequestWithImages(openverseUrl, openverseUrl);
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(requestBody));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Photos 1 and 2 are the same photo. Remove one of them.",
+            await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(handler.RequestedKeys);
     }
 
     [Fact]

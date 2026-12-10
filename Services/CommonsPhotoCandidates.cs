@@ -58,7 +58,7 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
     private static readonly byte[] CursorSigningKey = RandomNumberGenerator.GetBytes(32);
     private static readonly Regex ScientificNamePattern = new(@"^[\p{L} .×-]+$", RegexOptions.CultureInvariant);
     private static readonly Regex NameHintPattern = new(
-        @"\b(distribution|range\s+map|locator|diagram|chart|logo|icon|flag|coat\s+of\s+arms|skull|footprint|tracks|scat|map\s+of)\b",
+        @"\b(distribution|range\s+map|locator|diagram|chart|logo|icon|flag|coat\s+of\s+arms|skull|footprint|tracks|scat|map\s+of|bhl\d+|page\s+\d+)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions CursorJsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;

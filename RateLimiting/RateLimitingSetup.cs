@@ -28,6 +28,9 @@ public static class RateLimitingSetup
                 PerClient(context, settings => settings.AdminCheckPerWindow, false));
             options.AddPolicy(RateLimitPolicies.CommonsCandidates, context =>
                 PerClient(context, settings => settings.CommonsCandidatesPerWindow, false));
+            options.AddPolicy(RateLimitPolicies.AiTextDraft, context =>
+                PerClient(context, settings => settings.AiTextDraftPerWindow, false,
+                    settings => settings.AiTextDraftWindowSeconds));
         });
 
         return services;
@@ -44,7 +47,7 @@ public static class RateLimitingSetup
     }
 
     private static RateLimitPartition<string> PerClient(HttpContext context, Func<RateLimitSettings, int> permits,
-        bool allowAdmin)
+        bool allowAdmin, Func<RateLimitSettings, int>? windowSeconds = null)
     {
         var settings = Settings(context);
         if (!settings.Enabled)
@@ -58,7 +61,9 @@ public static class RateLimitingSetup
         }
 
         var limit = Math.Max(1, permits(settings));
-        var window = Window(settings);
+        var window = windowSeconds is null
+            ? Window(settings)
+            : TimeSpan.FromSeconds(Math.Max(1, windowSeconds(settings)));
         return RateLimitPartition.GetFixedWindowLimiter(ClientIp.PartitionKey(context), _ =>
             new FixedWindowRateLimiterOptions
             {
@@ -82,18 +87,24 @@ public static class RateLimitingSetup
 
     private static async ValueTask WriteRejection(OnRejectedContext context, CancellationToken cancellationToken)
     {
+        var settings = Settings(context.HttpContext);
+        var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
+        var policyWindow = policy == RateLimitPolicies.AiTextDraft
+            ? TimeSpan.FromSeconds(Math.Max(1, settings.AiTextDraftWindowSeconds))
+            : Window(settings);
         var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var value)
             ? value
-            : Window(Settings(context.HttpContext));
+            : policyWindow;
         var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
         var response = context.HttpContext.Response;
         response.StatusCode = StatusCodes.Status429TooManyRequests;
         response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
         response.ContentType = "text/plain; charset=utf-8";
-        var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
         var message = policy == RateLimitPolicies.CommonsCandidates
             ? "Too many photo searches. Wait a moment and try again."
-            : $"Too many requests. Try again in {seconds} seconds.";
+            : policy == RateLimitPolicies.AiTextDraft
+                ? "Too many AI drafts this hour. Wait a few minutes and try again."
+                : $"Too many requests. Try again in {seconds} seconds.";
         await response.WriteAsync(message, cancellationToken);
     }
 }

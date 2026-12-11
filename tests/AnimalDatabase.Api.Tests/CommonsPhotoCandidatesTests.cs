@@ -96,7 +96,10 @@ public class CommonsPhotoCandidatesTests
         Assert.InRange(first.NextCursor!.Length, 1, 600);
         Assert.Matches("^[A-Za-z0-9._-]+$", first.NextCursor);
         var initialCallCount = harness.Handler.RequestedUris.Count;
-        var alteredCursor = first.NextCursor[..^1] + (first.NextCursor[^1] == 'a' ? "b" : "a");
+        var signatureIndex = first.NextCursor.IndexOf('.') + 1;
+        var alteredCursor = first.NextCursor[..signatureIndex] +
+                            (first.NextCursor[signatureIndex] == 'a' ? "b" : "a") +
+                            first.NextCursor[(signatureIndex + 1)..];
         var altered = await Assert.ThrowsAsync<ImageCreditLookupException>(() =>
             harness.Service.GetAsync(ScientificName, alteredCursor, null, Role.Tester));
         var wrongSpecies = await Assert.ThrowsAsync<ImageCreditLookupException>(() =>

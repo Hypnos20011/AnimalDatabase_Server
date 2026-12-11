@@ -11,4 +11,6 @@ public sealed class RateLimitSettings
     public int SearchLogPerWindow { get; set; } = 30;
     public int AdminCheckPerWindow { get; set; } = 10;
     public int CommonsCandidatesPerWindow { get; set; } = 30;
+    public int AiTextDraftPerWindow { get; set; } = 150;
+    public int AiTextDraftWindowSeconds { get; set; } = 3600;
 }

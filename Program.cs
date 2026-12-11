@@ -22,6 +22,9 @@ builder.Services.AddSingleton<IImageMediaStore, ImageMediaStore>();
 builder.Services.AddSingleton<IImageLicenseBackfillStore, ImageLicenseBackfillStore>();
 builder.Services.AddOptions<IucnSettings>().Bind(builder.Configuration.GetSection(IucnSettings.SectionName));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<IucnSettings>>().Value);
+builder.Services.AddOptions<AnthropicSettings>().Bind(builder.Configuration.GetSection(AnthropicSettings.SectionName));
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AnthropicSettings>>().Value);
+builder.Services.AddHostedService<AnthropicKeyWarningHostedService>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IIucnDelay, IucnDelay>();
@@ -110,6 +113,18 @@ builder.Services.AddHttpClient("commons-candidates", client =>
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
     client.Timeout = TimeSpan.FromSeconds(15);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("anthropic-drafts", (sp, client) =>
+{
+    var settings = sp.GetRequiredService<AnthropicSettings>();
+    client.BaseAddress = new Uri(settings.BaseUrl);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+    client.Timeout = TimeSpan.FromSeconds(Math.Max(1, settings.TimeoutSeconds) + 5);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<IAiTextDrafts>(sp => new AiTextDraftService(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("anthropic-drafts"),
+    sp.GetRequiredService<AnthropicSettings>(),
+    sp.GetRequiredService<ILogger<AiTextDraftService>>()));
 builder.Services.AddSingleton<ICommonsPhotoCandidates>(sp => new CommonsPhotoCandidates(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("commons-candidates"),
     sp.GetRequiredService<IMemoryCache>(),

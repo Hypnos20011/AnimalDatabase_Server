@@ -145,6 +145,47 @@ public class DeploymentConfigTests
     }
 
     [Fact]
+    public void Anthropic_settings_bind_with_a_blank_key_and_deployment_templates_wire_the_optional_secret()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Anthropic:ApiKey"] = "test-anthropic-key-not-real",
+            ["Anthropic:Model"] = "configured-model",
+            ["Anthropic:ApiVersion"] = "2026-10-21"
+        }).Build();
+        var settings = configuration.GetSection(AnthropicSettings.SectionName).Get<AnthropicSettings>()!;
+        var root = FindRepositoryRoot();
+        using var appSettings = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "appsettings.json")));
+        var sampleKey = File.ReadAllLines(Path.Combine(root, "deploy", ".env.example"))
+            .Single(line => line.StartsWith("ANTHROPIC_API_KEY=", StringComparison.Ordinal));
+        var compose = File.ReadAllText(Path.Combine(root, "deploy", "docker-compose.yml"));
+        var readme = File.ReadAllText(Path.Combine(root, "deploy", "README.md"));
+
+        Assert.Equal("test-anthropic-key-not-real", settings.ApiKey);
+        Assert.Equal("configured-model", settings.Model);
+        Assert.Equal("2026-10-21", settings.ApiVersion);
+        Assert.Equal("", appSettings.RootElement.GetProperty("Anthropic").GetProperty("ApiKey").GetString());
+        Assert.Equal("claude-sonnet-5-5", appSettings.RootElement.GetProperty("Anthropic").GetProperty("Model").GetString());
+        Assert.Equal("2026-10-21", appSettings.RootElement.GetProperty("Anthropic").GetProperty("ApiVersion").GetString());
+        Assert.Equal(5, appSettings.RootElement.GetProperty("Anthropic").GetProperty("MaxSearches").GetInt32());
+        Assert.Equal(90, appSettings.RootElement.GetProperty("Anthropic").GetProperty("TimeoutSeconds").GetInt32());
+        Assert.Equal(new[]
+        {
+            "wikipedia.org", "wikimedia.org", "wikispecies.org", "wikidata.org", "wikiwand.com", "dbpedia.org",
+            "fandom.com", "everybodywiki.com"
+        }, appSettings.RootElement.GetProperty("Anthropic").GetProperty("BlockedDomains").EnumerateArray()
+            .Select(domain => domain.GetString()).ToArray());
+        Assert.Equal("ANTHROPIC_API_KEY=", sampleKey);
+        Assert.Contains("Anthropic__ApiKey: ${ANTHROPIC_API_KEY:-}", compose);
+        Assert.Contains("ANTHROPIC_API_KEY", readme);
+        Assert.Contains("monthly spend limit", readme, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(150, appSettings.RootElement.GetProperty("RateLimiting").GetProperty("AiTextDraftPerWindow").GetInt32());
+        Assert.Equal(3600, appSettings.RootElement.GetProperty("RateLimiting").GetProperty("AiTextDraftWindowSeconds").GetInt32());
+        Assert.DoesNotContain("test-anthropic-key-not-real", compose);
+        Assert.DoesNotContain("test-anthropic-key-not-real", readme);
+    }
+
+    [Fact]
     public async Task Cors_allows_configured_origins_only()
     {
         using var factory = new ApiFactory(settings: new() { ["Cors:AllowedOrigins:0"] = "http://localhost:4200" });

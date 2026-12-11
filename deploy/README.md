@@ -69,6 +69,7 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `RateLimiting__*`                            | see appsettings                             | Per-IP limits                                                       |
 | `Iucn__ApiToken` / `IUCN_API_TOKEN`           | empty                                       | Optional IUCN Red List API token; blank disables lookups            |
 | `Iucn__AuthScheme` / `IUCN_AUTH_SCHEME`       | empty                                       | Set to `Bearer` only if the IUCN token check requires it             |
+| `Anthropic__ApiKey` / `ANTHROPIC_API_KEY`     | empty                                       | Optional Claude API key; blank disables AI text drafts               |
 | `Media__WorkerEnabled`                       | `false`                                     | Compose enables the single background conversion worker             |
 | `Media__Provider`                            | `Local`                                     | `Local` files or S3-compatible object storage                       |
 | `Media__PublicBaseUrl`                       | `/media/`                                   | Prefix used to build every returned media URL                       |
@@ -85,6 +86,10 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 Caddy gets the fixed address `172.30.0.10` (`PROXY_IP`) on the `web` network, and that is the only
 address the API trusts for `X-Forwarded-For`. Caddy replaces any `X-Forwarded-For` sent by the visitor,
 so the rate limiter sees the real visitor IP and cannot be fooled by a forged header.
+
+## AI text drafts
+
+The admin-only `POST /api/ai/text-draft` endpoint uses Claude and web search to return a draft profile, a fun fact, and cited sources. It never saves the draft or changes animal records. Set a monthly spend limit in the Claude Console before configuring `ANTHROPIC_API_KEY`; a draft typically costs a few cents. The API key is optional and is supplied to the container through `ANTHROPIC_API_KEY` in the server `.env`.
 
 Cache headers for the site: `index.html` is `no-cache`; hashed Angular files (`main-XXXXXXXX.js`,
 `styles-XXXXXXXX.css`, `chunk-...`) are `public, max-age=31536000, immutable`; anything else gets one hour.

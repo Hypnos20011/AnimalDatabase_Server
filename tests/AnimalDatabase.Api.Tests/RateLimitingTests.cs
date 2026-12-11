@@ -111,6 +111,24 @@ public class RateLimitingTests
     }
 
     [Fact]
+    public async Task Commons_photo_search_allows_30_a_minute_and_uses_its_own_rejection_message()
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        var statuses = await SendMany(client, 30, _ => Request(HttpMethod.Get,
+            "/api/images/commons-candidates?scientificName=", adminKey: ApiFactory.TesterKey));
+        using var thirtyFirst = await client.SendAsync(Request(HttpMethod.Get,
+            "/api/images/commons-candidates?scientificName=", adminKey: ApiFactory.TesterKey));
+
+        Assert.All(statuses, status => Assert.Equal(HttpStatusCode.BadRequest, status));
+        Assert.Equal(HttpStatusCode.TooManyRequests, thirtyFirst.StatusCode);
+        Assert.Equal("Too many photo searches. Wait a moment and try again.",
+            await thirtyFirst.Content.ReadAsStringAsync());
+        Assert.True(thirtyFirst.Headers.Contains("Retry-After"));
+    }
+
+    [Fact]
     public async Task A_valid_admin_key_skips_the_search_log_limit()
     {
         using var factory = new ApiFactory();

@@ -2,6 +2,7 @@ using System.Net;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Services;
+using AnimalDatabase.Api.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -25,11 +26,14 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly IIucnBackfillStore? _iucnBackfillStore;
     private readonly IIucnStatusService? _iucnStatusService;
     private readonly IIucnRefreshQueue? _iucnRefreshQueue;
+    private readonly IAnimalRepository? _animalRepository;
+    private readonly ICommonsPhotoCandidates? _commonsPhotoCandidates;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
         IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
         IIucnBackfill? iucnBackfill = null, IIucnBackfillStore? iucnBackfillStore = null,
-        IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null)
+        IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null,
+        IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -38,6 +42,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         _iucnBackfillStore = iucnBackfillStore;
         _iucnStatusService = iucnStatusService;
         _iucnRefreshQueue = iucnRefreshQueue;
+        _animalRepository = animalRepository;
+        _commonsPhotoCandidates = commonsPhotoCandidates;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -57,6 +63,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
+            services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
+            services.AddSingleton<ICommonsPhotoCandidates>(_commonsPhotoCandidates ?? new EmptyCommonsPhotoCandidates());
             services.AddSingleton<IImageCreditLookup, TestImageCreditLookup>();
             services.AddSingleton<IImageLicenseBackfill, TestImageLicenseBackfill>();
             if (_imageCreditLookup is not null)
@@ -116,5 +124,43 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
 
         public Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days) =>
             Task.FromResult<IReadOnlyList<TopSearch>>(Array.Empty<TopSearch>());
+    }
+
+    private sealed class EmptyAnimalRepository : IAnimalRepository
+    {
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<Animal?>(null);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+            Task.FromResult<IReadOnlyList<AnimalImage>>([]);
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
+            Role? viewer, int? excludedAnimalId = null) =>
+            Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
+        public Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter) =>
+            throw new NotSupportedException();
+        public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
+            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+    }
+
+    private sealed class EmptyCommonsPhotoCandidates : ICommonsPhotoCandidates
+    {
+        public Task<CommonsPhotoCandidatesResponse> GetAsync(string scientificName, string? cursor, int? animalId,
+            Role? viewer, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(scientificName))
+            {
+                throw new ImageCreditLookupException(400, "Enter a scientific name first.");
+            }
+
+            return Task.FromResult(new CommonsPhotoCandidatesResponse(null, null, false, null, 0, 0, [], null,
+                new CommonsCandidatesHidden(0, 0)));
+        }
     }
 }

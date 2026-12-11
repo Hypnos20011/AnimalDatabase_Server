@@ -10,4 +10,5 @@ public sealed class RateLimitSettings
     public int WikipediaImportPerWindow { get; set; } = 10;
     public int SearchLogPerWindow { get; set; } = 30;
     public int AdminCheckPerWindow { get; set; } = 10;
+    public int CommonsCandidatesPerWindow { get; set; } = 30;
 }

@@ -132,6 +132,36 @@ public class AnimalRepository : IAnimalRepository
         return urls.ToList();
     }
 
+    public async Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
+        Role? viewer, int? excludedAnimalId = null)
+    {
+        if (identityKeys.Count == 0)
+        {
+            return new Dictionary<string, UsedOnAnimal>();
+        }
+
+        await using var connection = new MySqlConnection(_connectionString);
+        var rows = await connection.QueryAsync<ImageUsageRow>(
+            "SELECT a.id AS AnimalId, a.common_name AS CommonName, i.url AS Url, i.openverse_id AS OpenverseId " +
+            "FROM animal_images i JOIN animals a ON a.id = i.animal_id " +
+            "WHERE a.status IN @Statuses AND (@ExcludedAnimalId IS NULL OR a.id <> @ExcludedAnimalId) " +
+            "ORDER BY a.common_name, a.id, i.sort_order, i.id",
+            new { Statuses = AnimalVisibility.StatusesFor(viewer), ExcludedAnimalId = excludedAnimalId });
+        var usages = new Dictionary<string, UsedOnAnimal>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            foreach (var key in AnimalImageIdentity.Keys(row.Url, row.OpenverseId))
+            {
+                if (identityKeys.Contains(key))
+                {
+                    usages.TryAdd(key, new UsedOnAnimal(row.AnimalId, row.CommonName));
+                }
+            }
+        }
+
+        return usages;
+    }
+
     public async Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
         Role submitter)
     {
@@ -652,4 +682,12 @@ internal sealed class AnimalRangeCountryRow
     public int AnimalId { get; set; }
     public string CountryCode { get; set; } = string.Empty;
     public int SortOrder { get; set; }
+}
+
+internal sealed class ImageUsageRow
+{
+    public int AnimalId { get; set; }
+    public string CommonName { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public string? OpenverseId { get; set; }
 }

@@ -78,9 +78,22 @@ public class AnimalsController : ControllerBase
             request.RangeAreas = [];
             request.RangeCountries = [];
         }
+
+        var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));
+        if (duplicate is not null)
+        {
+            return BadRequest(duplicate);
+        }
+
         try
         {
             var images = await _imageCreditLookup.PrepareForSaveAsync(request.Images, [], HttpContext.RequestAborted);
+            duplicate = FindDuplicatePhotos(images.Select(image => (image.Url, image.OpenverseId)));
+            if (duplicate is not null)
+            {
+                return BadRequest(duplicate);
+            }
+
             var animal = await _repository.CreateAsync(request, images, role);
             _iucnRefreshQueue.Enqueue(animal.Id);
             _mediaQueue.Notify();
@@ -116,10 +129,22 @@ public class AnimalsController : ControllerBase
             request.RangeCountries = existingAnimal.RangeCountries;
         }
 
+        var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));
+        if (duplicate is not null)
+        {
+            return BadRequest(duplicate);
+        }
+
         try
         {
             var images = await _imageCreditLookup.PrepareForSaveAsync(request.Images, existingImages,
                 HttpContext.RequestAborted);
+            duplicate = FindDuplicatePhotos(images.Select(image => (image.Url, image.OpenverseId)));
+            if (duplicate is not null)
+            {
+                return BadRequest(duplicate);
+            }
+
             var result = await _repository.UpdateAsync(id, request, images, role);
             if (result.Status == AnimalWriteStatus.NotFound)
             {
@@ -164,5 +189,26 @@ public class AnimalsController : ControllerBase
 
         _mediaQueue.Notify();
         return NoContent();
+    }
+
+    private static string? FindDuplicatePhotos(IEnumerable<(string Url, string? OpenverseId)> images)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        var position = 0;
+        foreach (var (url, openverseId) in images)
+        {
+            position++;
+            foreach (var key in AnimalImageIdentity.Keys(url, openverseId))
+            {
+                if (seen.TryGetValue(key, out var firstPosition))
+                {
+                    return $"Photos {firstPosition} and {position} are the same photo. Remove one of them.";
+                }
+
+                seen.TryAdd(key, position);
+            }
+        }
+
+        return null;
     }
 }

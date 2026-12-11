@@ -24,7 +24,9 @@ public class ImageLookupEndpointTests
           "foreign_landing_url": "http://openverse.org/image/{{OpenverseId}}",
           "license": "by-sa",
           "license_version": "4.0",
-          "license_url": "http://creativecommons.org/licenses/by-sa/4.0/"
+          "license_url": "http://creativecommons.org/licenses/by-sa/4.0/",
+          "width": 1200,
+          "height": 800
         }
         """);
         using var factory = CreateFactory(handler);
@@ -41,6 +43,8 @@ public class ImageLookupEndpointTests
         Assert.Equal("https://creativecommons.org/licenses/by/2.0/",
             commonsDocument.RootElement.GetProperty("licenseUrl").GetString());
         Assert.Equal("cc-by-2.0", commonsDocument.RootElement.GetProperty("licenseId").GetString());
+        Assert.Equal(1600, commonsDocument.RootElement.GetProperty("width").GetInt32());
+        Assert.Equal(1200, commonsDocument.RootElement.GetProperty("height").GetInt32());
 
         using var openverse = await Lookup(client, $"https://openverse.org/image/{OpenverseId}");
         Assert.Equal(HttpStatusCode.OK, openverse.StatusCode);
@@ -55,6 +59,8 @@ public class ImageLookupEndpointTests
             openverseDocument.RootElement.GetProperty("licenseUrl").GetString());
         Assert.Equal("cc-by-sa-4.0", openverseDocument.RootElement.GetProperty("licenseId").GetString());
         Assert.Equal(OpenverseId, openverseDocument.RootElement.GetProperty("openverseId").GetString());
+        Assert.Equal(1200, openverseDocument.RootElement.GetProperty("width").GetInt32());
+        Assert.Equal(800, openverseDocument.RootElement.GetProperty("height").GetInt32());
     }
 
     [Fact]
@@ -99,6 +105,8 @@ public class ImageLookupEndpointTests
             "pages": [{
               "imageinfo": [{
                 "descriptionurl": "https://commons.wikimedia.org/wiki/File:Okapi.jpg",
+                "width": 1600,
+                "height": 1200,
                 "extmetadata": {
                   "Artist": { "value": "{{artist}}" },
                   "LicenseShortName": { "value": "{{licenseName}}" },

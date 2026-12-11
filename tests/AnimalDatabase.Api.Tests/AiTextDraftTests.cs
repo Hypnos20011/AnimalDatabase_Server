@@ -368,14 +368,19 @@ public class AiTextDraftTests
 
         var result = await service.DraftAsync(new AiTextDraftRequest { Name = "distinctive-animal-name" });
         var captured = Assert.Single(handler.Requests);
+        var logText = string.Join(" ", logger.Messages);
 
         Assert.Equal(FakeKey, captured.ApiKey);
         Assert.DoesNotContain(FakeKey, captured.Body);
         Assert.DoesNotContain(FakeKey, JsonSerializer.Serialize(result));
-        Assert.DoesNotContain(FakeKey, string.Join(" ", logger.Messages));
-        Assert.DoesNotContain("x-" + "api-key:", string.Join(" ", logger.Messages), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Authorization:", string.Join(" ", logger.Messages), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("distinctive-animal-name", string.Join(" ", logger.Messages));
+        Assert.DoesNotContain(FakeKey, logText);
+        Assert.DoesNotContain("x-" + "api-key:", logText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Authorization:", logText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("distinctive-animal-name", logText);
+        Assert.DoesNotContain("The okapi lives in forests", logText);
+        Assert.DoesNotContain("Its stripes help calves follow their mothers", logText);
+        Assert.DoesNotContain("https://example.org/study", logText);
+        Assert.DoesNotContain(AiTextDraftPrompt.System, logText);
         Assert.Contains(logger.Messages, message => message.Contains("HTTP 200", StringComparison.Ordinal) &&
             message.Contains("input_tokens=11", StringComparison.Ordinal) && message.Contains(" ms;", StringComparison.Ordinal));
     }

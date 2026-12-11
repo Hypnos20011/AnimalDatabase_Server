@@ -28,12 +28,14 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly IIucnRefreshQueue? _iucnRefreshQueue;
     private readonly IAnimalRepository? _animalRepository;
     private readonly ICommonsPhotoCandidates? _commonsPhotoCandidates;
+    private readonly IAiTextDrafts? _aiTextDrafts;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
         IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
         IIucnBackfill? iucnBackfill = null, IIucnBackfillStore? iucnBackfillStore = null,
         IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null,
-        IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null)
+        IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null,
+        IAiTextDrafts? aiTextDrafts = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -44,6 +46,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         _iucnRefreshQueue = iucnRefreshQueue;
         _animalRepository = animalRepository;
         _commonsPhotoCandidates = commonsPhotoCandidates;
+        _aiTextDrafts = aiTextDrafts;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -65,6 +68,11 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
             services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
             services.AddSingleton<ICommonsPhotoCandidates>(_commonsPhotoCandidates ?? new EmptyCommonsPhotoCandidates());
+            if (_aiTextDrafts is not null)
+            {
+                services.AddSingleton(_aiTextDrafts);
+                services.AddSingleton<IAiTextDrafts>(_aiTextDrafts);
+            }
             services.AddSingleton<IImageCreditLookup, TestImageCreditLookup>();
             services.AddSingleton<IImageLicenseBackfill, TestImageLicenseBackfill>();
             if (_imageCreditLookup is not null)

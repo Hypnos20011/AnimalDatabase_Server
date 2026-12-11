@@ -36,6 +36,16 @@ public class RateLimitingTests
     private static HttpRequestMessage Import(string? peer = null, string? forwardedFor = null, string? cloudflare = null) =>
         Request(HttpMethod.Get, "/api/wikipedia/import?q=", peer, forwardedFor, cloudflare, ApiFactory.TestKey);
 
+    private static HttpRequestMessage Draft()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/ai/text-draft")
+        {
+            Content = JsonContent.Create(new { name = "Okapi" })
+        };
+        request.Headers.Add("X-Admin-Key", ApiFactory.TestKey);
+        return request;
+    }
+
     private static async Task<List<HttpStatusCode>> SendMany(HttpClient client, int count, Func<int, HttpRequestMessage> build)
     {
         var statuses = new List<HttpStatusCode>();
@@ -126,6 +136,81 @@ public class RateLimitingTests
         Assert.Equal("Too many photo searches. Wait a moment and try again.",
             await thirtyFirst.Content.ReadAsStringAsync());
         Assert.True(thirtyFirst.Headers.Contains("Retry-After"));
+    }
+
+    [Fact]
+    public async Task Ai_text_drafts_use_a_per_client_hourly_limit_and_keep_admins_limited()
+    {
+        using var factory = new ApiFactory(settings: new()
+        {
+            ["RateLimiting:AiTextDraftPerWindow"] = "2"
+        }, aiTextDrafts: new TestAiTextDrafts());
+        var client = factory.CreateClient();
+
+        var first = await SendMany(client, 2, _ => Draft());
+        using var third = await client.SendAsync(Draft());
+
+        Assert.All(first, status => Assert.Equal(HttpStatusCode.OK, status));
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Equal("Too many AI drafts this hour. Wait a few minutes and try again.",
+            await third.Content.ReadAsStringAsync());
+        var retryAfter = Assert.Single(third.Headers.GetValues("Retry-After"));
+        Assert.InRange(int.Parse(retryAfter), 1, 3600);
+    }
+
+    [Fact]
+    public async Task Ai_draft_policy_is_separate_from_wikipedia_import_policy()
+    {
+        using var factory = new ApiFactory(settings: new()
+        {
+            ["RateLimiting:AiTextDraftPerWindow"] = "1",
+            ["RateLimiting:WikipediaImportPerWindow"] = "1"
+        }, aiTextDrafts: new TestAiTextDrafts());
+        var client = factory.CreateClient();
+
+        using var firstDraft = await client.SendAsync(Draft());
+        using var import = await client.SendAsync(Import());
+        using var secondDraft = await client.SendAsync(Draft());
+
+        Assert.Equal(HttpStatusCode.OK, firstDraft.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, import.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, secondDraft.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ai_draft_window_uses_its_own_configured_duration()
+    {
+        using var factory = new ApiFactory(settings: new()
+        {
+            ["RateLimiting:WindowSeconds"] = "1",
+            ["RateLimiting:AiTextDraftPerWindow"] = "1",
+            ["RateLimiting:AiTextDraftWindowSeconds"] = "3600"
+        }, aiTextDrafts: new TestAiTextDrafts());
+        var client = factory.CreateClient();
+
+        using var first = await client.SendAsync(Draft());
+        await Task.Delay(TimeSpan.FromMilliseconds(1100));
+        using var second = await client.SendAsync(Draft());
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal("Too many AI drafts this hour. Wait a few minutes and try again.",
+            await second.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Disabling_rate_limiting_disables_the_ai_draft_policy()
+    {
+        using var factory = new ApiFactory(settings: new()
+        {
+            ["RateLimiting:Enabled"] = "false",
+            ["RateLimiting:AiTextDraftPerWindow"] = "1"
+        }, aiTextDrafts: new TestAiTextDrafts());
+        var client = factory.CreateClient();
+
+        var statuses = await SendMany(client, 3, _ => Draft());
+
+        Assert.All(statuses, status => Assert.Equal(HttpStatusCode.OK, status));
     }
 
     [Fact]

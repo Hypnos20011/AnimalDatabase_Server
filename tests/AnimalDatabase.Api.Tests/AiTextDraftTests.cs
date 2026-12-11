@@ -11,11 +11,24 @@ public class AiTextDraftTests
     private const string FakeKey = "sk-ant-test-anthropic-key-not-real";
     private const string ApiKeyHeaderName = "x-" + "api-key";
     private const string ValidAnswer = "{\"noGoodSources\":false,\"profile\":\"The okapi lives in forests. It browses leaves. Its stripes are distinctive.\",\"funFact\":\"Its stripes help calves follow their mothers. The pattern is unique.\",\"commonName\":\"Okapi\",\"scientificName\":\"Okapia johnstoni\"}";
+    private static readonly string[] ConfiguredBlockedDomains =
+    [
+        "wikipedia.org", "wikimedia.org", "wikispecies.org", "wikidata.org", "wikiwand.com", "dbpedia.org",
+        "fandom.com", "everybodywiki.com"
+    ];
+
+    [Fact]
+    public void Blocked_domains_default_to_empty()
+    {
+        Assert.Empty(new AnthropicSettings().BlockedDomains);
+    }
 
     [Fact]
     public async Task Request_uses_configured_anthropic_messages_shape_and_keeps_animal_data_in_user_message()
     {
-        var (service, handler, _) = CreateService(JsonReply(ValidAnswer, new CitationFixture("Study", "https://example.org/study")));
+        var settings = new AnthropicSettings { ApiKey = FakeKey, BlockedDomains = ConfiguredBlockedDomains };
+        var (service, handler, _) = CreateService(settings,
+            JsonReply(ValidAnswer, new CitationFixture("Study", "https://example.org/study")));
 
         var result = await service.DraftAsync(new AiTextDraftRequest
         {
@@ -61,6 +74,25 @@ public class AiTextDraftTests
         Assert.False(captured.Headers.ContainsKey("Authorization"));
         Assert.Equal("application/json", captured.ContentType);
         Assert.False(result.NoGoodSources);
+    }
+
+    [Fact]
+    public async Task Request_deduplicates_blocked_domains_case_insensitively()
+    {
+        var settings = new AnthropicSettings
+        {
+            ApiKey = FakeKey,
+            BlockedDomains = ["wikipedia.org", "WIKIPEDIA.ORG", "wikimedia.org"]
+        };
+        var (service, handler, _) = CreateService(settings,
+            JsonReply(ValidAnswer, new CitationFixture("Study", "https://example.org/study")));
+
+        await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        using var request = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        var domains = request.RootElement.GetProperty("tools")[0].GetProperty("blocked_domains")
+            .EnumerateArray().Select(domain => domain.GetString()).ToArray();
+        Assert.Equal(new[] { "wikipedia.org", "wikimedia.org" }, domains);
     }
 
     [Fact]
@@ -116,7 +148,8 @@ public class AiTextDraftTests
             stop_reason = "end_turn",
             usage = new { input_tokens = 13, output_tokens = 21, server_tool_use = new { web_search_requests = 2 } }
         });
-        var (service, _, _) = CreateService(response);
+        var settings = new AnthropicSettings { ApiKey = FakeKey, BlockedDomains = ConfiguredBlockedDomains };
+        var (service, _, _) = CreateService(settings, response);
 
         var result = await service.DraftAsync(new AiTextDraftRequest { Name = "lion" });
 

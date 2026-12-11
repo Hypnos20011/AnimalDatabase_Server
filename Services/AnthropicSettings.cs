@@ -13,17 +13,7 @@ public sealed class AnthropicSettings
     public int MaxTokens { get; set; } = 4096;
     public string Effort { get; set; } = "medium";
     public int TimeoutSeconds { get; set; } = 90;
-    public string[] BlockedDomains { get; set; } =
-    [
-        "wikipedia.org",
-        "wikimedia.org",
-        "wikispecies.org",
-        "wikidata.org",
-        "wikiwand.com",
-        "dbpedia.org",
-        "fandom.com",
-        "everybodywiki.com"
-    ];
+    public string[] BlockedDomains { get; set; } = [];
 
     public bool KeyConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }

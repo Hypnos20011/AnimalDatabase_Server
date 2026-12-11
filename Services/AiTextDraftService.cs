@@ -265,7 +265,7 @@ public sealed class AiTextDraftService : IAiTextDrafts
             ["type"] = _settings.WebSearchToolType,
             ["name"] = "web_search",
             ["max_uses"] = _settings.MaxSearches,
-            ["blocked_domains"] = _settings.BlockedDomains
+            ["blocked_domains"] = _settings.BlockedDomains.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
         };
         var body = new Dictionary<string, object?>
         {

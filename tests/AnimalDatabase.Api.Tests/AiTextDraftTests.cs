@@ -77,6 +77,49 @@ public class AiTextDraftTests
     }
 
     [Fact]
+    public void Prompt_requires_name_free_nonvisual_text_and_unique_content_words()
+    {
+        Assert.Contains("profile: exactly 3 sentences", AiTextDraftPrompt.System);
+        Assert.Contains("funFact: exactly 2 sentences", AiTextDraftPrompt.System);
+        Assert.Contains("Never use any word from the animal's common or scientific name in either text",
+            AiTextDraftPrompt.System);
+        Assert.Contains("profile must not describe appearance, location or range, habitat, conservation status or threats",
+            AiTextDraftPrompt.System);
+        Assert.Contains("funFact must not be about diet or physical description", AiTextDraftPrompt.System);
+        Assert.Contains("No content word may appear twice in the same sentence", AiTextDraftPrompt.System);
+    }
+
+    [Fact]
+    public async Task Rule_violations_return_the_draft_with_warnings_without_retrying()
+    {
+        const string profile = "The okapi watches quietly. The animal cares for young. It learns quickly.";
+        const string funFact = "A remarkable remarkable event happens. Another animal follows.";
+        var answer = JsonSerializer.Serialize(new
+        {
+            noGoodSources = false,
+            profile,
+            funFact,
+            commonName = "Okapi",
+            scientificName = "Okapia johnstoni"
+        });
+        var (service, handler, _) = CreateService(JsonReply(answer,
+            new CitationFixture("Source", "https://example.org")));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest
+        {
+            Name = "Okapi",
+            CommonName = "Okapi",
+            ScientificName = "Okapia johnstoni"
+        });
+
+        Assert.Equal(profile, result.Profile);
+        Assert.Equal(funFact, result.FunFact);
+        Assert.Contains("The profile uses a name word: okapi.", result.Warnings);
+        Assert.Contains("Did you know repeats a content word: remarkable.", result.Warnings);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Request_deduplicates_blocked_domains_case_insensitively()
     {
         var settings = new AnthropicSettings

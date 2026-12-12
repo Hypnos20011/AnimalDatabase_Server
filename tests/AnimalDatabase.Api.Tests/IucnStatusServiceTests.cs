@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations;
-using System.Reflection;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Services;
 using Microsoft.Extensions.Options;
@@ -41,13 +39,7 @@ public class IucnStatusServiceTests
     [Fact]
     public void Red_list_outputs_are_a_subset_of_the_existing_allowed_statuses()
     {
-        var property = typeof(CreateAnimalRequest).GetProperty(nameof(CreateAnimalRequest.IucnStatus))!;
-        var attribute = Assert.Single(property.GetCustomAttributesData(),
-            data => data.AttributeType == typeof(AllowedValuesAttribute));
-        var values = Assert.IsAssignableFrom<IEnumerable<CustomAttributeTypedArgument>>(
-            attribute.ConstructorArguments[0].Value);
-        var allowed = values.Select(value => value.Value?.ToString()).OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
+        var allowed = IucnStatusCatalog.Allowed.ToHashSet(StringComparer.Ordinal);
         var mapped = new[] { "LC", "NT", "VU", "EN", "CR", "EW", "EX", "DD", "LR/lc", "LR/nt" }
             .Select(code =>
             {

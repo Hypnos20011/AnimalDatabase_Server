@@ -13,6 +13,7 @@ public class WeightValidationTests
             Habitat = "Ocean",
             HabitatTypes = ["ocean"],
             RangeRegion = "Worldwide",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             WeightGramsMax = weightGrams
         };
         var results = new List<ValidationResult>();
@@ -41,6 +42,7 @@ public class WeightValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Profile = new string('a', 20001)
         };
         var results = new List<ValidationResult>();
@@ -62,6 +64,7 @@ public class WeightValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             LifespanMonthsMin = min,
             LifespanMonthsMax = max
         };
@@ -80,6 +83,7 @@ public class WeightValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             LengthMmMin = 9999999.99m,
             HeightMmMax = 9999999.99m,
             WeightGramsMax = 9999999999.999m,
@@ -101,6 +105,7 @@ public class WeightValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             LengthMmMin = 10000000m,
             HeightMmMax = 10000000m,
             WeightGramsMax = 10000000000m,

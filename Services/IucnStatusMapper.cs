@@ -1,3 +1,5 @@
+using AnimalDatabase.Api.Models;
+
 namespace AnimalDatabase.Api.Services;
 
 public static class IucnStatusMapper
@@ -6,14 +8,14 @@ public static class IucnStatusMapper
     {
         status = categoryCode?.ToUpperInvariant() switch
         {
-            "LC" or "LR/LC" => "least concern",
-            "NT" or "LR/NT" => "near threatened",
-            "VU" => "vulnerable",
-            "EN" => "endangered",
-            "CR" => "critically endangered",
-            "EW" => "extinct in the wild",
-            "EX" => "extinct",
-            "DD" => "data deficient",
+            "LC" or "LR/LC" => IucnStatusCatalog.LeastConcern,
+            "NT" or "LR/NT" => IucnStatusCatalog.NearThreatened,
+            "VU" => IucnStatusCatalog.Vulnerable,
+            "EN" => IucnStatusCatalog.Endangered,
+            "CR" => IucnStatusCatalog.CriticallyEndangered,
+            "EW" => IucnStatusCatalog.ExtinctInTheWild,
+            "EX" => IucnStatusCatalog.Extinct,
+            "DD" => IucnStatusCatalog.DataDeficient,
             _ => string.Empty
         };
 

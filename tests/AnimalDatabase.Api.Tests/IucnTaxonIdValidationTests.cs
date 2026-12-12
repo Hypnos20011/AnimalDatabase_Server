@@ -14,6 +14,7 @@ public class IucnTaxonIdValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             IucnTaxonId = taxonId
         };
         var results = new List<ValidationResult>();

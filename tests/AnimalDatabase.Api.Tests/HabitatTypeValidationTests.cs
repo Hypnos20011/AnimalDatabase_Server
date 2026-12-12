@@ -17,6 +17,7 @@ public class HabitatTypeValidationTests
             Habitat = "Forest",
             HabitatTypes = habitatTypes ?? new(),
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             RangeAreas = ["africa"]
         };
         var results = new List<ValidationResult>();

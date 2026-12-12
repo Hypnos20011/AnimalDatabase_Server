@@ -133,6 +133,7 @@ public class StrictAnimalValidationTests
         Habitat = "Forest",
         HabitatTypes = ["forest"],
         RangeRegion = "Africa",
+        IucnStatus = IucnStatusCatalog.LeastConcern,
         RangeAreas = ["africa"]
     };
 

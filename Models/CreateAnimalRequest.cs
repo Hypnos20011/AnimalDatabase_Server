@@ -7,6 +7,7 @@ namespace AnimalDatabase.Api.Models;
 public class CreateAnimalRequest : IValidatableObject
 {
     public const int MaxImagesPerAnimal = 10;
+    private string? _iucnStatus;
 
     [Required] [MaxLength(120)] public string CommonName { get; set; } = string.Empty;
 
@@ -52,10 +53,11 @@ public class CreateAnimalRequest : IValidatableObject
     [Range(typeof(decimal), "0", "99999.9", ParseLimitsInInvariantCulture = true)]
     public decimal? LifespanMonthsMax { get; set; }
 
-    [MaxLength(40)]
-    [AllowedValues("least concern", "near threatened", "vulnerable", "endangered", "critically endangered",
-        "extinct in the wild", "extinct", "data deficient", "not evaluated", null)]
-    public string? IucnStatus { get; set; }
+    public string? IucnStatus
+    {
+        get => _iucnStatus;
+        set => _iucnStatus = IucnStatusCatalog.Normalize(value);
+    }
 
     [Range(1, int.MaxValue)] public int? IucnTaxonId { get; set; }
 
@@ -78,6 +80,17 @@ public class CreateAnimalRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (string.IsNullOrWhiteSpace(IucnStatus))
+        {
+            yield return new ValidationResult("IUCN status is required.", [nameof(IucnStatus)]);
+        }
+        else if (!IucnStatusCatalog.IsAllowed(IucnStatus))
+        {
+            yield return new ValidationResult(
+                $"IUCN status must be one of: {string.Join(", ", IucnStatusCatalog.Allowed)}.",
+                [nameof(IucnStatus)]);
+        }
+
         var isTester = validationContext.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor accessor
                        && accessor.HttpContext?.Items.TryGetValue(RequireRoleAttribute.RoleItemKey, out var role) == true
                        && role is Role.Tester;

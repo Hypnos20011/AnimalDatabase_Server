@@ -20,28 +20,28 @@ public class WikipediaImporter
 
     private static readonly Dictionary<string, string> IucnStatuses = new()
     {
-        ["Q211005"] = "least concern",
-        ["Q719675"] = "near threatened",
-        ["Q278113"] = "vulnerable",
-        ["Q11394"] = "endangered",
-        ["Q219127"] = "critically endangered",
-        ["Q239509"] = "extinct in the wild",
-        ["Q237350"] = "extinct",
-        ["Q3245245"] = "data deficient",
-        ["Q3350324"] = "not evaluated"
+        ["Q211005"] = IucnStatusCatalog.LeastConcern,
+        ["Q719675"] = IucnStatusCatalog.NearThreatened,
+        ["Q278113"] = IucnStatusCatalog.Vulnerable,
+        ["Q11394"] = IucnStatusCatalog.Endangered,
+        ["Q219127"] = IucnStatusCatalog.CriticallyEndangered,
+        ["Q239509"] = IucnStatusCatalog.ExtinctInTheWild,
+        ["Q237350"] = IucnStatusCatalog.Extinct,
+        ["Q3245245"] = IucnStatusCatalog.DataDeficient,
+        ["Q3350324"] = IucnStatusCatalog.NotEvaluated
     };
 
     private static readonly Dictionary<string, string> IucnCodes = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["LC"] = "least concern",
-        ["NT"] = "near threatened",
-        ["VU"] = "vulnerable",
-        ["EN"] = "endangered",
-        ["CR"] = "critically endangered",
-        ["EW"] = "extinct in the wild",
-        ["EX"] = "extinct",
-        ["DD"] = "data deficient",
-        ["NE"] = "not evaluated"
+        ["LC"] = IucnStatusCatalog.LeastConcern,
+        ["NT"] = IucnStatusCatalog.NearThreatened,
+        ["VU"] = IucnStatusCatalog.Vulnerable,
+        ["EN"] = IucnStatusCatalog.Endangered,
+        ["CR"] = IucnStatusCatalog.CriticallyEndangered,
+        ["EW"] = IucnStatusCatalog.ExtinctInTheWild,
+        ["EX"] = IucnStatusCatalog.Extinct,
+        ["DD"] = IucnStatusCatalog.DataDeficient,
+        ["NE"] = IucnStatusCatalog.NotEvaluated
     };
 
     private static readonly (string Class, string[] Taxa)[] ClassRules =

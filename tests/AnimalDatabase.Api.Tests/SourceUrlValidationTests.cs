@@ -17,6 +17,7 @@ public class SourceUrlValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             SourceUrl = sourceUrl
         };
         var results = new List<ValidationResult>();
@@ -54,7 +55,12 @@ public class SourceUrlValidationTests
     public void Source_url_survives_a_json_round_trip()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var json = JsonSerializer.Serialize(new CreateAnimalRequest { CommonName = "Okapi", SourceUrl = "https://en.wikipedia.org/wiki/Okapi" }, options);
+        var json = JsonSerializer.Serialize(new CreateAnimalRequest
+        {
+            CommonName = "Okapi",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
+            SourceUrl = "https://en.wikipedia.org/wiki/Okapi"
+        }, options);
         Assert.Contains("\"sourceUrl\":\"https://en.wikipedia.org/wiki/Okapi\"", json);
         var back = JsonSerializer.Deserialize<CreateAnimalRequest>(json, options)!;
         Assert.Equal("https://en.wikipedia.org/wiki/Okapi", back.SourceUrl);
@@ -67,6 +73,7 @@ public class SourceUrlValidationTests
             Content = JsonContent.Create(new
             {
                 commonName = "Okapi",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
                 habitat = "Forest",
                 habitatTypes = new[] { "forest" },
                 rangeRegion = "Africa",

@@ -92,6 +92,89 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(JsonValueKind.Null, created.GetProperty("iucnRedListVersion").ValueKind);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData(null, true)]
+    public async Task Create_without_iucn_status_returns_required_validation_problem(
+        string? iucnStatus, bool omitIucnStatus)
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            AnimalRequestContent(iucnStatus, omitIucnStatus));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("IUCN status is required.", await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.CreateRequests);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData(null, true)]
+    public async Task Update_without_iucn_status_returns_required_validation_problem_without_writing(
+        string? iucnStatus, bool omitIucnStatus)
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(17, AnimalStatus.Approved);
+        repository.Animals[17].IucnStatus = "endangered";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/17", ApiFactory.TestKey,
+            AnimalRequestContent(iucnStatus, omitIucnStatus));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("IUCN status is required.", await response.Content.ReadAsStringAsync());
+        Assert.Empty(repository.UpdateRequests);
+        Assert.Equal("endangered", repository.Animals[17].IucnStatus);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("Unknown")]
+    [InlineData("a made-up status")]
+    public async Task Create_with_an_unrecognized_iucn_status_returns_validation_problem(string iucnStatus)
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            AnimalRequestContent(iucnStatus, omitIucnStatus: false));
+
+        using var response = await client.SendAsync(request);
+        var message = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(
+            "IUCN status must be one of: least concern, near threatened, vulnerable, endangered, " +
+            "critically endangered, extinct in the wild, extinct, data deficient, not evaluated.",
+            message);
+        Assert.Empty(repository.CreateRequests);
+    }
+
+    [Fact]
+    public async Task Create_trims_and_stores_a_valid_iucn_status_lowercase()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            AnimalRequestContent("  Least Concern  ", omitIucnStatus: false));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(IucnStatusCatalog.LeastConcern, repository.CreateRequests.Single().IucnStatus);
+    }
+
     [Fact]
     public async Task Create_and_update_round_trip_canonical_measurements()
     {
@@ -102,6 +185,7 @@ public class AnimalWorkflowEndpointTests
         var create = new CreateAnimalRequest
         {
             CommonName = "Canonical animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Dense rainforest",
             HabitatTypes = ["forest"],
             RangeRegion = "Central Africa",
@@ -134,6 +218,7 @@ public class AnimalWorkflowEndpointTests
         var update = new CreateAnimalRequest
         {
             CommonName = "Updated canonical animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Dense rainforest",
             HabitatTypes = ["forest"],
             RangeRegion = "Central Africa",
@@ -186,6 +271,7 @@ public class AnimalWorkflowEndpointTests
         var create = new CreateAnimalRequest
         {
             CommonName = "Openverse animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Open woodland",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -223,6 +309,7 @@ public class AnimalWorkflowEndpointTests
         var update = new CreateAnimalRequest
         {
             CommonName = "Openverse animal updated",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Open woodland",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -406,6 +493,7 @@ public class AnimalWorkflowEndpointTests
         var requestBody = new CreateAnimalRequest
         {
             CommonName = "Rejected ND animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Coastal forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Coast",
@@ -464,6 +552,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Verified licence",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Africa",
@@ -519,6 +608,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Rejected licence",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Africa",
@@ -560,6 +650,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Unverified photo",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Africa",
@@ -591,7 +682,7 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Legacy animal","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":["africa"]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Legacy animal","iucnStatus":"least concern","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":["africa"]}""", Encoding.UTF8,
                 "application/json"));
         using var created = await client.SendAsync(createRequest);
 
@@ -602,7 +693,7 @@ public class AnimalWorkflowEndpointTests
         var id = createdAnimal.GetProperty("id").GetInt32();
 
         using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Legacy animal updated","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Legacy animal updated","iucnStatus":"least concern","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":[]}""", Encoding.UTF8,
                 "application/json"));
         using var updated = await client.SendAsync(updateRequest);
 
@@ -653,6 +744,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Invalid leg span",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 LegSpanMmMin = 500m,
                 LegSpanMmMax = 100m
             }));
@@ -675,6 +767,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Habitat animal", Habitat = "Aquatic", HabitatTypes = ["ocean", "freshwater"],
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 RangeRegion = "Worldwide", RangeAreas = ["worldwide"]
             }));
         using var created = await client.SendAsync(createRequest);
@@ -689,6 +782,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Habitat animal", Habitat = "Aquatic", HabitatTypes = ["forest", "savanna"],
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 RangeRegion = "Worldwide", RangeAreas = ["africa"]
             }));
         using var updated = await client.SendAsync(updateRequest);
@@ -702,6 +796,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Habitat animal", Habitat = "Aquatic", HabitatTypes = ["forest"],
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 RangeRegion = "Worldwide", RangeAreas = []
             }));
         using var cleared = await client.SendAsync(clearRequest);
@@ -730,6 +825,7 @@ public class AnimalWorkflowEndpointTests
         var requestBody = new CreateAnimalRequest
         {
             CommonName = "Ten photos",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -752,6 +848,7 @@ public class AnimalWorkflowEndpointTests
         var tooMany = new CreateAnimalRequest
         {
             CommonName = "Eleven photos",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -811,6 +908,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Stale edit",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Africa",
@@ -844,6 +942,7 @@ public class AnimalWorkflowEndpointTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Structured range animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Central Africa",
@@ -873,6 +972,7 @@ public class AnimalWorkflowEndpointTests
         var update = new CreateAnimalRequest
         {
             CommonName = "Structured range animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Central Africa",
@@ -901,7 +1001,7 @@ public class AnimalWorkflowEndpointTests
 
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             new StringContent("""
-                {"commonName":"Legacy create","habitat":"Forest","habitatTypes":["forest"],
+                {"commonName":"Legacy create","iucnStatus":"least concern","habitat":"Forest","habitatTypes":["forest"],
                  "rangeRegion":"Africa","rangeAreas":["africa"],"rangeCountries":["ZZ"]}
                 """, Encoding.UTF8, "application/json"));
         using var created = await client.SendAsync(createRequest);
@@ -912,7 +1012,7 @@ public class AnimalWorkflowEndpointTests
 
         using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
             new StringContent("""
-                {"commonName":"Legacy update","habitat":"Forest","habitatTypes":["forest"],
+                {"commonName":"Legacy update","iucnStatus":"least concern","habitat":"Forest","habitatTypes":["forest"],
                  "rangeRegion":"Africa","rangeAreas":["asia"],"rangeCountries":["ZZ"]}
                 """, Encoding.UTF8, "application/json"));
         using var updated = await client.SendAsync(updateRequest);
@@ -935,6 +1035,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Tester entry",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Asia",
@@ -949,6 +1050,7 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(new CreateAnimalRequest
             {
                 CommonName = "Tester edit",
+                IucnStatus = IucnStatusCatalog.LeastConcern,
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Asia",
@@ -970,6 +1072,7 @@ public class AnimalWorkflowEndpointTests
         var request = new CreateAnimalRequest
         {
             CommonName = "Missing range area",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -1011,6 +1114,7 @@ public class AnimalWorkflowEndpointTests
             var requestBody = new Dictionary<string, object?>
             {
                 ["commonName"] = "Required form test",
+                ["iucnStatus"] = IucnStatusCatalog.LeastConcern,
                 ["habitat"] = "Forest",
                 ["habitatTypes"] = new[] { "forest" },
                 ["rangeRegion"] = "Africa",
@@ -1050,6 +1154,7 @@ public class AnimalWorkflowEndpointTests
         var requestBody = new CreateAnimalRequest
         {
             CommonName = "Unavailable image source",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -1087,7 +1192,7 @@ public class AnimalWorkflowEndpointTests
         var repository = new FakeAnimalRepository();
         using var host = new TestHost(repository);
         var client = host.CreateClient();
-        const string body = """{"commonName":"Legacy animal","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","rangeAreas":["africa"],"isDomesticated":true}""";
+        const string body = """{"commonName":"Legacy animal","iucnStatus":"least concern","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","rangeAreas":["africa"],"isDomesticated":true}""";
 
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             new StringContent(body, Encoding.UTF8, "application/json"));
@@ -1116,12 +1221,14 @@ public class AnimalWorkflowEndpointTests
         [
             new()
             {
-                CommonName = "Invalid habitat", Habitat = "Habitat", HabitatTypes = ["banana"],
+                CommonName = "Invalid habitat", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Habitat", HabitatTypes = ["banana"],
                 RangeRegion = "Range", RangeAreas = ["africa"]
             },
             new()
             {
-                CommonName = "Duplicate habitat", Habitat = "Habitat", HabitatTypes = ["forest", "forest"],
+                CommonName = "Duplicate habitat", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Habitat", HabitatTypes = ["forest", "forest"],
                 RangeRegion = "Range", RangeAreas = ["africa"]
             }
         ];
@@ -1146,7 +1253,7 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository);
         var client = host.CreateClient();
         const string imageUrl = "https://upload.wikimedia.org/example.jpg";
-        const string body = """{"commonName":"Media request","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Region","rangeAreas":["africa"],"images":[{"kind":"male","url":"https://upload.wikimedia.org/example.jpg","caption":"Original caption","attribution":"Original credit","sourcePageUrl":"https://en.wikipedia.org/wiki/Example","focusX":25,"focusY":75,"media":{"src":"https://photos.example.com/image.webp","srcset":"https://photos.example.com/image.webp 480w","width":480,"height":320}}]}""";
+        const string body = """{"commonName":"Media request","iucnStatus":"least concern","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Region","rangeAreas":["africa"],"images":[{"kind":"male","url":"https://upload.wikimedia.org/example.jpg","caption":"Original caption","attribution":"Original credit","sourcePageUrl":"https://en.wikipedia.org/wiki/Example","focusX":25,"focusY":75,"media":{"src":"https://photos.example.com/image.webp","srcset":"https://photos.example.com/image.webp 480w","width":480,"height":320}}]}""";
 
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             new StringContent(body, Encoding.UTF8, "application/json"));
@@ -1176,7 +1283,7 @@ public class AnimalWorkflowEndpointTests
         using var host = new TestHost(repository, mediaQueue: mediaQueue);
         var client = host.CreateClient();
         using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
-            new StringContent("""{"commonName":"Pending photo","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-a.jpg","focusX":20,"focusY":80}]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Pending photo","iucnStatus":"least concern","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-a.jpg","focusX":20,"focusY":80}]}""", Encoding.UTF8,
                 "application/json"));
         using var created = await client.SendAsync(createRequest);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -1184,14 +1291,14 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(1, mediaQueue.Notifications);
 
         using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TesterKey,
-            new StringContent("""{"commonName":"Pending photo edit","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-a.jpg","focusX":20,"focusY":80}]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Pending photo edit","iucnStatus":"least concern","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-a.jpg","focusX":20,"focusY":80}]}""", Encoding.UTF8,
                 "application/json"));
         using var updated = await client.SendAsync(updateRequest);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.Equal(2, mediaQueue.Notifications);
 
         using var addImageRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Pending photo edit","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","rangeAreas":["africa"],"images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-b.jpg","focusX":80,"focusY":20}]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Pending photo edit","iucnStatus":"least concern","habitat":"Forest","habitatTypes":["forest"],"rangeRegion":"Africa","rangeAreas":["africa"],"images":[{"kind":"male","url":"https://upload.wikimedia.org/pending-b.jpg","focusX":80,"focusY":20}]}""", Encoding.UTF8,
                 "application/json"));
         using var addedImage = await client.SendAsync(addImageRequest);
         Assert.Equal(HttpStatusCode.OK, addedImage.StatusCode);
@@ -1219,19 +1326,19 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(4, mediaQueue.Notifications);
 
         using var invalidCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Invalid photo","habitat":"Habitat","habitatTypes":["banana"],"rangeRegion":"Range","rangeAreas":["africa"]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Invalid photo","iucnStatus":"least concern","habitat":"Habitat","habitatTypes":["banana"],"rangeRegion":"Range","rangeAreas":["africa"]}""", Encoding.UTF8,
                 "application/json"));
         using var invalidCreated = await client.SendAsync(invalidCreateRequest);
         Assert.Equal(HttpStatusCode.BadRequest, invalidCreated.StatusCode);
 
         using var unknownUpdateRequest = CreateRequest(HttpMethod.Put, "/api/animals/999", ApiFactory.TestKey,
-            new StringContent("""{"commonName":"Missing photo","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":[]}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Missing photo","iucnStatus":"least concern","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range","rangeAreas":[]}""", Encoding.UTF8,
                 "application/json"));
         using var unknownUpdated = await client.SendAsync(unknownUpdateRequest);
         Assert.Equal(HttpStatusCode.NotFound, unknownUpdated.StatusCode);
 
         using var rejectedCreateRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
-            new StringContent("""{"commonName":"Rejected photo","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range"}""", Encoding.UTF8,
+            new StringContent("""{"commonName":"Rejected photo","iucnStatus":"least concern","habitat":"Habitat","habitatTypes":["forest"],"rangeRegion":"Range"}""", Encoding.UTF8,
                 "application/json"));
         using var rejectedCreated = await client.SendAsync(rejectedCreateRequest);
         Assert.Equal(HttpStatusCode.Created, rejectedCreated.StatusCode);
@@ -1267,6 +1374,7 @@ public class AnimalWorkflowEndpointTests
         var missingFocus = new CreateAnimalRequest
         {
             CommonName = "Focused animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -1284,6 +1392,7 @@ public class AnimalWorkflowEndpointTests
         var create = new CreateAnimalRequest
         {
             CommonName = "Focused animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -1320,6 +1429,7 @@ public class AnimalWorkflowEndpointTests
         var sameImage = new CreateAnimalRequest
         {
             CommonName = "Focused animal",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
@@ -1509,7 +1619,8 @@ public class AnimalWorkflowEndpointTests
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
             JsonContent.Create(new CreateAnimalRequest
             {
-                CommonName = "Admin animal", Habitat = "Forest", HabitatTypes = ["forest"],
+                CommonName = "Admin animal", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Forest", HabitatTypes = ["forest"],
                 RangeRegion = "Africa", RangeAreas = ["africa"]
             }));
 
@@ -1529,7 +1640,8 @@ public class AnimalWorkflowEndpointTests
         using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest
             {
-                CommonName = "Tester animal", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+                CommonName = "Tester animal", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
             }));
 
         using var response = await client.SendAsync(request);
@@ -1551,7 +1663,8 @@ public class AnimalWorkflowEndpointTests
         using var forbiddenRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest
             {
-                CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+                CommonName = "Updated", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
             }));
         using var forbidden = await client.SendAsync(forbiddenRequest);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
@@ -1561,7 +1674,8 @@ public class AnimalWorkflowEndpointTests
         using var pendingRequest = CreateRequest(HttpMethod.Put, "/api/animals/2", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest
             {
-                CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+                CommonName = "Updated", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
             }));
         using var pending = await client.SendAsync(pendingRequest);
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
@@ -1570,7 +1684,8 @@ public class AnimalWorkflowEndpointTests
         using var unknownRequest = CreateRequest(HttpMethod.Put, "/api/animals/99", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest
             {
-                CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
+                CommonName = "Updated", IucnStatus = IucnStatusCatalog.LeastConcern,
+                Habitat = "Forest", HabitatTypes = ["forest"], RangeRegion = "Africa"
             }));
         using var unknown = await client.SendAsync(unknownRequest);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
@@ -1588,7 +1703,8 @@ public class AnimalWorkflowEndpointTests
             using var request = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
                 JsonContent.Create(new CreateAnimalRequest
                 {
-                    CommonName = "Updated", Habitat = "Forest", HabitatTypes = ["forest"],
+                    CommonName = "Updated", IucnStatus = IucnStatusCatalog.LeastConcern,
+                    Habitat = "Forest", HabitatTypes = ["forest"],
                     RangeRegion = "Africa", RangeAreas = []
                 }));
 
@@ -1780,6 +1896,24 @@ public class AnimalWorkflowEndpointTests
         return request;
     }
 
+    private static HttpContent AnimalRequestContent(string? iucnStatus, bool omitIucnStatus)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["commonName"] = "Test animal",
+            ["habitat"] = "Forest",
+            ["habitatTypes"] = new[] { "forest" },
+            ["rangeRegion"] = "Africa",
+            ["rangeAreas"] = new[] { "africa" }
+        };
+        if (!omitIucnStatus)
+        {
+            body["iucnStatus"] = iucnStatus;
+        }
+
+        return JsonContent.Create(body);
+    }
+
     private static void AssertCanonicalMeasurements(JsonElement animal, decimal lengthMin, decimal lengthMax,
         decimal wingspanMin, decimal wingspanMax, decimal legSpanMin, decimal legSpanMax, decimal heightMin,
         decimal heightMax, decimal weightMin, decimal weightMax, decimal lifespanMin, decimal lifespanMax)
@@ -1902,6 +2036,7 @@ public class AnimalWorkflowEndpointTests
     private static CreateAnimalRequest CreateAnimalRequestWithImages(params string[] urls) => new()
     {
         CommonName = "Duplicate photo test animal",
+        IucnStatus = IucnStatusCatalog.LeastConcern,
         Habitat = "Forest",
         HabitatTypes = ["forest"],
         RangeRegion = "Africa",

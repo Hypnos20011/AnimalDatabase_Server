@@ -14,6 +14,7 @@ public class LegSpanValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             TaxonomicClass = taxonomicClass,
             LegSpanMmMin = min,
             LegSpanMmMax = max

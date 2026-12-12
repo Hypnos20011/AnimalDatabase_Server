@@ -14,6 +14,7 @@ public class WingspanValidationTests
             Habitat = "Forest",
             HabitatTypes = ["forest"],
             RangeRegion = "Africa",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
             TaxonomicClass = taxonomicClass,
             WingspanMmMin = min,
             WingspanMmMax = max

@@ -208,19 +208,8 @@ public sealed class AiTextDraftService : IAiTextDrafts
                     throw Unreadable(StatusCodes.Status200OK);
                 }
 
-                var warnings = new List<string>();
-                var profileSentences = SentenceCounter.Count(profile);
-                if (profileSentences != 3)
-                {
-                    warnings.Add($"The profile has {profileSentences} sentences instead of 3.");
-                }
-
-                var funFactSentences = SentenceCounter.Count(funFact);
-                if (funFactSentences != 2)
-                {
-                    var sentenceLabel = funFactSentences == 1 ? "sentence" : "sentences";
-                    warnings.Add($"The Did you know text has {funFactSentences} {sentenceLabel} instead of 2.");
-                }
+                var warnings = AiTextDraftChecks.GetWarnings(profile, funFact, request.Name, request.CommonName,
+                    request.ScientificName, parsed.CommonName, parsed.ScientificName);
 
                 stats.SourceCount = sources.Count;
                 stats.WarningCount = warnings.Count;

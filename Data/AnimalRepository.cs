@@ -71,7 +71,6 @@ public class AnimalRepository : IAnimalRepository
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
         await LoadRangeAreasAsync(connection, animals);
-        await LoadRangeCountriesAsync(connection, animals);
         SetThumbnails(animals);
         return animals;
     }
@@ -89,7 +88,6 @@ public class AnimalRepository : IAnimalRepository
 
         await LoadHabitatTypesAsync(connection, [animal]);
         await LoadRangeAreasAsync(connection, [animal]);
-        await LoadRangeCountriesAsync(connection, [animal]);
         SetThumbnail(animal);
         return animal;
     }
@@ -195,7 +193,6 @@ public class AnimalRepository : IAnimalRepository
         await InsertImagesAsync(connection, transaction, id, images);
         await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
-        await InsertRangeCountriesAsync(connection, transaction, id, request.RangeCountries);
 
         await transaction.CommitAsync();
         return (await GetByIdAsync(id, Role.Admin))!;
@@ -306,11 +303,6 @@ public class AnimalRepository : IAnimalRepository
             new { Id = id },
             transaction);
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
-        await connection.ExecuteAsync(
-            "DELETE FROM animal_range_countries WHERE animal_id = @Id",
-            new { Id = id },
-            transaction);
-        await InsertRangeCountriesAsync(connection, transaction, id, request.RangeCountries);
 
         await transaction.CommitAsync();
         return new AnimalWriteResult(
@@ -327,7 +319,6 @@ public class AnimalRepository : IAnimalRepository
         var animals = rows.ToList();
         await LoadHabitatTypesAsync(connection, animals);
         await LoadRangeAreasAsync(connection, animals);
-        await LoadRangeCountriesAsync(connection, animals);
         SetThumbnails(animals);
         return animals;
     }
@@ -566,34 +557,6 @@ public class AnimalRepository : IAnimalRepository
             SortOrder = sortOrder
         }).ToList();
 
-    internal static IReadOnlyDictionary<int, List<string>> GroupRangeCountries(
-        IEnumerable<int> animalIds,
-        IEnumerable<AnimalRangeCountryRow> rows)
-    {
-        var countriesByAnimal = animalIds.Distinct().ToDictionary(id => id, _ => new List<string>());
-        foreach (var row in rows.OrderBy(row => row.AnimalId)
-                     .ThenBy(row => row.SortOrder)
-                     .ThenBy(row => row.CountryCode, StringComparer.Ordinal))
-        {
-            if (countriesByAnimal.TryGetValue(row.AnimalId, out var countries))
-            {
-                countries.Add(row.CountryCode);
-            }
-        }
-
-        return countriesByAnimal;
-    }
-
-    internal static IReadOnlyList<AnimalRangeCountryRow> BuildRangeCountryRows(
-        int animalId,
-        IReadOnlyList<string> countryCodes) =>
-        countryCodes.Select((countryCode, sortOrder) => new AnimalRangeCountryRow
-        {
-            AnimalId = animalId,
-            CountryCode = countryCode,
-            SortOrder = sortOrder
-        }).ToList();
-
     private static async Task LoadRangeAreasAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
     {
         if (animals.Count == 0)
@@ -609,24 +572,6 @@ public class AnimalRepository : IAnimalRepository
         foreach (var animal in animals)
         {
             animal.RangeAreas = areasByAnimal[animal.Id];
-        }
-    }
-
-    private static async Task LoadRangeCountriesAsync(MySqlConnection connection, IReadOnlyList<Animal> animals)
-    {
-        if (animals.Count == 0)
-        {
-            return;
-        }
-
-        var rows = await connection.QueryAsync<AnimalRangeCountryRow>(
-            "SELECT animal_id AS AnimalId, country_code AS CountryCode, sort_order AS SortOrder " +
-            "FROM animal_range_countries WHERE animal_id IN @Ids ORDER BY animal_id, sort_order, country_code",
-            new { Ids = animals.Select(animal => animal.Id).ToArray() });
-        var countriesByAnimal = GroupRangeCountries(animals.Select(animal => animal.Id), rows);
-        foreach (var animal in animals)
-        {
-            animal.RangeCountries = countriesByAnimal[animal.Id];
         }
     }
 
@@ -646,21 +591,6 @@ public class AnimalRepository : IAnimalRepository
         }
     }
 
-    private static async Task InsertRangeCountriesAsync(
-        MySqlConnection connection,
-        MySqlTransaction transaction,
-        int animalId,
-        IReadOnlyList<string> countryCodes)
-    {
-        foreach (var row in BuildRangeCountryRows(animalId, countryCodes))
-        {
-            await connection.ExecuteAsync(
-                "INSERT INTO animal_range_countries (animal_id, country_code, sort_order) " +
-                "VALUES (@AnimalId, @CountryCode, @SortOrder)",
-                row,
-                transaction);
-        }
-    }
 }
 
 internal sealed class AnimalHabitatTypeRow
@@ -674,13 +604,6 @@ internal sealed class AnimalRangeAreaRow
 {
     public int AnimalId { get; set; }
     public string Area { get; set; } = string.Empty;
-    public int SortOrder { get; set; }
-}
-
-internal sealed class AnimalRangeCountryRow
-{
-    public int AnimalId { get; set; }
-    public string CountryCode { get; set; } = string.Empty;
     public int SortOrder { get; set; }
 }
 

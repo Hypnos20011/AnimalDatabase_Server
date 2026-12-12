@@ -65,8 +65,6 @@ public class CreateAnimalRequest : IValidatableObject
 
     public List<string> RangeAreas { get; set; } = new();
 
-    public List<string> RangeCountries { get; set; } = new();
-
     [MaxLength(255)] public string? RangeRegion { get; set; }
 
     public List<string> UnknownFacts { get; set; } = new();
@@ -166,33 +164,6 @@ public class CreateAnimalRequest : IValidatableObject
                 }
             }
 
-            if (RangeCountries is null)
-            {
-                yield return new ValidationResult("Range countries must be provided as an array.",
-                    [nameof(RangeCountries)]);
-            }
-            else
-            {
-                if (RangeCountries.Count > CountryCatalog.MaxPerAnimal)
-                {
-                    yield return new ValidationResult(
-                        $"No more than {CountryCatalog.MaxPerAnimal} range countries are allowed.",
-                        [nameof(RangeCountries)]);
-                }
-
-                if (RangeCountries.Any(country => !CountryCatalog.IsAllowed(country)))
-                {
-                    yield return new ValidationResult("Each country must be a valid ISO country code.",
-                        [nameof(RangeCountries)]);
-                }
-
-                var seenCountries = new HashSet<string?>(StringComparer.Ordinal);
-                if (RangeCountries.Any(country => !seenCountries.Add(country)))
-                {
-                    yield return new ValidationResult("Range countries must not contain duplicates.",
-                        [nameof(RangeCountries)]);
-                }
-            }
         }
 
         if (UnknownFacts is null)

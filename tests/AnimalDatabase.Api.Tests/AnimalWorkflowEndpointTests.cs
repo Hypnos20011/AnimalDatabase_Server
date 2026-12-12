@@ -19,24 +19,18 @@ public class AnimalWorkflowEndpointTests
     [Fact]
     public async Task Animal_list_keeps_existing_fields_and_exposes_only_public_iucn_metadata()
     {
-        var repository = new FakeAnimalRepository
-        {
-            AllResult =
-            [
-                new Animal
-                {
-                    Id = 17,
-                    CommonName = "Lion",
-                    ScientificName = "Panthera leo",
-                    IucnStatus = "endangered",
-                    IucnTaxonId = 15951,
-                    IucnAssessmentId = 510003,
-                    IucnStatusSource = "iucn-red-list",
-                    IucnAssessmentYear = 2021,
-                    IucnRedListVersion = "2026-2"
-                }
-            ]
-        };
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(17, AnimalStatus.Approved);
+        var sourceAnimal = repository.Animals[17];
+        sourceAnimal.CommonName = "Lion";
+        sourceAnimal.ScientificName = "Panthera leo";
+        sourceAnimal.IucnStatus = "endangered";
+        sourceAnimal.IucnTaxonId = 15951;
+        sourceAnimal.IucnAssessmentId = 510003;
+        sourceAnimal.IucnStatusSource = "iucn-red-list";
+        sourceAnimal.IucnAssessmentYear = 2021;
+        sourceAnimal.IucnRedListVersion = "2026-2";
+        repository.AllResult = [sourceAnimal];
         using var host = new TestHost(repository);
         var client = host.CreateClient();
 
@@ -50,7 +44,7 @@ public class AnimalWorkflowEndpointTests
                      "lengthMmMin", "lengthMmMax", "wingspanMmMin", "wingspanMmMax",
                      "legSpanMmMin", "legSpanMmMax", "heightMmMin", "heightMmMax", "weightGramsMin",
                      "weightGramsMax", "lifespanMonthsMin", "lifespanMonthsMax", "iucnStatus", "iucnTaxonId",
-                     "habitat", "habitatTypes", "rangeRegion", "rangeAreas", "rangeCountries", "unknownFacts",
+                     "habitat", "habitatTypes", "rangeRegion", "rangeAreas", "unknownFacts",
                      "profile", "sourceUrl", "thumbnailUrl", "thumbnailFocusX", "thumbnailFocusY", "thumbnail",
                      "status", "submittedBy", "reviewedAt", "reviewNote"
                  })
@@ -58,12 +52,19 @@ public class AnimalWorkflowEndpointTests
             Assert.True(animal.TryGetProperty(existingField, out _), $"Missing existing JSON field {existingField}.");
         }
 
+        Assert.False(animal.TryGetProperty("rangeCountries", out _));
+        Assert.Null(typeof(Animal).GetProperty("RangeCountries"));
         Assert.Equal("iucn-red-list", animal.GetProperty("iucnStatusSource").GetString());
         Assert.Equal(2021, animal.GetProperty("iucnAssessmentYear").GetInt32());
         Assert.Equal("2026-2", animal.GetProperty("iucnRedListVersion").GetString());
         Assert.Equal("https://www.iucnredlist.org/species/15951/510003",
             animal.GetProperty("iucnAssessmentUrl").GetString());
         Assert.False(animal.TryGetProperty("iucnAssessmentId", out _));
+
+        using var detailResponse = await client.GetAsync("/api/animals/17");
+        using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+        Assert.False(detailDocument.RootElement.TryGetProperty("rangeCountries", out _));
     }
 
     [Fact]
@@ -835,7 +836,7 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
-    public async Task Range_areas_countries_and_unknown_facts_round_trip_and_can_be_replaced()
+    public async Task Range_areas_and_unknown_facts_round_trip_and_can_be_replaced()
     {
         var repository = new FakeAnimalRepository();
         using var host = new TestHost(repository);
@@ -847,7 +848,6 @@ public class AnimalWorkflowEndpointTests
             HabitatTypes = ["forest"],
             RangeRegion = "Central Africa",
             RangeAreas = ["africa", "indian ocean"],
-            RangeCountries = ["CD", "CI"],
             UnknownFacts = ["weight"]
         };
 
@@ -858,9 +858,8 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var id = createdDocument.RootElement.GetProperty("id").GetInt32();
+        Assert.False(createdDocument.RootElement.TryGetProperty("rangeCountries", out _));
         Assert.Equal(["africa", "indian ocean"], createdDocument.RootElement.GetProperty("rangeAreas")
-            .EnumerateArray().Select(value => value.GetString()));
-        Assert.Equal(["CD", "CI"], createdDocument.RootElement.GetProperty("rangeCountries")
             .EnumerateArray().Select(value => value.GetString()));
         Assert.Equal(["weight"], createdDocument.RootElement.GetProperty("unknownFacts")
             .EnumerateArray().Select(value => value.GetString()));
@@ -878,7 +877,6 @@ public class AnimalWorkflowEndpointTests
             HabitatTypes = ["forest"],
             RangeRegion = "Central Africa",
             RangeAreas = ["asia"],
-            RangeCountries = ["AT"],
             UnknownFacts = []
         };
         using var updateRequest = CreateRequest(HttpMethod.Put, $"/api/animals/{id}", ApiFactory.TestKey,
@@ -887,11 +885,41 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+        Assert.False(updatedDocument.RootElement.TryGetProperty("rangeCountries", out _));
         Assert.Equal(["asia"], updatedDocument.RootElement.GetProperty("rangeAreas")
             .EnumerateArray().Select(value => value.GetString()));
-        Assert.Equal(["AT"], updatedDocument.RootElement.GetProperty("rangeCountries")
-            .EnumerateArray().Select(value => value.GetString()));
         Assert.Empty(updatedDocument.RootElement.GetProperty("unknownFacts").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Legacy_range_countries_are_ignored_on_create_and_update()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            new StringContent("""
+                {"commonName":"Legacy create","habitat":"Forest","habitatTypes":["forest"],
+                 "rangeRegion":"Africa","rangeAreas":["africa"],"rangeCountries":["ZZ"]}
+                """, Encoding.UTF8, "application/json"));
+        using var created = await client.SendAsync(createRequest);
+        using var createdDocument = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.False(createdDocument.RootElement.TryGetProperty("rangeCountries", out _));
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            new StringContent("""
+                {"commonName":"Legacy update","habitat":"Forest","habitatTypes":["forest"],
+                 "rangeRegion":"Africa","rangeAreas":["asia"],"rangeCountries":["ZZ"]}
+                """, Encoding.UTF8, "application/json"));
+        using var updated = await client.SendAsync(updateRequest);
+        using var updatedDocument = JsonDocument.Parse(await updated.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.False(updatedDocument.RootElement.TryGetProperty("rangeCountries", out _));
     }
 
     [Fact]
@@ -900,7 +928,6 @@ public class AnimalWorkflowEndpointTests
         var repository = new FakeAnimalRepository();
         repository.AddAnimal(1, AnimalStatus.Pending, "tester");
         repository.Animals[1].RangeAreas = ["asia"];
-        repository.Animals[1].RangeCountries = ["DE"];
         using var host = new TestHost(repository);
         var client = host.CreateClient();
 
@@ -911,14 +938,12 @@ public class AnimalWorkflowEndpointTests
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Asia",
-                RangeAreas = ["AFRICA"],
-                RangeCountries = ["at"]
+                RangeAreas = ["AFRICA"]
             }));
         using var created = await client.SendAsync(createRequest);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Empty(repository.CreateRequests.Single().RangeAreas);
-        Assert.Empty(repository.CreateRequests.Single().RangeCountries);
 
         using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
             JsonContent.Create(new CreateAnimalRequest
@@ -927,14 +952,12 @@ public class AnimalWorkflowEndpointTests
                 Habitat = "Forest",
                 HabitatTypes = ["forest"],
                 RangeRegion = "Asia",
-                RangeAreas = ["unknown-area"],
-                RangeCountries = ["ZZ"]
+                RangeAreas = ["unknown-area"]
             }));
         using var updated = await client.SendAsync(updateRequest);
 
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.Equal(["asia"], repository.UpdateRequests.Single().RangeAreas);
-        Assert.Equal(["DE"], repository.UpdateRequests.Single().RangeCountries);
     }
 
     [Fact]
@@ -2010,7 +2033,6 @@ public class AnimalWorkflowEndpointTests
                 Habitat = request.Habitat,
                 RangeRegion = request.RangeRegion,
                 RangeAreas = request.RangeAreas.ToList(),
-                RangeCountries = request.RangeCountries.ToList(),
                 UnknownFacts = request.UnknownFacts.ToList(),
                 LengthMmMin = request.LengthMmMin,
                 LengthMmMax = request.LengthMmMax,
@@ -2066,7 +2088,6 @@ public class AnimalWorkflowEndpointTests
             animal.Habitat = request.Habitat;
             animal.RangeRegion = request.RangeRegion;
             animal.RangeAreas = request.RangeAreas.ToList();
-            animal.RangeCountries = request.RangeCountries.ToList();
             animal.UnknownFacts = request.UnknownFacts.ToList();
             var iucnInputsChanged = animal.IucnStatus != request.IucnStatus ||
                                     animal.IucnTaxonId != request.IucnTaxonId;

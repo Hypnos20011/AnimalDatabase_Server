@@ -39,7 +39,6 @@ public class Animal
     public string? Habitat { get; set; }
     public List<string> HabitatTypes { get; set; } = new();
     public List<string> RangeAreas { get; set; } = new();
-    public List<string> RangeCountries { get; set; } = new();
     public string? RangeRegion { get; set; }
     public List<string> UnknownFacts { get; set; } = new();
     public string? Profile { get; set; }

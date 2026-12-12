@@ -56,6 +56,14 @@ public class StrictAnimalMigrationTests
         Assert.Equal("ALTER TABLE animals DROP COLUMN IF EXISTS is_domesticated;", sql);
     }
 
+    [Fact]
+    public void Drop_migration_contains_only_the_idempotent_range_countries_table_drop()
+    {
+        var sql = Regex.Replace(ReadMigration("drop_range_countries.sql"), @"\s+", " ").Trim();
+
+        Assert.Equal("DROP TABLE IF EXISTS animal_range_countries;", sql);
+    }
+
     private static string ReadMigration(string fileName)
     {
         var migrationPath = Path.Combine(FindRepositoryRoot(), "Database", fileName);

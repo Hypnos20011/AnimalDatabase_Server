@@ -15,12 +15,10 @@ public class FormOptionsController : ControllerBase
         {
             Licenses = LicenseCatalog.Pickable,
             RangeAreas = RangeAreaCatalog.Areas,
-            Countries = CountryCatalog.Countries,
             HabitatTypes = HabitatTypeCatalog.Allowed,
             MaxImages = CreateAnimalRequest.MaxImagesPerAnimal,
             MaxHabitatTypes = HabitatTypeCatalog.MaxPerAnimal,
-            MaxRangeAreas = RangeAreaCatalog.MaxPerAnimal,
-            MaxRangeCountries = CountryCatalog.MaxPerAnimal
+            MaxRangeAreas = RangeAreaCatalog.MaxPerAnimal
         });
     }
 }

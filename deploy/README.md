@@ -375,6 +375,7 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
 | `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
 | `Database/drop_is_domesticated.sql`     | Removes `animals.is_domesticated` after the API update and pre-check  |
+| `Database/drop_range_countries.sql`     | Removes the `animal_range_countries` table after the API update and a second backup |
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and
 deploying this API version.
@@ -439,17 +440,25 @@ API update: an older API version still selects the column and will fail after it
 requires restoring the column before redeploying the previous API:
 `ALTER TABLE animals ADD COLUMN IF NOT EXISTS is_domesticated TINYINT(1) NOT NULL DEFAULT 0;`.
 
+No schema change is needed before this API deploy. After deploying this API, confirm `GET /api/animals`, `GET /api/stats`
+and `GET /api/form-options` are healthy and that the form options no longer include countries. The old form still shows
+the Countries box during the gap, but it loads empty and any selection is ignored on save, so deploy 29b promptly. After
+29b is deployed and the checks still pass, take a second live backup and only then run
+`Database/drop_range_countries.sql`. Do not run this drop before the API update: the previous API still reads the table
+and will fail if it is missing. After the drop, recreate `animal_range_countries` from the relevant portion of
+`Database/animal_range.sql` or restore it from the backup before redeploying the previous API; saved country rows are
+lost unless restored from the backup.
+
 ### Strict animal form
 
 Animal create and update requests require at least one `habitatTypes` entry, non-blank `habitat`, and non-blank
 `rangeRegion`. The ids in `rangeAreas` are lowercase and come from the fixed list returned by `GET /api/form-options`;
-`worldwide` cannot be combined with another area. `rangeCountries` uses uppercase ISO 3166-1 alpha-2 codes and may be
-empty. Admin-created animals need at least one range area, but updates may keep or clear the list. Tester submissions
-cannot set range areas or countries; those values are ignored. Existing animals without range areas remain valid and are
-counted by `/api/stats` as `animalsMissingRangeAreas`.
+`worldwide` cannot be combined with another area. Admin-created animals need at least one range area, but updates may
+keep or clear the list. Tester submissions cannot set range areas; those values are ignored. Existing animals without
+range areas remain valid and are counted by `/api/stats` as `animalsMissingRangeAreas`.
 
-`GET /api/form-options` is public and cached for one hour. It returns pickable photo licences, range areas, countries,
-habitat types, and the maximum counts for each list, including the 10-photo limit. The photo licence allowlist is CC0,
+`GET /api/form-options` is public and cached for one hour. It returns pickable photo licences, range areas, habitat types,
+and the maximum counts for each list, including the 10-photo limit. The photo licence allowlist is CC0,
 public domain, CC BY and CC BY-SA; ND, NC, GFDL, fair-use and unlisted licences are rejected. New photos must come from
 Wikimedia Commons, a language-local Wikipedia, or a verified Openverse page/UUID; the API verifies and stores the licence
 itself. The image form must retain the focus coordinates and stored licence for unchanged photos. The UI reads and uses

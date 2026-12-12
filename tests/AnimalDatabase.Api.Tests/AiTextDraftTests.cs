@@ -186,9 +186,149 @@ public class AiTextDraftTests
     }
 
     [Fact]
+    public async Task Model_selected_search_results_are_returned_without_text_citations()
+    {
+        var answer = AnswerWithSources("https://research.example/okapi?utm_source=search#facts");
+        var (service, _, logger) = CreateService(JsonReplyWithSearchResults(answer,
+            [new SearchResultFixture("Okapi study", "https://research.example/okapi")]));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.False(result.NoGoodSources);
+        var source = Assert.Single(result.Sources);
+        Assert.Equal("Okapi study", source.Title);
+        Assert.Equal("https://research.example/okapi", source.Url);
+        Assert.Contains(logger.Messages, message => message.Contains(
+            "citations=0, search_results=1, model_source_urls=1, model_source_urls_kept=1", StringComparison.Ordinal));
+        Assert.DoesNotContain("https://research.example/okapi", string.Join(" ", logger.Messages));
+        Assert.DoesNotContain("Okapi study", string.Join(" ", logger.Messages));
+    }
+
+    [Fact]
+    public async Task Unmatched_model_source_urls_are_dropped_and_reason_is_logged()
+    {
+        var answer = AnswerWithSources("https://hallucinated.example/okapi");
+        var (service, _, logger) = CreateService(JsonReplyWithSearchResults(answer,
+            [new SearchResultFixture("Other result", "https://research.example/okapi")]));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.True(result.NoGoodSources);
+        Assert.Empty(result.Sources);
+        Assert.Equal("Couldn't find good scientific sources for this animal, so no draft was written.", result.Message);
+        Assert.Contains(logger.Messages, message => message.Contains("noSourcesReason=no-usable-sources", StringComparison.Ordinal) &&
+            message.Contains("model_source_urls=1, model_source_urls_kept=0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Blocked_search_result_host_is_never_returned_when_selected_by_model()
+    {
+        var settings = new AnthropicSettings { ApiKey = FakeKey, BlockedDomains = ConfiguredBlockedDomains };
+        var answer = AnswerWithSources("https://en.wikipedia.org/wiki/Okapi", "https://research.example/okapi");
+        var (service, _, _) = CreateService(settings, JsonReplyWithSearchResults(answer,
+        [
+            new SearchResultFixture("Blocked result", "https://en.wikipedia.org/wiki/Okapi"),
+            new SearchResultFixture("Usable result", "https://research.example/okapi")
+        ]));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.False(result.NoGoodSources);
+        Assert.Equal("Usable result", Assert.Single(result.Sources).Title);
+        Assert.DoesNotContain(result.Sources, source => source.Url.Contains("wikipedia.org", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Citations_precede_model_sources_without_duplicates_and_combined_sources_are_capped()
+    {
+        var citations = Enumerable.Range(0, 7)
+            .Select(index => new CitationFixture($"Citation {index}", $"https://research.example/citation-{index}"))
+            .ToArray();
+        var sourceUrls = new[]
+        {
+            "https://research.example/citation-0?utm_source=search#section",
+            "https://research.example/model-1",
+            "https://research.example/model-2"
+        };
+        var searchResults = new[]
+        {
+            new SearchResultFixture("Duplicate citation result", "https://research.example/citation-0"),
+            new SearchResultFixture("Model result 1", "https://research.example/model-1"),
+            new SearchResultFixture("Model result 2", "https://research.example/model-2")
+        };
+        var (service, _, logger) = CreateService(JsonReplyWithSearchResults(AnswerWithSources(sourceUrls),
+            searchResults, citations));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.Equal(8, result.Sources.Count);
+        for (var index = 0; index < 7; index++)
+        {
+            Assert.Equal($"Citation {index}", result.Sources[index].Title);
+        }
+        Assert.Equal("Model result 1", result.Sources[7].Title);
+        Assert.Equal("https://research.example/model-1", result.Sources[7].Url);
+        Assert.DoesNotContain(result.Sources, source => source.Url == "https://research.example/model-2");
+        Assert.Contains(logger.Messages, message => message.Contains(
+            "citations=7, search_results=3, model_source_urls=3, model_source_urls_kept=1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Search_results_collected_before_pause_turn_can_be_selected_after_continuation()
+    {
+        var pausedResponse = JsonSerializer.Serialize(new
+        {
+            content = new object[]
+            {
+                new { type = "server_tool_use", id = "srvtoolu_test", name = "web_search", input = new { query = "okapi" } },
+                SearchResultBlock(new SearchResultFixture("Paused search result", "https://research.example/okapi"))
+            },
+            stop_reason = "pause_turn"
+        });
+        var finalResponse = JsonTextReply(AnswerWithSources("https://research.example/okapi"));
+        var (service, handler, logger) = CreateService(pausedResponse, finalResponse);
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.Equal(2, handler.Requests.Count);
+        var source = Assert.Single(result.Sources);
+        Assert.Equal("Paused search result", source.Title);
+        Assert.Contains(logger.Messages, message => message.Contains("search_results=1", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missing_or_null_model_source_urls_still_parse(bool useNull)
+    {
+        var answer = useNull ? AnswerWithNullSources() : ValidAnswer;
+        var (service, _, _) = CreateService(JsonReply(answer,
+            new CitationFixture("Citation", "https://research.example/okapi")));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.False(result.NoGoodSources);
+        Assert.Single(result.Sources);
+    }
+
+    [Fact]
+    public async Task Non_string_model_source_urls_are_skipped_without_failing_parsing()
+    {
+        const string answer = "{\"noGoodSources\":false,\"profile\":\"The okapi lives in forests. It browses leaves. Its stripes are distinctive.\",\"funFact\":\"Its stripes help calves follow their mothers. The pattern is unique.\",\"sourceUrls\":[\"https://research.example/okapi\",17,null]}";
+        var (service, _, logger) = CreateService(JsonReplyWithSearchResults(answer,
+            [new SearchResultFixture("Okapi study", "https://research.example/okapi")]));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.False(result.NoGoodSources);
+        Assert.Equal("Okapi study", Assert.Single(result.Sources).Title);
+        Assert.Contains(logger.Messages, message => message.Contains("model_source_urls=1, model_source_urls_kept=1", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Zero_citations_produce_the_no_good_sources_answer_even_when_text_is_returned()
     {
-        var (service, _, _) = CreateService(JsonReply(ValidAnswer));
+        var (service, _, logger) = CreateService(JsonReply(ValidAnswer));
 
         var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
 
@@ -197,6 +337,7 @@ public class AiTextDraftTests
         Assert.Null(result.FunFact);
         Assert.Empty(result.Sources);
         Assert.Equal("Couldn't find good scientific sources for this animal, so no draft was written.", result.Message);
+        Assert.Contains(logger.Messages, message => message.Contains("noSourcesReason=no-usable-sources", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -211,7 +352,8 @@ public class AiTextDraftTests
         Assert.Null(result.FunFact);
         Assert.Empty(result.Sources);
         Assert.Equal("Couldn't find good scientific sources for this animal, so no draft was written.", result.Message);
-        Assert.Contains(logger.Messages, message => message.Contains("noGoodSources=True", StringComparison.Ordinal));
+        Assert.Contains(logger.Messages, message => message.Contains("noGoodSources=True", StringComparison.Ordinal) &&
+            message.Contains("noSourcesReason=model", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -495,6 +637,48 @@ public class AiTextDraftTests
         });
     }
 
+    private static string JsonReplyWithSearchResults(string answer, SearchResultFixture[] searchResults,
+        CitationFixture[]? citations = null) => JsonSerializer.Serialize(new
+    {
+        content = new object[] { TextBlock(answer, citations ?? []), SearchResultBlock(searchResults) },
+        stop_reason = "end_turn"
+    });
+
+    private static string JsonTextReply(string answer) => JsonSerializer.Serialize(new
+    {
+        content = new[] { TextBlock(answer) },
+        stop_reason = "end_turn"
+    });
+
+    private static string AnswerWithSources(params string[] sourceUrls) => JsonSerializer.Serialize(new
+    {
+        noGoodSources = false,
+        profile = "The okapi lives in forests. It browses leaves. Its stripes are distinctive.",
+        funFact = "Its stripes help calves follow their mothers. The pattern is unique.",
+        commonName = "Okapi",
+        scientificName = "Okapia johnstoni",
+        sourceUrls
+    });
+
+    private static string AnswerWithNullSources() => JsonSerializer.Serialize(new
+    {
+        noGoodSources = false,
+        profile = "The okapi lives in forests. It browses leaves. Its stripes are distinctive.",
+        funFact = "Its stripes help calves follow their mothers. The pattern is unique.",
+        sourceUrls = (string[]?)null
+    });
+
+    private static object SearchResultBlock(params SearchResultFixture[] searchResults) => new
+    {
+        type = "web_search_tool_result",
+        content = searchResults.Select(result => new
+        {
+            type = "web_search_result",
+            title = result.Title,
+            url = result.Url
+        }).ToArray()
+    };
+
     private static object TextBlock(string text, params CitationFixture[] citations) => new
     {
         type = "text",
@@ -514,6 +698,8 @@ public class AiTextDraftTests
     }
 
     private sealed record CitationFixture(string? Title, string Url);
+
+    private sealed record SearchResultFixture(string? Title, string Url);
 
     private sealed record CapturedRequest(HttpMethod Method, Uri Uri, string Body, string? ApiKey,
         string? ApiVersion, string? ContentType, Dictionary<string, string> Headers);

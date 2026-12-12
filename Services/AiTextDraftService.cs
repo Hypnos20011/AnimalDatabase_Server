@@ -59,6 +59,7 @@ public sealed class AiTextDraftService : IAiTextDrafts
                 new { role = "user", content = BuildUserMessage(request) }
             };
             var citations = new List<Citation>();
+            var searchResults = new List<Citation>();
             var searchErrorCount = 0;
             var searchResultCount = 0;
             var continuationCount = 0;
@@ -118,9 +119,12 @@ public sealed class AiTextDraftService : IAiTextDrafts
                         else
                         {
                             searchResultCount++;
+                            AddSearchResults(block, searchResults);
                         }
                     }
                 }
+                stats.CitationCount = citations.Count;
+                stats.SearchResultCount = searchResults.Count;
 
                 if (responseRoot.TryGetProperty("stop_reason", out var stopReasonElement) &&
                     stopReasonElement.ValueKind == JsonValueKind.String && stopReasonElement.GetString() == "pause_turn")
@@ -180,16 +184,20 @@ public sealed class AiTextDraftService : IAiTextDrafts
                     throw Unreadable(StatusCodes.Status200OK);
                 }
 
+                stats.ModelSourceUrlCount = parsed.SourceUrls.Count;
                 if (parsed.NoGoodSources)
                 {
                     stats.NoGoodSources = true;
+                    stats.NoSourcesReason = "model";
                     return NoGoodSourcesResponse();
                 }
 
-                var sources = BuildSources(citations);
+                var sources = BuildSources(citations, searchResults, parsed.SourceUrls, out var modelSourceUrlsKept);
+                stats.ModelSourceUrlsKept = modelSourceUrlsKept;
                 if (sources.Count == 0)
                 {
                     stats.NoGoodSources = true;
+                    stats.NoSourcesReason = "no-usable-sources";
                     return NoGoodSourcesResponse();
                 }
 
@@ -252,9 +260,11 @@ public sealed class AiTextDraftService : IAiTextDrafts
         {
             timer.Stop();
             _logger.LogInformation(
-                "AI text draft completed with HTTP {StatusCode} in {DurationMs} ms; rounds={Rounds}, input_tokens={InputTokens}, output_tokens={OutputTokens}, web_search_requests={WebSearchRequests}, noGoodSources={NoGoodSources}, sources={SourceCount}, warnings={WarningCount}",
+                "AI text draft completed with HTTP {StatusCode} in {DurationMs} ms; rounds={Rounds}, input_tokens={InputTokens}, output_tokens={OutputTokens}, web_search_requests={WebSearchRequests}, noGoodSources={NoGoodSources}, noSourcesReason={NoSourcesReason}, citations={CitationCount}, search_results={SearchResultCount}, model_source_urls={ModelSourceUrlCount}, model_source_urls_kept={ModelSourceUrlsKept}, sources={SourceCount}, warnings={WarningCount}",
                 statusCode, timer.ElapsedMilliseconds, stats.Rounds, stats.InputTokens, stats.OutputTokens,
-                stats.WebSearchRequests, stats.NoGoodSources, stats.SourceCount, stats.WarningCount);
+                stats.WebSearchRequests, stats.NoGoodSources, stats.NoSourcesReason, stats.CitationCount,
+                stats.SearchResultCount, stats.ModelSourceUrlCount, stats.ModelSourceUrlsKept,
+                stats.SourceCount, stats.WarningCount);
         }
     }
 
@@ -401,6 +411,24 @@ public sealed class AiTextDraftService : IAiTextDrafts
         }
     }
 
+    private static void AddSearchResults(JsonElement block, ICollection<Citation> searchResults)
+    {
+        if (!TryGetProperty(block, "content", out var items) || items.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || ReadOptionalString(item, "type") != "web_search_result")
+            {
+                continue;
+            }
+
+            searchResults.Add(new Citation(ReadOptionalString(item, "title"), ReadOptionalString(item, "url")));
+        }
+    }
+
     private static ParsedAnswer ParseModelAnswer(string text)
     {
         var start = text.IndexOf('{');
@@ -418,14 +446,33 @@ public sealed class AiTextDraftService : IAiTextDrafts
             throw new JsonException();
         }
 
+        var sourceUrls = ReadOptionalStringArray(root, "sourceUrls");
         if (noSources.GetBoolean())
         {
-            return new ParsedAnswer(true, null, null, null, null);
+            return new ParsedAnswer(true, null, null, null, null, sourceUrls);
         }
 
         return new ParsedAnswer(false, ReadOptionalNullableString(root, "profile"),
             ReadOptionalNullableString(root, "funFact"), ReadOptionalNullableString(root, "commonName"),
-            ReadOptionalNullableString(root, "scientificName"));
+            ReadOptionalNullableString(root, "scientificName"), sourceUrls);
+    }
+
+    private static IReadOnlyList<string> ReadOptionalStringArray(JsonElement element, string propertyName)
+    {
+        if (!TryGetProperty(element, propertyName, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return [];
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new JsonException();
+        }
+
+        return value.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()!)
+            .ToArray();
     }
 
     private static string? ReadOptionalNullableString(JsonElement element, string propertyName)
@@ -463,27 +510,61 @@ public sealed class AiTextDraftService : IAiTextDrafts
         return false;
     }
 
-    private List<AiTextDraftSource> BuildSources(IEnumerable<Citation> citations)
+    private List<AiTextDraftSource> BuildSources(IEnumerable<Citation> citations, IEnumerable<Citation> searchResults,
+        IEnumerable<string> modelSourceUrls, out int modelSourceUrlsKept)
     {
         var sources = new List<AiTextDraftSource>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        modelSourceUrlsKept = 0;
+
+        bool AddSource(Citation candidate)
+        {
+            if (!TryNormalizeUrl(candidate.Url, out var normalizedUrl, out var host) || IsBlockedHost(host) ||
+                !seen.Add(normalizedUrl))
+            {
+                return false;
+            }
+
+            var title = string.IsNullOrWhiteSpace(candidate.Title) ? host : candidate.Title.Trim();
+            sources.Add(new AiTextDraftSource(title.Length > 200 ? title[..200] : title, normalizedUrl));
+            return true;
+        }
+
         foreach (var citation in citations)
         {
-            if (!TryNormalizeUrl(citation.Url, out var normalizedUrl, out var host) || IsBlockedHost(host))
-            {
-                continue;
-            }
-
-            if (!seen.Add(normalizedUrl))
-            {
-                continue;
-            }
-
-            var title = string.IsNullOrWhiteSpace(citation.Title) ? host : citation.Title.Trim();
-            sources.Add(new AiTextDraftSource(title.Length > 200 ? title[..200] : title, normalizedUrl));
             if (sources.Count == MaxSources)
             {
                 break;
+            }
+
+            AddSource(citation);
+        }
+
+        var searchResultsByUrl = new Dictionary<string, Citation>(StringComparer.Ordinal);
+        foreach (var searchResult in searchResults)
+        {
+            if (TryNormalizeUrl(searchResult.Url, out var normalizedUrl, out _))
+            {
+                searchResultsByUrl.TryAdd(normalizedUrl, searchResult);
+            }
+        }
+
+        foreach (var sourceUrl in modelSourceUrls)
+        {
+            if (sources.Count == MaxSources)
+            {
+                break;
+            }
+
+            if (!TryNormalizeUrl(sourceUrl, out var normalizedUrl, out _) ||
+                !searchResultsByUrl.TryGetValue(normalizedUrl, out var searchResult))
+            {
+                continue;
+            }
+
+            if (AddSource(searchResult))
+            {
+                modelSourceUrlsKept++;
             }
         }
 
@@ -570,7 +651,7 @@ public sealed class AiTextDraftService : IAiTextDrafts
     private sealed record Citation(string? Title, string? Url);
 
     private sealed record ParsedAnswer(bool NoGoodSources, string? Profile, string? FunFact, string? CommonName,
-        string? ScientificName);
+        string? ScientificName, IReadOnlyList<string> SourceUrls);
 
     private sealed class DraftStats
     {
@@ -579,6 +660,11 @@ public sealed class AiTextDraftService : IAiTextDrafts
         public long OutputTokens { get; set; }
         public long WebSearchRequests { get; set; }
         public bool NoGoodSources { get; set; }
+        public string? NoSourcesReason { get; set; }
+        public int CitationCount { get; set; }
+        public int SearchResultCount { get; set; }
+        public int ModelSourceUrlCount { get; set; }
+        public int ModelSourceUrlsKept { get; set; }
         public int SourceCount { get; set; }
         public int WarningCount { get; set; }
     }

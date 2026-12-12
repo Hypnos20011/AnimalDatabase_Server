@@ -137,6 +137,44 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal("endangered", repository.Animals[17].IucnStatus);
     }
 
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("Unknown")]
+    [InlineData("a made-up status")]
+    public async Task Create_with_an_unrecognized_iucn_status_returns_validation_problem(string iucnStatus)
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            AnimalRequestContent(iucnStatus, omitIucnStatus: false));
+
+        using var response = await client.SendAsync(request);
+        var message = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(
+            "IUCN status must be one of: least concern, near threatened, vulnerable, endangered, " +
+            "critically endangered, extinct in the wild, extinct, data deficient, not evaluated.",
+            message);
+        Assert.Empty(repository.CreateRequests);
+    }
+
+    [Fact]
+    public async Task Create_trims_and_stores_a_valid_iucn_status_lowercase()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            AnimalRequestContent("  Least Concern  ", omitIucnStatus: false));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(IucnStatusCatalog.LeastConcern, repository.CreateRequests.Single().IucnStatus);
+    }
+
     [Fact]
     public async Task Create_and_update_round_trip_canonical_measurements()
     {

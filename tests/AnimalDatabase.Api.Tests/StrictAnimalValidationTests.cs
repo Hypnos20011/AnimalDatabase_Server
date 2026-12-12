@@ -74,40 +74,8 @@ public class StrictAnimalValidationTests
             && result.MemberNames.Contains(nameof(CreateAnimalRequest.RangeAreas)));
     }
 
-    [Theory]
-    [InlineData("at")]
-    [InlineData("ZZ")]
-    public void Invalid_country_codes_are_rejected(string code)
-    {
-        var request = ValidRequest();
-        request.RangeCountries = [code];
-
-        AssertValidationMessage(request, "Each country must be a valid ISO country code.",
-            nameof(CreateAnimalRequest.RangeCountries));
-    }
-
     [Fact]
-    public void Duplicate_country_codes_are_rejected()
-    {
-        var request = ValidRequest();
-        request.RangeCountries = ["AT", "AT"];
-
-        AssertValidationMessage(request, "Range countries must not contain duplicates.",
-            nameof(CreateAnimalRequest.RangeCountries));
-    }
-
-    [Fact]
-    public void More_than_fifty_country_codes_are_rejected()
-    {
-        var request = ValidRequest();
-        request.RangeCountries = CountryCatalog.Countries.Take(51).Select(country => country.Code).ToList();
-
-        AssertValidationMessage(request, "No more than 50 range countries are allowed.",
-            nameof(CreateAnimalRequest.RangeCountries));
-    }
-
-    [Fact]
-    public void A_valid_range_with_no_countries_is_accepted()
+    public void A_valid_range_is_accepted()
     {
         var request = ValidRequest();
 
@@ -119,12 +87,10 @@ public class StrictAnimalValidationTests
     {
         var request = ValidRequest();
         request.RangeAreas = null!;
-        request.RangeCountries = null!;
 
         var results = Validate(request);
 
         Assert.Contains(results, result => result.ErrorMessage == "Range areas must be provided as an array.");
-        Assert.Contains(results, result => result.ErrorMessage == "Range countries must be provided as an array.");
     }
 
     [Fact]

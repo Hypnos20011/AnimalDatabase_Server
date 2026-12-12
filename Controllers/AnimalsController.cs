@@ -76,7 +76,6 @@ public class AnimalsController : ControllerBase
         if (role == Role.Tester)
         {
             request.RangeAreas = [];
-            request.RangeCountries = [];
         }
 
         var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));
@@ -126,7 +125,6 @@ public class AnimalsController : ControllerBase
         if (role == Role.Tester)
         {
             request.RangeAreas = existingAnimal.RangeAreas;
-            request.RangeCountries = existingAnimal.RangeCountries;
         }
 
         var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));

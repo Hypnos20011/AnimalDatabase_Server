@@ -156,30 +156,4 @@ public class AnimalRepositoryMappingTests
         Assert.All(rows, row => Assert.Equal(9, row.AnimalId));
     }
 
-    [Fact]
-    public void Range_country_rows_are_grouped_in_sort_order_and_default_to_empty()
-    {
-        var rows = new[]
-        {
-            new AnimalRangeCountryRow { AnimalId = 2, CountryCode = "DE", SortOrder = 1 },
-            new AnimalRangeCountryRow { AnimalId = 1, CountryCode = "AT", SortOrder = 0 },
-            new AnimalRangeCountryRow { AnimalId = 2, CountryCode = "CD", SortOrder = 0 }
-        };
-
-        var grouped = AnimalRepository.GroupRangeCountries([1, 2, 3], rows);
-
-        Assert.Equal(["AT"], grouped[1]);
-        Assert.Equal(["CD", "DE"], grouped[2]);
-        Assert.Empty(grouped[3]);
-    }
-
-    [Fact]
-    public void Range_country_row_builder_preserves_order()
-    {
-        var rows = AnimalRepository.BuildRangeCountryRows(9, ["CD", "CI"]);
-
-        Assert.Equal([0, 1], rows.Select(row => row.SortOrder));
-        Assert.Equal(["CD", "CI"], rows.Select(row => row.CountryCode));
-        Assert.All(rows, row => Assert.Equal(9, row.AnimalId));
-    }
 }

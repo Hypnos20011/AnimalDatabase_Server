@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using AnimalDatabase.Api.Models;
 
 namespace AnimalDatabase.Api.Tests;
@@ -27,23 +28,6 @@ public class StrictAnimalCatalogTests
         ], RangeAreaCatalog.Areas);
     }
 
-    [Fact]
-    public void Country_catalog_has_249_unique_uppercase_codes_and_names()
-    {
-        Assert.Equal(249, CountryCatalog.Countries.Count);
-        Assert.Equal(249, CountryCatalog.Countries.Select(country => country.Code).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(249, CountryCatalog.Countries.Select(country => country.Name).Distinct(StringComparer.Ordinal).Count());
-        Assert.All(CountryCatalog.Countries, country =>
-        {
-            Assert.Matches("^[A-Z]{2}$", country.Code);
-            Assert.False(string.IsNullOrWhiteSpace(country.Name));
-        });
-        Assert.Contains(new CountryOption("AT", "Austria"), CountryCatalog.Countries);
-        Assert.Contains(new CountryOption("DE", "Germany"), CountryCatalog.Countries);
-        Assert.Contains(new CountryOption("US", "United States"), CountryCatalog.Countries);
-        Assert.Contains(new CountryOption("CD", "Democratic Republic of the Congo"), CountryCatalog.Countries);
-        Assert.Contains(new CountryOption("CI", "Côte d'Ivoire"), CountryCatalog.Countries);
-    }
 
     [Fact]
     public void Pickable_license_catalog_has_the_expected_order_and_urls()
@@ -111,7 +95,7 @@ public class StrictAnimalCatalogTests
 
 
     [Fact]
-    public async Task Form_options_are_public_cached_and_contain_the_fixed_lists()
+    public async Task Form_options_are_public_cached_and_contain_the_fixed_lists_without_range_countries()
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
@@ -119,26 +103,32 @@ public class StrictAnimalCatalogTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("public, max-age=3600", response.Headers.CacheControl?.ToString());
-        var options = await response.Content.ReadFromJsonAsync<FormOptionsResponse>();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var options = document.RootElement.Deserialize<FormOptionsResponse>(
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(options);
         Assert.Equal(10, options.Licenses.Count);
         Assert.Equal(13, options.RangeAreas.Count);
-        Assert.Equal(249, options.Countries.Count);
         Assert.Equal(11, options.HabitatTypes.Count);
         Assert.Equal(HabitatTypeCatalog.Allowed, options.HabitatTypes);
         Assert.Equal(10, options.MaxImages);
         Assert.Equal(5, options.MaxHabitatTypes);
         Assert.Equal(12, options.MaxRangeAreas);
-        Assert.Equal(50, options.MaxRangeCountries);
+        foreach (var field in new[]
+                 { "licenses", "rangeAreas", "habitatTypes", "maxImages", "maxHabitatTypes", "maxRangeAreas" })
+        {
+            Assert.True(document.RootElement.TryGetProperty(field, out _), $"Missing form-options field {field}.");
+        }
+
+        Assert.False(document.RootElement.TryGetProperty("countries", out _));
+        Assert.False(document.RootElement.TryGetProperty("maxRangeCountries", out _));
     }
 
     private sealed record FormOptionsResponse(
         List<LicenseCatalogEntry> Licenses,
         List<RangeAreaOption> RangeAreas,
-        List<CountryOption> Countries,
         List<string> HabitatTypes,
         int MaxImages,
         int MaxHabitatTypes,
-        int MaxRangeAreas,
-        int MaxRangeCountries);
+        int MaxRangeAreas);
 }

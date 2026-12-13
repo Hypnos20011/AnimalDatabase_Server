@@ -145,7 +145,9 @@ public class INaturalistPhotoCandidatesTests
                     id = 456,
                     license_code = licenseCode,
                     url = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/square.jpg",
-                    attribution = "(c) iNaturalist Photographer, some rights reserved (CC BY-NC-SA)",
+                    attribution = licenseCode is null
+                        ? "all rights reserved"
+                        : "(c) iNaturalist Photographer, some rights reserved (CC BY-NC-SA)",
                     original_dimensions = new { width = 1280, height = 960 }
                 }
             }
@@ -183,7 +185,7 @@ public class INaturalistPhotoCandidatesTests
               "id": 459,
               "license_code": null,
               "url": "https://inaturalist-open-data.s3.amazonaws.com/photos/459/square.jpg",
-              "attribution": "no rights reserved, uploaded by Rights Reserved Photographer"
+              "attribution": "all rights reserved"
             }
           ]
         },

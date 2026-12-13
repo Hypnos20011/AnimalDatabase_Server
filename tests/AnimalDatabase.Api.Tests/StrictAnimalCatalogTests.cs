@@ -70,7 +70,6 @@ public class StrictAnimalCatalogTests
     [InlineData("BY", "http://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")]
     [InlineData("CC0", "http://creativecommons.org/publicdomain/zero/1.0/", "CC0")]
     [InlineData("PDM", "https://creativecommons.org/publicdomain/mark/1.0/", "Public domain")]
-    [InlineData("CC BY-ND 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "CC BY-SA 4.0")]
     public void Allowed_license_names_and_urls_return_a_canonical_name(string? name, string? url, string canonicalName)
     {
         var classification = LicenseCatalog.Classify(name, url);
@@ -78,6 +77,17 @@ public class StrictAnimalCatalogTests
         Assert.True(classification.Allowed);
         Assert.Equal(canonicalName, classification.Name);
         Assert.Null(classification.Reason);
+    }
+
+    [Fact]
+    public void No_derivatives_name_is_rejected_even_with_a_permissive_license_url()
+    {
+        var classification = LicenseCatalog.Classify("CC BY-ND 4.0",
+            "https://creativecommons.org/licenses/by-sa/4.0/");
+
+        Assert.False(classification.Allowed);
+        Assert.Equal(LicenseRejectionReason.NoDerivatives, classification.Reason);
+        Assert.Null(classification.Name);
     }
 
     [Theory]

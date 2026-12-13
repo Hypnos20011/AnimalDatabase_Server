@@ -44,6 +44,12 @@ public static class LicenseCatalog
 
     public static LicenseClassificationResult Classify(string? name, string? url = null)
     {
+        var nameClassification = ClassifyName(name);
+        if (nameClassification.Reason == LicenseRejectionReason.NoDerivatives)
+        {
+            return nameClassification;
+        }
+
         if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && uri.Scheme is "http" or "https"
             && (uri.Host.Equals("creativecommons.org", StringComparison.OrdinalIgnoreCase)

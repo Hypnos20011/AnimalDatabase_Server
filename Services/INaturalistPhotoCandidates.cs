@@ -98,7 +98,7 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
                 }
 
                 var largeUrl = INaturalistPhotoMetadata.ToSizedPhotoUrl(squareUrl, "large");
-                var thumbnailUrl = INaturalistPhotoMetadata.ToSizedPhotoUrl(squareUrl, "square");
+                var thumbnailUrl = INaturalistPhotoMetadata.ToSizedPhotoUrl(squareUrl, "medium");
                 if (largeUrl is null || thumbnailUrl is null)
                 {
                     hiddenNotPhoto++;
@@ -118,7 +118,7 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
                     string.Equals(entry.Name, license.Name, StringComparison.OrdinalIgnoreCase))?.Id;
                 candidates.Add(new CommonsPhotoCandidate(
                     $"Photo-{photoId}.jpg",
-                    $"iNaturalist observation {observationId}",
+                    ObservationTitle(observation, observationId),
                     largeUrl,
                     thumbnailUrl,
                     width,
@@ -193,6 +193,26 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
         && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    private static string ObservationTitle(JsonElement observation, string observationId)
+    {
+        var titleParts = new List<string>(2);
+        if (DateOnly.TryParseExact(GetString(observation, "observed_on"), "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var observedOn))
+        {
+            titleParts.Add(observedOn.ToString("d MMM yyyy", CultureInfo.InvariantCulture));
+        }
+
+        var placeGuess = GetString(observation, "place_guess");
+        if (!string.IsNullOrWhiteSpace(placeGuess))
+        {
+            titleParts.Add(Regex.Replace(placeGuess, @"\s+", " ").Trim());
+        }
+
+        return titleParts.Count == 0
+            ? $"iNaturalist observation {observationId}"
+            : string.Join(" · ", titleParts);
+    }
 
     private static string? GetId(JsonElement element, string property)
     {

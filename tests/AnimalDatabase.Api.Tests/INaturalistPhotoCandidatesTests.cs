@@ -45,7 +45,8 @@ public class INaturalistPhotoCandidatesTests
 
         var firstPhoto = response.Candidates[0];
         Assert.Equal("https://inaturalist-open-data.s3.amazonaws.com/photos/456/large.jpg", firstPhoto.Url);
-        Assert.Equal("https://inaturalist-open-data.s3.amazonaws.com/photos/456/square.jpg", firstPhoto.ThumbnailUrl);
+        Assert.Equal("https://inaturalist-open-data.s3.amazonaws.com/photos/456/medium.jpg", firstPhoto.ThumbnailUrl);
+        Assert.Equal("14 Mar 2025 · Serengeti National Park, Tanzania", firstPhoto.Title);
         Assert.Equal("Photographer Name", firstPhoto.Attribution);
         Assert.Equal("https://www.inaturalist.org/observations/123", firstPhoto.SourcePageUrl);
         Assert.Equal("CC BY-NC 4.0", firstPhoto.LicenseName);
@@ -57,8 +58,28 @@ public class INaturalistPhotoCandidatesTests
         Assert.Single(handler.Requests);
     }
 
+    [Theory]
+    [InlineData("2025-03-14", "Serengeti National Park, Tanzania", "14 Mar 2025 · Serengeti National Park, Tanzania")]
+    [InlineData("2025-03-14", null, "14 Mar 2025")]
+    [InlineData(null, "Olduvai Gorge", "Olduvai Gorge")]
+    [InlineData(null, null, "iNaturalist observation 123")]
+    [InlineData("not-a-date", "Olduvai Gorge", "Olduvai Gorge")]
+    public async Task Search_uses_available_observation_date_and_place_in_candidate_title(
+        string? observedOn, string? placeGuess, string expectedTitle)
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = new RecordingHandler(_ => SearchResponseWithObservationMetadata(observedOn, placeGuess));
+        using var http = new HttpClient(handler);
+        var client = new NaturalistApiClient(http, cache, minimumRequestInterval: TimeSpan.Zero);
+        var provider = new INaturalistPhotoCandidates(client, new FakeAnimalRepository());
+
+        var response = await provider.GetAsync("Phacochoerus africanus", null, null, Role.Tester);
+
+        Assert.Equal(expectedTitle, Assert.Single(response.Candidates).Title);
+    }
+
     [Fact]
-    public async Task Save_rechecks_the_observation_and_uses_server_attribution_and_license_metadata()
+    public async Task Save_reads_real_observation_wrapper_and_uses_server_attribution_and_license_metadata()
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var handler = new RecordingHandler(_ => ObservationResponse("cc-by-nc-sa"));
@@ -92,6 +113,34 @@ public class INaturalistPhotoCandidatesTests
         Assert.Equal("https://creativecommons.org/licenses/by-nc-sa/4.0/", image.LicenseUrl);
     }
 
+    [Fact]
+    public async Task Save_reports_not_found_when_observation_results_are_empty()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = new RecordingHandler(_ => """
+        { "total_results": 0, "page": 1, "per_page": 1, "results": [] }
+        """);
+        using var http = new HttpClient(handler);
+        var inaturalist = new NaturalistApiClient(http, cache, minimumRequestInterval: TimeSpan.Zero);
+        using var lookupHttp = new HttpClient(new RecordingHandler(_ => "{}"));
+        var lookup = new ImageCreditLookup(lookupHttp,
+            new MediaSettings { AllowedHosts = ["inaturalist-open-data.s3.amazonaws.com"] }, inaturalist);
+
+        var error = await Assert.ThrowsAsync<ImageCreditLookupException>(() => lookup.PrepareForSaveAsync(
+        [
+            new CreateAnimalImageRequest
+            {
+                Kind = "unspecified",
+                Url = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/large.jpg",
+                Attribution = "iNaturalist Photographer",
+                SourcePageUrl = "https://www.inaturalist.org/observations/123"
+            }
+        ]));
+
+        Assert.Equal(404, error.StatusCode);
+        Assert.Contains("Couldn't find iNaturalist observation 123.", error.Message);
+    }
+
     [Theory]
     [InlineData("cc-by-nd", "research", true)]
     [InlineData(null, "research", false)]
@@ -110,6 +159,7 @@ public class INaturalistPhotoCandidatesTests
         {
             Kind = "unspecified",
             Url = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/large.jpg",
+            Attribution = "iNaturalist Photographer",
             SourcePageUrl = "https://www.inaturalist.org/observations/123",
             FocusX = 50,
             FocusY = 50
@@ -118,37 +168,77 @@ public class INaturalistPhotoCandidatesTests
         var error = await Assert.ThrowsAsync<ImageCreditLookupException>(() => lookup.PrepareForSaveAsync([image]));
 
         Assert.Equal(400, error.StatusCode);
+        Assert.Contains("Photo 1", error.Message);
+        Assert.Contains("iNaturalist observation 123", error.Message);
+        Assert.Contains("photo 456", error.Message);
+        Assert.Contains("by iNaturalist Photographer", error.Message);
         if (noDerivatives)
         {
-            Assert.Equal(ImageCreditLookup.NoDerivativesMessage, error.Message);
+            Assert.EndsWith(ImageCreditLookup.NoDerivativesMessage, error.Message);
         }
         else if (qualityGrade != "research")
         {
-            Assert.Equal("Only research-grade iNaturalist observation photos can be used.", error.Message);
+            Assert.EndsWith("Only research-grade iNaturalist observation photos can be used.", error.Message);
         }
         else
         {
-            Assert.Contains("unknown", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("unknown) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.",
+                error.Message);
         }
     }
 
     private static string ObservationResponse(string? licenseCode, string qualityGrade = "research") =>
         JsonSerializer.Serialize(new
         {
-            id = 123,
-            quality_grade = qualityGrade,
-            user = new { name = "Observer" },
-            photos = new[]
+            total_results = 1,
+            page = 1,
+            per_page = 1,
+            results = new[]
             {
                 new
                 {
-                    id = 456,
-                    license_code = licenseCode,
-                    url = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/square.jpg",
-                    attribution = licenseCode is null
-                        ? "all rights reserved"
-                        : "(c) iNaturalist Photographer, some rights reserved (CC BY-NC-SA)",
-                    original_dimensions = new { width = 1280, height = 960 }
+                    id = 123,
+                    quality_grade = qualityGrade,
+                    user = new { name = "Observer" },
+                    photos = new[]
+                    {
+                        new
+                        {
+                            id = 456,
+                            license_code = licenseCode,
+                            url = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/square.jpg",
+                            attribution = licenseCode is null
+                                ? "all rights reserved"
+                                : "(c) iNaturalist Photographer, some rights reserved (CC BY-NC-SA)",
+                            original_dimensions = new { width = 1280, height = 960 }
+                        }
+                    }
+                }
+            }
+        });
+
+    private static string SearchResponseWithObservationMetadata(string? observedOn, string? placeGuess) =>
+        JsonSerializer.Serialize(new
+        {
+            total_results = 1,
+            results = new[]
+            {
+                new
+                {
+                    id = 123,
+                    quality_grade = "research",
+                    observed_on = observedOn,
+                    place_guess = placeGuess,
+                    photos = new[]
+                    {
+                        new
+                        {
+                            id = 456,
+                            license_code = "cc-by",
+                            url = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/square.jpg",
+                            attribution = "(c) Photographer Name, some rights reserved (CC BY)"
+                        }
+                    }
                 }
             }
         });
@@ -160,6 +250,8 @@ public class INaturalistPhotoCandidatesTests
         {
           "id": 123,
           "quality_grade": "research",
+          "observed_on": "2025-03-14",
+          "place_guess": "Serengeti National Park, Tanzania",
           "photos": [
             {
               "id": 456,

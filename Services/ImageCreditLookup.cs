@@ -55,8 +55,9 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
     {
         storedImages ??= [];
         var preparedImages = new List<AnimalImage>(images.Count);
-        foreach (var image in images)
+        for (var index = 0; index < images.Count; index++)
         {
+            var image = images[index];
             var normalizedUrl = AnimalImageIdentity.Normalize(image.Url);
             var storedImage = storedImages.FirstOrDefault(existing =>
                 AnimalImageIdentity.Matches(normalizedUrl, existing.Url));
@@ -72,9 +73,18 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                 continue;
             }
 
-            var credit = INaturalistPhotoMetadata.TryGetPhotoId(image.Url, out var photoId)
-                ? await LookupINaturalistPhotoAsync(image, photoId, cancellationToken)
-                : await VerifyImageAsync(image.Url, cancellationToken);
+            ImageCredit credit;
+            try
+            {
+                credit = INaturalistPhotoMetadata.TryGetPhotoId(image.Url, out var photoId)
+                    ? await LookupINaturalistPhotoAsync(image, photoId, cancellationToken)
+                    : await VerifyImageAsync(image.Url, cancellationToken);
+            }
+            catch (ImageCreditLookupException exception)
+            {
+                throw AddPhotoContext(exception, image, index);
+            }
+
             normalizedUrl = AnimalImageIdentity.Normalize(credit.Url);
             var attribution = FirstNonEmpty(credit.Attribution, NormalizeText(image.Attribution, 500));
             var sourcePageUrl = FirstNonEmpty(credit.SourcePageUrl, NormalizeSourcePageUrl(image.SourcePageUrl));
@@ -490,6 +500,39 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         return string.IsNullOrWhiteSpace(primary) ? fallback : primary;
     }
 
+    private static ImageCreditLookupException AddPhotoContext(ImageCreditLookupException exception,
+        CreateAnimalImageRequest image, int index)
+    {
+        var identifiers = new List<string>();
+        if (INaturalistPhotoMetadata.TryGetObservationId(image.SourcePageUrl, out var observationId))
+        {
+            identifiers.Add($"iNaturalist observation {observationId}");
+        }
+
+        if (INaturalistPhotoMetadata.TryGetPhotoId(image.Url, out var photoId))
+        {
+            identifiers.Add($"photo {photoId}");
+        }
+
+        var attribution = NormalizeText(image.Attribution, 100);
+        if (attribution is not null)
+        {
+            identifiers.Add($"by {attribution}");
+        }
+        else if (identifiers.Count == 0 && Uri.TryCreate(image.Url, UriKind.Absolute, out var photoUri))
+        {
+            var fileName = Path.GetFileName(photoUri.AbsolutePath);
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                identifiers.Add(Uri.UnescapeDataString(fileName));
+            }
+        }
+
+        var identity = identifiers.Count == 0 ? string.Empty : $" ({string.Join(", ", identifiers)})";
+        return new ImageCreditLookupException(exception.StatusCode,
+            $"Photo {index + 1}{identity}: {exception.Message}");
+    }
+
     private async Task<ImageCredit> VerifyImageAsync(string input, CancellationToken cancellationToken)
     {
         try
@@ -555,9 +598,27 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
         ValidateAllowedOpenverseHost(photoUri);
         var uri = new Uri($"https://api.inaturalist.org/v1/observations/{observationId}");
         using var document = await ReadINaturalistObservationAsync(uri, cancellationToken);
-        var observation = document.RootElement;
-        if (observation.ValueKind != JsonValueKind.Object
-            || !string.Equals(GetString(observation, "quality_grade"), "research", StringComparison.OrdinalIgnoreCase))
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("results", out var results)
+            || results.ValueKind != JsonValueKind.Array)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway, LicenseCheckUnavailableMessage);
+        }
+
+        if (results.GetArrayLength() == 0)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status404NotFound,
+                $"Couldn't find iNaturalist observation {observationId}.");
+        }
+
+        var observation = results[0];
+        if (observation.ValueKind != JsonValueKind.Object)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway, LicenseCheckUnavailableMessage);
+        }
+
+        if (!string.Equals(GetString(observation, "quality_grade"), "research", StringComparison.OrdinalIgnoreCase))
         {
             throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
                 "Only research-grade iNaturalist observation photos can be used.");

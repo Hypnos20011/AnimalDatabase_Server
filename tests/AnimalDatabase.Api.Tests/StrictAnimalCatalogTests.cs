@@ -127,7 +127,7 @@ public class StrictAnimalCatalogTests
         Assert.NotNull(options);
         Assert.Equal(18, options.Licenses.Count);
         Assert.Equal(13, options.RangeAreas.Count);
-        Assert.Equal(11, options.HabitatTypes.Count);
+        Assert.Equal(19, options.HabitatTypes.Count);
         Assert.Equal(HabitatTypeCatalog.Allowed, options.HabitatTypes);
         Assert.Equal(10, options.MaxImages);
         Assert.Equal(5, options.MaxHabitatTypes);

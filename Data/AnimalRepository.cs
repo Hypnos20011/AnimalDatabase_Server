@@ -7,7 +7,7 @@ using MySqlConnector;
 
 namespace AnimalDatabase.Api.Data;
 
-public class AnimalRepository : IAnimalRepository
+public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
 {
     internal const string SelectAnimals =
         "SELECT a.id," +
@@ -158,6 +158,83 @@ public class AnimalRepository : IAnimalRepository
         }
 
         return usages;
+    }
+
+    public async Task<IReadOnlyList<HabitatTypeReviewAnimal>> GetHabitatReviewAnimalsAsync()
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        var rows = await connection.QueryAsync<HabitatTypeReviewRow>(
+            "SELECT a.id AS Id, a.common_name AS CommonName, a.scientific_name AS ScientificName, " +
+            "a.habitat AS Habitat, h.habitat_type AS HabitatType, h.sort_order AS SortOrder " +
+            "FROM animals a LEFT JOIN animal_habitat_types h ON h.animal_id = a.id " +
+            "WHERE a.habitat IS NOT NULL AND TRIM(a.habitat) <> '' " +
+            "ORDER BY a.id, h.sort_order, h.habitat_type");
+
+        return rows.GroupBy(row => row.Id).Select(group =>
+        {
+            var animal = group.First();
+            return new HabitatTypeReviewAnimal
+            {
+                Id = animal.Id,
+                CommonName = animal.CommonName,
+                ScientificName = animal.ScientificName,
+                Habitat = animal.Habitat,
+                HabitatTypes = group.Where(row => row.HabitatType is not null)
+                    .Select(row => row.HabitatType!)
+                    .ToList()
+            };
+        }).ToList();
+    }
+
+    public async Task<HabitatTypeAppendResult> AppendHabitatTypesAsync(int animalId,
+        IReadOnlyList<string> habitatTypes)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        var foundId = await connection.QuerySingleOrDefaultAsync<int?>(
+            "SELECT id FROM animals WHERE id = @Id FOR UPDATE",
+            new { Id = animalId }, transaction);
+        if (foundId is null)
+        {
+            await transaction.RollbackAsync();
+            return new HabitatTypeAppendResult(HabitatTypeAppendStatus.NotFound, []);
+        }
+
+        var existing = (await connection.QueryAsync<HabitatTypeAppendRow>(
+            "SELECT habitat_type AS HabitatType, sort_order AS SortOrder FROM animal_habitat_types " +
+            "WHERE animal_id = @AnimalId ORDER BY sort_order, habitat_type",
+            new { AnimalId = animalId }, transaction)).ToList();
+        var existingTypes = existing.Select(row => row.HabitatType).ToList();
+        if (habitatTypes.Count == 0
+            || habitatTypes.Any(habitatType => !HabitatTypeCatalog.IsAllowed(habitatType))
+            || habitatTypes.Distinct(StringComparer.Ordinal).Count() != habitatTypes.Count
+            || habitatTypes.Any(existingTypes.Contains))
+        {
+            await transaction.RollbackAsync();
+            return new HabitatTypeAppendResult(HabitatTypeAppendStatus.Conflict, existingTypes,
+                "Habitat types must be valid, unique additions.");
+        }
+
+        if (existing.Count + habitatTypes.Count > HabitatTypeCatalog.MaxPerAnimal)
+        {
+            await transaction.RollbackAsync();
+            return new HabitatTypeAppendResult(HabitatTypeAppendStatus.Conflict, existingTypes,
+                $"No more than {HabitatTypeCatalog.MaxPerAnimal} habitat types are allowed.");
+        }
+
+        var sortOrder = existing.Count == 0 ? 0 : existing.Max(row => row.SortOrder) + 1;
+        foreach (var habitatType in habitatTypes)
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO animal_habitat_types (animal_id, habitat_type, sort_order) " +
+                "VALUES (@AnimalId, @HabitatType, @SortOrder)",
+                new { AnimalId = animalId, HabitatType = habitatType, SortOrder = sortOrder++ }, transaction);
+        }
+
+        await transaction.CommitAsync();
+        return new HabitatTypeAppendResult(HabitatTypeAppendStatus.Added, existingTypes.Concat(habitatTypes).ToList());
     }
 
     public async Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
@@ -613,4 +690,20 @@ internal sealed class ImageUsageRow
     public string CommonName { get; set; } = string.Empty;
     public string Url { get; set; } = string.Empty;
     public string? OpenverseId { get; set; }
+}
+
+internal sealed class HabitatTypeReviewRow
+{
+    public int Id { get; set; }
+    public string CommonName { get; set; } = string.Empty;
+    public string? ScientificName { get; set; }
+    public string? Habitat { get; set; }
+    public string? HabitatType { get; set; }
+    public int? SortOrder { get; set; }
+}
+
+internal sealed class HabitatTypeAppendRow
+{
+    public string HabitatType { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
 }

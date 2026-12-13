@@ -15,12 +15,12 @@ public class StrictAnimalValidationTests
     }
 
     [Fact]
-    public void Blank_habitat_is_rejected_with_the_expected_message()
+    public void Blank_habitat_is_accepted_when_habitat_types_are_selected()
     {
         var request = ValidRequest();
         request.Habitat = " ";
 
-        AssertValidationMessage(request, "Habitat is required.", nameof(CreateAnimalRequest.Habitat));
+        Assert.Empty(Validate(request));
     }
 
     [Fact]

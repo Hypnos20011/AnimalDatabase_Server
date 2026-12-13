@@ -9,12 +9,12 @@ public class HabitatTypeValidationTests
     public static IEnumerable<object[]> AllowedHabitatTypes =>
         HabitatTypeCatalog.Allowed.Select(habitatType => new object[] { habitatType });
 
-    private static List<ValidationResult> Validate(List<string>? habitatTypes = null)
+    private static List<ValidationResult> Validate(List<string>? habitatTypes = null, string? habitat = "Forest")
     {
         var request = new CreateAnimalRequest
         {
             CommonName = "Okapi",
-            Habitat = "Forest",
+            Habitat = habitat,
             HabitatTypes = habitatTypes ?? new(),
             RangeRegion = "Africa",
             IucnStatus = IucnStatusCatalog.LeastConcern,
@@ -38,11 +38,31 @@ public class HabitatTypeValidationTests
         Assert.Empty(Validate(["ocean", "freshwater"]));
     }
 
+    [Theory]
+    [InlineData("coral reef")]
+    [InlineData("coast")]
+    [InlineData("mangroves")]
+    [InlineData("caves")]
+    [InlineData("islands")]
+    [InlineData("scrubland")]
+    [InlineData("tundra")]
+    [InlineData("urban")]
+    public void New_habitat_types_are_accepted(string habitatType)
+    {
+        Assert.Empty(Validate([habitatType]));
+    }
+
     [Fact]
     public void An_empty_habitat_type_list_is_rejected()
     {
         var error = Assert.Single(Validate([]));
         Assert.Contains(nameof(CreateAnimalRequest.HabitatTypes), error.MemberNames);
+    }
+
+    [Fact]
+    public void Habitat_text_is_optional_when_habitat_types_are_selected()
+    {
+        Assert.Empty(Validate(["forest"], habitat: null));
     }
 
     [Fact]

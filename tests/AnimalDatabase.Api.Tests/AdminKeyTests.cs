@@ -230,6 +230,8 @@ public class AdminKeyTests
     [InlineData("GET", "/api/admin/review/animals")]
     [InlineData("POST", "/api/admin/review/animals/1/approve")]
     [InlineData("POST", "/api/admin/review/animals/1/reject")]
+    [InlineData("GET", "/api/admin/habitat-types/review")]
+    [InlineData("POST", "/api/admin/habitat-types/review/1")]
     [InlineData("GET", "/api/admin/media")]
     [InlineData("POST", "/api/admin/media/retry-failed")]
     [InlineData("GET", "/api/admin/image-licenses/backfill")]
@@ -318,6 +320,7 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(StatsController)
                 && endpoint.Controller != typeof(AdminImageLicensesController)
                 && endpoint.Controller != typeof(AdminIucnController)
+                && endpoint.Controller != typeof(AdminHabitatTypesController)
                 && endpoint.Controller != typeof(ImageLookupController)
                 && endpoint.Controller != typeof(CommonsCandidatesController)
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))

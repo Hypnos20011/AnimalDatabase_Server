@@ -31,13 +31,15 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly ICommonsPhotoCandidates? _commonsPhotoCandidates;
     private readonly IPhotoCandidateProvider? _inaturalistPhotoCandidates;
     private readonly IAiTextDrafts? _aiTextDrafts;
+    private readonly IHabitatTypeReviewRepository? _habitatTypeReviewRepository;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
         IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
         IIucnBackfill? iucnBackfill = null, IIucnBackfillStore? iucnBackfillStore = null,
         IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null,
         IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null,
-        IAiTextDrafts? aiTextDrafts = null, IPhotoCandidateProvider? inaturalistPhotoCandidates = null)
+        IAiTextDrafts? aiTextDrafts = null, IPhotoCandidateProvider? inaturalistPhotoCandidates = null,
+        IHabitatTypeReviewRepository? habitatTypeReviewRepository = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -50,6 +52,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         _commonsPhotoCandidates = commonsPhotoCandidates;
         _inaturalistPhotoCandidates = inaturalistPhotoCandidates;
         _aiTextDrafts = aiTextDrafts;
+        _habitatTypeReviewRepository = habitatTypeReviewRepository;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -70,6 +73,11 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
             services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
+            if (_habitatTypeReviewRepository is not null)
+            {
+                services.RemoveAll<IHabitatTypeReviewRepository>();
+                services.AddSingleton(_habitatTypeReviewRepository);
+            }
             services.RemoveAll<IPhotoCandidateProvider>();
             var commonsCandidates = _commonsPhotoCandidates ?? new EmptyCommonsPhotoCandidates();
             services.AddSingleton<ICommonsPhotoCandidates>(commonsCandidates);

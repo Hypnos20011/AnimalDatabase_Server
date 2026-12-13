@@ -19,6 +19,7 @@ public class WikipediaImportResult
     public string? IucnStatusSource { get; set; }
     public int? IucnAssessmentYear { get; set; }
     public string? Habitat { get; set; }
+    public List<string> SuggestedHabitatTypes { get; set; } = new();
     public string? RangeRegion { get; set; }
     public string? Profile { get; set; }
     public string? ImageUrl { get; set; }

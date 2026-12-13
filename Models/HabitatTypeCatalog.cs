@@ -16,7 +16,15 @@ public static class HabitatTypeCatalog
         "freshwater",
         "ocean",
         "deep sea",
-        "underground"
+        "underground",
+        "coral reef",
+        "coast",
+        "mangroves",
+        "caves",
+        "islands",
+        "scrubland",
+        "tundra",
+        "urban"
     });
 
     public static bool IsAllowed(string? habitatType)

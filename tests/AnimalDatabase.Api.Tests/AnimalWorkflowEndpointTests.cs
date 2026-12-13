@@ -1107,7 +1107,6 @@ public class AnimalWorkflowEndpointTests
 
     [Theory]
     [InlineData("habitatTypes", "Choose at least one habitat type.")]
-    [InlineData("habitat", "Habitat is required.")]
     [InlineData("rangeRegion", "Range / region is required.")]
     public async Task Required_form_fields_are_rejected_on_post_and_put(string field, string message)
     {
@@ -1142,6 +1141,36 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.UpdateRequests);
+    }
+
+    [Fact]
+    public async Task Habitat_text_can_be_omitted_from_post_and_put()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var request = new CreateAnimalRequest
+        {
+            CommonName = "Habitat text optional",
+            IucnStatus = IucnStatusCatalog.LeastConcern,
+            HabitatTypes = ["forest"],
+            RangeRegion = "Africa",
+            RangeAreas = ["africa"]
+        };
+
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(request));
+        using var created = await client.SendAsync(createRequest);
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            JsonContent.Create(request));
+        using var updated = await client.SendAsync(updateRequest);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Null(repository.CreateRequests.Single().Habitat);
+        Assert.Null(repository.UpdateRequests.Single().Habitat);
+        Assert.Null(repository.Animals[1].Habitat);
     }
 
     [Fact]

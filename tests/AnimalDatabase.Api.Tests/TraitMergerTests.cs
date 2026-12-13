@@ -18,6 +18,18 @@ public class TraitMergerTests
     }
 
     [Fact]
+    public void Updates_habitat_suggestions_when_traits_fill_the_habitat_text()
+    {
+        var result = new WikipediaImportResult();
+        var traits = new TraitData { Habitat = "river banks and caves" };
+
+        TraitMerger.FillMissing(result, traits, "AnAge");
+
+        Assert.Equal("river banks and caves", result.Habitat);
+        Assert.Equal(["freshwater", "caves"], result.SuggestedHabitatTypes);
+    }
+
+    [Fact]
     public void Does_not_fit_into_blank_fields()
     {
         var result = new WikipediaImportResult { WeightGramsMin = 1300m };

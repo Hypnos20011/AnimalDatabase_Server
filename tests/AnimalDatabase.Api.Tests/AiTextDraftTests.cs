@@ -87,6 +87,9 @@ public class AiTextDraftTests
             AiTextDraftPrompt.System);
         Assert.Contains("funFact must not be about diet or physical description", AiTextDraftPrompt.System);
         Assert.Contains("No content word may appear twice in the same sentence", AiTextDraftPrompt.System);
+        Assert.Contains("Do not ask for or return habitat text or habitat type chips", AiTextDraftPrompt.System);
+        Assert.DoesNotContain("\"habitat\":", AiTextDraftPrompt.System);
+        Assert.DoesNotContain("\"habitatTypes\":", AiTextDraftPrompt.System);
     }
 
     [Fact]

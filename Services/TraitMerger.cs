@@ -76,6 +76,7 @@ public static class TraitMerger
         );
 
         result.Habitat ??= traits.Habitat;
+        result.SuggestedHabitatTypes = HabitatTypeMapper.Suggest(result.Habitat);
     }
 
     private static decimal? Round(decimal? value, Func<decimal, decimal> round)

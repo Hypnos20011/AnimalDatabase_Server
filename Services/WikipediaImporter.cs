@@ -261,6 +261,7 @@ public class WikipediaImporter
             : lead is null
                 ? $"Fun fact: {funFact}"
                 : $"{lead}\n\nFun fact: {funFact}";
+        result.SuggestedHabitatTypes = HabitatTypeMapper.Suggest(result.Habitat);
 
         return result;
     }

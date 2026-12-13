@@ -133,6 +133,19 @@ public class WikipediaImporterTests
     }
 
     [Fact]
+    public async Task Blue_ringed_octopus_import_returns_habitat_type_suggestions()
+    {
+        var (importer, handler) = TestImporter.Create();
+
+        var result = await importer.ImportByNameAsync("blue-ringed octopus");
+
+        Assert.NotNull(result);
+        Assert.Equal("Tide pools and coral reefs", result.Habitat);
+        Assert.Equal(["coast", "coral reef"], result.SuggestedHabitatTypes);
+        Assert.Empty(handler.MissingKeys);
+    }
+
+    [Fact]
     public async Task Import_drops_fair_use_photos_and_adds_a_warning()
     {
         var (importer, handler) = TestImporter.Create();

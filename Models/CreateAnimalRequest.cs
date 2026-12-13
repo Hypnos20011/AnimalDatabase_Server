@@ -131,11 +131,6 @@ public class CreateAnimalRequest : IValidatableObject
             yield return new ValidationResult("Habitat types must not contain duplicates.", [nameof(HabitatTypes)]);
         }
 
-        if (string.IsNullOrWhiteSpace(Habitat))
-        {
-            yield return new ValidationResult("Habitat is required.", [nameof(Habitat)]);
-        }
-
         if (string.IsNullOrWhiteSpace(RangeRegion))
         {
             yield return new ValidationResult("Range / region is required.", [nameof(RangeRegion)]);

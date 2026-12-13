@@ -308,7 +308,8 @@ public class ImageCreditLookupTests
             CreateLookup(new FixtureHttpHandler(), "live.staticflickr.com").PrepareForSaveAsync([image]));
 
         Assert.Equal(400, error.StatusCode);
-        Assert.Equal(UnsupportedSourceMessage, error.Message);
+        Assert.StartsWith("Photo 1 (photo.jpg): ", error.Message);
+        Assert.EndsWith(UnsupportedSourceMessage, error.Message);
     }
 
     [Theory]
@@ -328,7 +329,8 @@ public class ImageCreditLookupTests
             CreateLookup(handler, "upload.wikimedia.org").PrepareForSaveAsync([image]));
 
         Assert.Equal(502, error.StatusCode);
-        Assert.Equal("Couldn't check the photo licence right now. Try again in a minute.", error.Message);
+        Assert.StartsWith("Photo 1 (Okapi.jpg): ", error.Message);
+        Assert.EndsWith("Couldn't check the photo licence right now. Try again in a minute.", error.Message);
     }
 
     [Fact]
@@ -504,7 +506,8 @@ public class ImageCreditLookupTests
         var error = await Assert.ThrowsAsync<ImageCreditLookupException>(() => lookup.PrepareForSaveAsync([image]));
 
         Assert.Equal(400, error.StatusCode);
-        Assert.Equal(ImageCreditLookup.NoDerivativesMessage, error.Message);
+        Assert.StartsWith("Photo 1 (Okapi.jpg): ", error.Message);
+        Assert.EndsWith(ImageCreditLookup.NoDerivativesMessage, error.Message);
     }
 
     [Fact]

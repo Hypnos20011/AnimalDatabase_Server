@@ -519,10 +519,12 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.BadRequest, createResponse.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
-        Assert.Equal(ImageCreditLookup.NoDerivativesMessage,
-            await createResponse.Content.ReadAsStringAsync());
-        Assert.Equal(ImageCreditLookup.NoDerivativesMessage,
-            await updateResponse.Content.ReadAsStringAsync());
+        var createError = await createResponse.Content.ReadAsStringAsync();
+        var updateError = await updateResponse.Content.ReadAsStringAsync();
+        Assert.StartsWith("Photo 1 (550e8400-e29b-41d4-a716-446655440000): ", createError);
+        Assert.EndsWith(ImageCreditLookup.NoDerivativesMessage, createError);
+        Assert.StartsWith("Photo 1 (550e8400-e29b-41d4-a716-446655440000): ", updateError);
+        Assert.EndsWith(ImageCreditLookup.NoDerivativesMessage, updateError);
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.UpdateRequests);
         Assert.Empty(repository.UpdatedIds);
@@ -631,9 +633,11 @@ public class AnimalWorkflowEndpointTests
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(
+        var error = await response.Content.ReadAsStringAsync();
+        Assert.StartsWith("Photo 1 (Okapi.jpg): ", error);
+        Assert.EndsWith(
             $"This photo's licence ({messageName}) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.",
-            await response.Content.ReadAsStringAsync());
+            error);
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.Animals);
     }
@@ -671,7 +675,9 @@ public class AnimalWorkflowEndpointTests
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(ImageCreditLookup.UnsupportedSourceMessage, await response.Content.ReadAsStringAsync());
+        var error = await response.Content.ReadAsStringAsync();
+        Assert.StartsWith("Photo 1 (photo.jpg): ", error);
+        Assert.EndsWith(ImageCreditLookup.UnsupportedSourceMessage, error);
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.Animals);
     }
@@ -1175,13 +1181,17 @@ public class AnimalWorkflowEndpointTests
             JsonContent.Create(requestBody));
         using var created = await client.SendAsync(createRequest);
         Assert.Equal(HttpStatusCode.BadGateway, created.StatusCode);
-        Assert.Equal(ImageCreditLookup.LicenseCheckUnavailableMessage, await created.Content.ReadAsStringAsync());
+        var createError = await created.Content.ReadAsStringAsync();
+        Assert.StartsWith("Photo 1 (550e8400-e29b-41d4-a716-446655440000): ", createError);
+        Assert.EndsWith(ImageCreditLookup.LicenseCheckUnavailableMessage, createError);
 
         using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TesterKey,
             JsonContent.Create(requestBody));
         using var updated = await client.SendAsync(updateRequest);
         Assert.Equal(HttpStatusCode.BadGateway, updated.StatusCode);
-        Assert.Equal(ImageCreditLookup.LicenseCheckUnavailableMessage, await updated.Content.ReadAsStringAsync());
+        var updateError = await updated.Content.ReadAsStringAsync();
+        Assert.StartsWith("Photo 1 (550e8400-e29b-41d4-a716-446655440000): ", updateError);
+        Assert.EndsWith(ImageCreditLookup.LicenseCheckUnavailableMessage, updateError);
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.UpdateRequests);
         Assert.Equal("Animal 1", repository.Animals[1].CommonName);

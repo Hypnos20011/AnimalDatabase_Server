@@ -32,4 +32,15 @@ public class AnimalImageIdentityTests
 
         Assert.True(AnimalImageIdentity.IsNew(url, [url]));
     }
+
+    [Fact]
+    public void iNaturalist_photo_sizes_and_allowed_hosts_share_the_same_identity()
+    {
+        const string storedUrl = "https://inaturalist-open-data.s3.amazonaws.com/photos/456/square.jpg";
+        const string submittedUrl = "https://static.inaturalist.org/photos/456/large.jpg";
+
+        Assert.Equal(new HashSet<string> { "inaturalist:456" }, AnimalImageIdentity.Keys(storedUrl));
+        Assert.True(AnimalImageIdentity.Matches(submittedUrl, storedUrl));
+        Assert.False(AnimalImageIdentity.IsNew(submittedUrl, [storedUrl]));
+    }
 }

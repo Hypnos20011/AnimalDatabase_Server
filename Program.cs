@@ -113,6 +113,11 @@ builder.Services.AddHttpClient("commons-candidates", client =>
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
     client.Timeout = TimeSpan.FromSeconds(15);
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("inaturalist", client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(NaturalistApiClient.UserAgent);
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("anthropic-drafts", (sp, client) =>
 {
     var settings = sp.GetRequiredService<AnthropicSettings>();
@@ -125,15 +130,24 @@ builder.Services.AddSingleton<IAiTextDrafts>(sp => new AiTextDraftService(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("anthropic-drafts"),
     sp.GetRequiredService<AnthropicSettings>(),
     sp.GetRequiredService<ILogger<AiTextDraftService>>()));
-builder.Services.AddSingleton<ICommonsPhotoCandidates>(sp => new CommonsPhotoCandidates(
+builder.Services.AddSingleton<INaturalistApiClient>(sp => new NaturalistApiClient(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("inaturalist"),
+    sp.GetRequiredService<IMemoryCache>(),
+    sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<CommonsPhotoCandidates>(sp => new CommonsPhotoCandidates(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("commons-candidates"),
     sp.GetRequiredService<IMemoryCache>(),
     sp.GetRequiredService<IAnimalRepository>(),
     sp.GetRequiredService<ILogger<CommonsPhotoCandidates>>(),
     sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<ICommonsPhotoCandidates>(sp => sp.GetRequiredService<CommonsPhotoCandidates>());
+builder.Services.AddSingleton<IPhotoCandidateProvider>(sp => sp.GetRequiredService<CommonsPhotoCandidates>());
+builder.Services.AddSingleton<INaturalistPhotoCandidates>();
+builder.Services.AddSingleton<IPhotoCandidateProvider>(sp => sp.GetRequiredService<INaturalistPhotoCandidates>());
 builder.Services.AddTransient<ImageCreditLookup>(sp => new ImageCreditLookup(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("image-credits"),
-    sp.GetRequiredService<MediaSettings>()));
+    sp.GetRequiredService<MediaSettings>(),
+    sp.GetRequiredService<INaturalistApiClient>()));
 builder.Services.AddTransient<IImageCreditLookup>(sp => sp.GetRequiredService<ImageCreditLookup>());
 builder.Services.AddSingleton<ImageLicenseBackfillWorker>();
 builder.Services.AddSingleton<IImageLicenseBackfill>(sp => sp.GetRequiredService<ImageLicenseBackfillWorker>());

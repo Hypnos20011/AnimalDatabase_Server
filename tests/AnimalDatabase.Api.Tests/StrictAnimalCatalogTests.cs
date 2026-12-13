@@ -43,13 +43,23 @@ public class StrictAnimalCatalogTests
             new LicenseCatalogEntry("cc-by-sa-2.0", "CC BY-SA 2.0", "https://creativecommons.org/licenses/by-sa/2.0/"),
             new LicenseCatalogEntry("cc-by-sa-2.5", "CC BY-SA 2.5", "https://creativecommons.org/licenses/by-sa/2.5/"),
             new LicenseCatalogEntry("cc-by-sa-3.0", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/"),
-            new LicenseCatalogEntry("cc-by-sa-4.0", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/")
+            new LicenseCatalogEntry("cc-by-sa-4.0", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
+            new LicenseCatalogEntry("cc-by-nc-2.0", "CC BY-NC 2.0", "https://creativecommons.org/licenses/by-nc/2.0/"),
+            new LicenseCatalogEntry("cc-by-nc-2.5", "CC BY-NC 2.5", "https://creativecommons.org/licenses/by-nc/2.5/"),
+            new LicenseCatalogEntry("cc-by-nc-3.0", "CC BY-NC 3.0", "https://creativecommons.org/licenses/by-nc/3.0/"),
+            new LicenseCatalogEntry("cc-by-nc-4.0", "CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/"),
+            new LicenseCatalogEntry("cc-by-nc-sa-2.0", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/"),
+            new LicenseCatalogEntry("cc-by-nc-sa-2.5", "CC BY-NC-SA 2.5", "https://creativecommons.org/licenses/by-nc-sa/2.5/"),
+            new LicenseCatalogEntry("cc-by-nc-sa-3.0", "CC BY-NC-SA 3.0", "https://creativecommons.org/licenses/by-nc-sa/3.0/"),
+            new LicenseCatalogEntry("cc-by-nc-sa-4.0", "CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/")
         ], LicenseCatalog.Pickable);
     }
 
     [Theory]
     [InlineData("CC BY-SA 4.0", null, "CC BY-SA 4.0")]
     [InlineData("CC BY 2.5", null, "CC BY 2.5")]
+    [InlineData("CC BY-NC 2.0", null, "CC BY-NC 2.0")]
+    [InlineData("CC BY-NC-SA 2.0", null, "CC BY-NC-SA 2.0")]
     [InlineData("CC-by-sa 3.0", "https://creativecommons.org/licenses/by-sa/3.0/", "CC BY-SA 3.0")]
     [InlineData("CC BY-SA 3.0 de", null, "CC BY-SA 3.0 de")]
     [InlineData("CC0", null, "CC0")]
@@ -72,8 +82,6 @@ public class StrictAnimalCatalogTests
 
     [Theory]
     [InlineData("CC BY-ND 4.0", LicenseRejectionReason.NoDerivatives)]
-    [InlineData("CC BY-NC 2.0", LicenseRejectionReason.NonCommercial)]
-    [InlineData("CC BY-NC-SA 2.0", LicenseRejectionReason.NonCommercial)]
     [InlineData("GFDL 1.2", LicenseRejectionReason.NotListed)]
     [InlineData("FAL", LicenseRejectionReason.NotListed)]
     [InlineData("Attribution", LicenseRejectionReason.NotListed)]
@@ -107,7 +115,7 @@ public class StrictAnimalCatalogTests
         var options = document.RootElement.Deserialize<FormOptionsResponse>(
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(options);
-        Assert.Equal(10, options.Licenses.Count);
+        Assert.Equal(18, options.Licenses.Count);
         Assert.Equal(13, options.RangeAreas.Count);
         Assert.Equal(11, options.HabitatTypes.Count);
         Assert.Equal(HabitatTypeCatalog.Allowed, options.HabitatTypes);

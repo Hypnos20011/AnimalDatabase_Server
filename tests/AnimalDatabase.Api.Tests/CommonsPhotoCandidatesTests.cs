@@ -200,7 +200,8 @@ public class CommonsPhotoCandidatesTests
         var allowedLicences = new[]
         {
             "CC0", "Public domain", "CC BY 2.0", "CC BY 2.5", "CC BY 3.0", "CC BY 4.0",
-            "CC BY-SA 2.0", "CC BY-SA 2.5", "CC BY-SA 3.0", "CC BY-SA 4.0", "CC BY-SA 3.0 de"
+            "CC BY-SA 2.0", "CC BY-SA 2.5", "CC BY-SA 3.0", "CC BY-SA 4.0", "CC BY-SA 3.0 de",
+            "CC BY-NC 4.0", "CC BY-NC-SA 4.0"
         };
         var members = allowedLicences.Select((license, index) => Photo($"Okapi_{index}.jpg",
                 index == 0 ? "image/png" : index == 1 ? "image/webp" : "image/jpeg", license))
@@ -212,7 +213,6 @@ public class CommonsPhotoCandidatesTests
                 Photo("Okapi_drawing.jpg", "image/jpeg", "CC0", "Drawing of an okapi"),
                 Photo("Okapi_range_map.jpg", "image/jpeg", "CC0"),
                 Photo("Extinct_animals_(Page_163)_BHL20384746.jpg", "image/jpeg", "Public domain"),
-                Photo("Okapi-nc.jpg", "image/jpeg", "CC BY-NC 4.0"),
                 Photo("Okapi-nd.jpg", "image/jpeg", "CC BY-ND 4.0"),
                 Photo("Okapi-gfdl.jpg", "image/jpeg", "GNU Free Documentation License"),
                 Photo("Okapi-attribution.jpg", "image/jpeg", "Attribution"),
@@ -222,8 +222,8 @@ public class CommonsPhotoCandidatesTests
 
         var result = await harness.Service.GetAsync(ScientificName, null, null, Role.Tester);
 
-        Assert.Equal(11, result.Candidates.Count);
-        Assert.Equal(5, result.Hidden.Licence);
+        Assert.Equal(13, result.Candidates.Count);
+        Assert.Equal(4, result.Hidden.Licence);
         Assert.Equal(6, result.Hidden.NotPhoto);
         Assert.Contains(result.Candidates, candidate => candidate.LicenseId is null
                                                          && candidate.LicenseName == "CC BY-SA 3.0 de");
@@ -233,6 +233,10 @@ public class CommonsPhotoCandidatesTests
                                                          && candidate.LicenseId == "cc0");
         Assert.Contains(result.Candidates, candidate => candidate.FileName == "Okapi 1.jpg"
                                                          && candidate.LicenseName == "Public domain");
+        Assert.Contains(result.Candidates, candidate => candidate.LicenseName == "CC BY-NC 4.0"
+                                                         && candidate.LicenseId == "cc-by-nc-4.0");
+        Assert.Contains(result.Candidates, candidate => candidate.LicenseName == "CC BY-NC-SA 4.0"
+                                                         && candidate.LicenseId == "cc-by-nc-sa-4.0");
     }
 
     [Fact]

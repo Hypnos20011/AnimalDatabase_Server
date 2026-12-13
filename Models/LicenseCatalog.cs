@@ -31,7 +31,15 @@ public static class LicenseCatalog
         new LicenseCatalogEntry("cc-by-sa-2.0", "CC BY-SA 2.0", "https://creativecommons.org/licenses/by-sa/2.0/"),
         new LicenseCatalogEntry("cc-by-sa-2.5", "CC BY-SA 2.5", "https://creativecommons.org/licenses/by-sa/2.5/"),
         new LicenseCatalogEntry("cc-by-sa-3.0", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/"),
-        new LicenseCatalogEntry("cc-by-sa-4.0", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/")
+        new LicenseCatalogEntry("cc-by-sa-4.0", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
+        new LicenseCatalogEntry("cc-by-nc-2.0", "CC BY-NC 2.0", "https://creativecommons.org/licenses/by-nc/2.0/"),
+        new LicenseCatalogEntry("cc-by-nc-2.5", "CC BY-NC 2.5", "https://creativecommons.org/licenses/by-nc/2.5/"),
+        new LicenseCatalogEntry("cc-by-nc-3.0", "CC BY-NC 3.0", "https://creativecommons.org/licenses/by-nc/3.0/"),
+        new LicenseCatalogEntry("cc-by-nc-4.0", "CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-2.0", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-2.5", "CC BY-NC-SA 2.5", "https://creativecommons.org/licenses/by-nc-sa/2.5/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-3.0", "CC BY-NC-SA 3.0", "https://creativecommons.org/licenses/by-nc-sa/3.0/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-4.0", "CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/")
     });
 
     public static LicenseClassificationResult Classify(string? name, string? url = null)
@@ -81,11 +89,6 @@ public static class LicenseCatalog
             return Rejected(LicenseRejectionReason.NoDerivatives);
         }
 
-        if (family.Contains("nc", StringComparison.Ordinal))
-        {
-            return Rejected(LicenseRejectionReason.NonCommercial);
-        }
-
         if (!Regex.IsMatch(version, @"^\d+\.\d+$", RegexOptions.CultureInvariant)
             || port is not null && !Regex.IsMatch(port, "^[a-z]{2}$", RegexOptions.CultureInvariant))
         {
@@ -96,6 +99,8 @@ public static class LicenseCatalog
         {
             "by" => "CC BY",
             "by-sa" => "CC BY-SA",
+            "by-nc" => "CC BY-NC",
+            "by-nc-sa" => "CC BY-NC-SA",
             _ => null
         };
         if (displayFamily is null)
@@ -124,27 +129,32 @@ public static class LicenseCatalog
             return Rejected(LicenseRejectionReason.NoDerivatives);
         }
 
-        if (normalized.Contains("NONCOMMERCIAL", StringComparison.Ordinal)
-            || Regex.IsMatch(normalized, @"(^| )NC($| )", RegexOptions.CultureInvariant))
-        {
-            return Rejected(LicenseRejectionReason.NonCommercial);
-        }
-
         if (normalized is "CC0" or "PDM" or "PUBLIC DOMAIN" or "PUBLIC DOMAIN MARK")
         {
             return Allowed(normalized == "CC0" ? Pickable[0] : Pickable[1]);
         }
 
-        var match = Regex.Match(normalized, @"^CC BY(?: SA)? (\d+\.\d+)(?: ([A-Z]{2}))?$",
+        var match = Regex.Match(normalized, @"^CC BY(?:( SA| NC(?: SA)?))? (\d+\.\d+)(?: ([A-Z]{2}))?$",
             RegexOptions.CultureInvariant);
         if (match.Success)
         {
-            var isShareAlike = normalized.StartsWith("CC BY SA ", StringComparison.Ordinal);
-            var namePrefix = isShareAlike ? "CC BY-SA" : "CC BY";
-            var version = match.Groups[1].Value;
-            var port = match.Groups[2].Success ? match.Groups[2].Value.ToLowerInvariant() : null;
+            var family = match.Groups[1].Value switch
+            {
+                " SA" => "by-sa",
+                " NC" => "by-nc",
+                " NC SA" => "by-nc-sa",
+                _ => "by"
+            };
+            var namePrefix = family switch
+            {
+                "by-sa" => "CC BY-SA",
+                "by-nc" => "CC BY-NC",
+                "by-nc-sa" => "CC BY-NC-SA",
+                _ => "CC BY"
+            };
+            var version = match.Groups[2].Value;
+            var port = match.Groups[3].Success ? match.Groups[3].Value.ToLowerInvariant() : null;
             var canonicalName = $"{namePrefix} {version}" + (port is null ? string.Empty : $" {port}");
-            var family = isShareAlike ? "by-sa" : "by";
             var canonicalUrl = $"https://creativecommons.org/licenses/{family}/{version}/"
                                + (port is null ? string.Empty : $"{port}/");
             return new LicenseClassificationResult(true, canonicalName, canonicalUrl, null);

@@ -9,7 +9,7 @@ public class ImageCreditLookupTests
 {
     private const string Id = "550e8400-e29b-41d4-a716-446655440000";
     private const string UnsupportedSourceMessage =
-        "Only Wikimedia Commons, Wikipedia or Openverse images can be added. For other sites, find the image on openverse.org and paste that link.";
+        "Only Wikimedia Commons, Wikipedia, Openverse or iNaturalist photo picker images can be added. For other sites, find the image on openverse.org and paste that link.";
 
     private static ImageCreditLookup CreateLookup(FixtureHttpHandler handler, params string[] allowedHosts)
     {
@@ -98,7 +98,7 @@ public class ImageCreditLookupTests
             CreateLookup(unknownHandler, "live.staticflickr.com").LookupAsync(Id));
         Assert.Equal(400, unknown.StatusCode);
         Assert.Equal(
-            "This photo's licence (unknown) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.",
+            "This photo's licence (unknown) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.",
             unknown.Message);
 
         var hostHandler = new FixtureHttpHandler();
@@ -199,19 +199,19 @@ public class ImageCreditLookupTests
         Assert.False(ImageCreditLookup.IsWikimediaFileUrl(url));
     }
 
-    [Fact]
-    public async Task Lookup_rejects_noncommercial_openverse_licenses()
+    [Theory]
+    [InlineData("by-nc", "CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/")]
+    [InlineData("by-nc-sa", "CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/")]
+    public async Task Lookup_accepts_noncommercial_openverse_licenses(string slug, string expectedName,
+        string expectedUrl)
     {
         var handler = new FixtureHttpHandler();
-        handler.Override($"openverse/{Id}", OpenverseImage("by-nc"));
+        handler.Override($"openverse/{Id}", OpenverseImage(slug));
 
-        var error = await Assert.ThrowsAsync<ImageCreditLookupException>(() =>
-            CreateLookup(handler, "live.staticflickr.com").LookupAsync(Id));
+        var credit = await CreateLookup(handler, "live.staticflickr.com").LookupAsync(Id);
 
-        Assert.Equal(400, error.StatusCode);
-        Assert.Equal(
-            "This photo's licence (CC BY-NC 4.0) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.",
-            error.Message);
+        Assert.Equal(expectedName, credit.LicenseName);
+        Assert.Equal(expectedUrl, credit.LicenseUrl);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class ImageCreditLookupTests
 
         Assert.Equal(400, error.StatusCode);
         Assert.Equal(
-            "This photo's licence (unknown) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.",
+            "This photo's licence (unknown) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.",
             error.Message);
     }
 
@@ -258,7 +258,7 @@ public class ImageCreditLookupTests
 
         Assert.Equal(400, error.StatusCode);
         Assert.Equal(
-            "This photo's licence (unknown) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.",
+            "This photo's licence (unknown) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.",
             error.Message);
     }
 

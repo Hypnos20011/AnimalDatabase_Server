@@ -69,6 +69,7 @@ services:
       Media__AllowedHosts__5: cdn.stocksnap.io
       Media__AllowedHosts__6: collections.museumsvictoria.com.au
       Media__AllowedHosts__7: ids.si.edu
+      Media__AllowedHosts__8: static.inaturalist.org
       Media__Widths__0: "480"
       Media__Widths__1: "960"
       Media__Widths__2: "1600"

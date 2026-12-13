@@ -532,6 +532,8 @@ public class AnimalWorkflowEndpointTests
     [Theory]
     [InlineData("CC BY 2.0", "https://creativecommons.org/licenses/by/2.0/", "CC BY 2.0",
         "https://creativecommons.org/licenses/by/2.0/")]
+    [InlineData("CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "CC BY-NC 4.0",
+        "https://creativecommons.org/licenses/by-nc/4.0/")]
     [InlineData("CC BY-SA 3.0 de", "https://creativecommons.org/licenses/by-sa/3.0/de/", "CC BY-SA 3.0 de",
         "https://creativecommons.org/licenses/by-sa/3.0/de/")]
     [InlineData("CC0", "https://creativecommons.org/publicdomain/zero/1.0/", "CC0",
@@ -588,7 +590,6 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Theory]
-    [InlineData("CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/", "CC BY-NC 4.0")]
     [InlineData("GFDL 1.2", "", "GFDL 1.2")]
     [InlineData("Attribution", "", "Attribution")]
     [InlineData("No restrictions", "", "No restrictions")]
@@ -631,7 +632,7 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(
-            $"This photo's licence ({messageName}) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.",
+            $"This photo's licence ({messageName}) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.",
             await response.Content.ReadAsStringAsync());
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.Animals);

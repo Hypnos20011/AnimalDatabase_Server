@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AnimalDatabase.Api.Tests;
 
@@ -28,6 +29,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly IIucnRefreshQueue? _iucnRefreshQueue;
     private readonly IAnimalRepository? _animalRepository;
     private readonly ICommonsPhotoCandidates? _commonsPhotoCandidates;
+    private readonly IPhotoCandidateProvider? _inaturalistPhotoCandidates;
     private readonly IAiTextDrafts? _aiTextDrafts;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
@@ -35,7 +37,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         IIucnBackfill? iucnBackfill = null, IIucnBackfillStore? iucnBackfillStore = null,
         IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null,
         IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null,
-        IAiTextDrafts? aiTextDrafts = null)
+        IAiTextDrafts? aiTextDrafts = null, IPhotoCandidateProvider? inaturalistPhotoCandidates = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -46,6 +48,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         _iucnRefreshQueue = iucnRefreshQueue;
         _animalRepository = animalRepository;
         _commonsPhotoCandidates = commonsPhotoCandidates;
+        _inaturalistPhotoCandidates = inaturalistPhotoCandidates;
         _aiTextDrafts = aiTextDrafts;
         _settings = new Dictionary<string, string?>
         {
@@ -67,7 +70,12 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
             services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
-            services.AddSingleton<ICommonsPhotoCandidates>(_commonsPhotoCandidates ?? new EmptyCommonsPhotoCandidates());
+            services.RemoveAll<IPhotoCandidateProvider>();
+            var commonsCandidates = _commonsPhotoCandidates ?? new EmptyCommonsPhotoCandidates();
+            services.AddSingleton<ICommonsPhotoCandidates>(commonsCandidates);
+            services.AddSingleton<IPhotoCandidateProvider>(commonsCandidates);
+            services.AddSingleton<IPhotoCandidateProvider>(_inaturalistPhotoCandidates
+                ?? new EmptyINaturalistPhotoCandidates());
             if (_aiTextDrafts is not null)
             {
                 services.AddSingleton(_aiTextDrafts);
@@ -159,6 +167,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
 
     private sealed class EmptyCommonsPhotoCandidates : ICommonsPhotoCandidates
     {
+        public string Source => "commons";
+
         public Task<CommonsPhotoCandidatesResponse> GetAsync(string scientificName, string? cursor, int? animalId,
             Role? viewer, CancellationToken cancellationToken = default)
         {
@@ -170,5 +180,15 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
             return Task.FromResult(new CommonsPhotoCandidatesResponse(null, null, false, null, 0, 0, [], null,
                 new CommonsCandidatesHidden(0, 0)));
         }
+    }
+
+    private sealed class EmptyINaturalistPhotoCandidates : IPhotoCandidateProvider
+    {
+        public string Source => "inaturalist";
+
+        public Task<CommonsPhotoCandidatesResponse> GetAsync(string scientificName, string? cursor, int? animalId,
+            Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CommonsPhotoCandidatesResponse(null, null, true, Source, 0, 0, [], null,
+                new CommonsCandidatesHidden(0, 0)) { Source = Source });
     }
 }

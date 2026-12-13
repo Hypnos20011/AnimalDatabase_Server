@@ -29,18 +29,20 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
     public const string NoDerivativesMessage =
         "This image does not allow changes (ND licence). The site crops photos and adds text, so it cannot be used.";
     public const string UnsupportedSourceMessage =
-        "Only Wikimedia Commons, Wikipedia or Openverse images can be added. For other sites, find the image on openverse.org and paste that link.";
+        "Only Wikimedia Commons, Wikipedia, Openverse or iNaturalist photo picker images can be added. For other sites, find the image on openverse.org and paste that link.";
     public const string LicenseCheckUnavailableMessage =
         "Couldn't check the photo licence right now. Try again in a minute.";
 
     private static readonly string[] OpenverseSlugs = ["by", "by-sa", "by-nc", "by-nc-sa", "cc0", "pdm"];
     private readonly HashSet<string> _allowedHosts;
     private readonly HttpClient _client;
+    private readonly INaturalistApiClient? _inaturalist;
 
-    public ImageCreditLookup(HttpClient client, MediaSettings settings)
+    public ImageCreditLookup(HttpClient client, MediaSettings settings, INaturalistApiClient? inaturalist = null)
     {
         _client = client;
         _allowedHosts = new HashSet<string>(settings.AllowedHosts ?? [], StringComparer.OrdinalIgnoreCase);
+        _inaturalist = inaturalist;
     }
 
     public async Task<ImageCredit> LookupAsync(string input, CancellationToken cancellationToken = default)
@@ -70,7 +72,9 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                 continue;
             }
 
-            var credit = await VerifyImageAsync(image.Url, cancellationToken);
+            var credit = INaturalistPhotoMetadata.TryGetPhotoId(image.Url, out var photoId)
+                ? await LookupINaturalistPhotoAsync(image, photoId, cancellationToken)
+                : await VerifyImageAsync(image.Url, cancellationToken);
             normalizedUrl = AnimalImageIdentity.Normalize(credit.Url);
             var attribution = FirstNonEmpty(credit.Attribution, NormalizeText(image.Attribution, 500));
             var sourcePageUrl = FirstNonEmpty(credit.SourcePageUrl, NormalizeSourcePageUrl(image.SourcePageUrl));
@@ -530,7 +534,88 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 
         var name = string.IsNullOrWhiteSpace(licenseName) ? "unknown" : licenseName;
         return new ImageCreditLookupException(StatusCodes.Status400BadRequest,
-            $"This photo's licence ({name}) can't be used. Allowed are CC0, Public domain, CC BY or CC BY-SA.");
+            $"This photo's licence ({name}) can't be used. Allowed are CC0, Public domain, CC BY, CC BY-SA, CC BY-NC or CC BY-NC-SA.");
+    }
+
+    private async Task<ImageCredit> LookupINaturalistPhotoAsync(CreateAnimalImageRequest image, string photoId,
+        CancellationToken cancellationToken)
+    {
+        if (_inaturalist is null
+            || !INaturalistPhotoMetadata.TryGetObservationId(image.SourcePageUrl, out var observationId))
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
+                "Choose iNaturalist photos using the photo picker so its licence can be verified.");
+        }
+
+        if (!Uri.TryCreate(image.Url, UriKind.Absolute, out var photoUri))
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, UnsupportedSourceMessage);
+        }
+
+        ValidateAllowedOpenverseHost(photoUri);
+        var uri = new Uri($"https://api.inaturalist.org/v1/observations/{observationId}");
+        using var document = await ReadINaturalistObservationAsync(uri, cancellationToken);
+        var observation = document.RootElement;
+        if (observation.ValueKind != JsonValueKind.Object
+            || !string.Equals(GetString(observation, "quality_grade"), "research", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status400BadRequest,
+                "Only research-grade iNaturalist observation photos can be used.");
+        }
+
+        if (!observation.TryGetProperty("photos", out var photos) || photos.ValueKind != JsonValueKind.Array)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status404NotFound,
+                "Couldn't find that iNaturalist photo in its observation.");
+        }
+
+        var photo = photos.EnumerateArray().FirstOrDefault(candidate =>
+            string.Equals(GetId(candidate, "id"), photoId, StringComparison.Ordinal)
+            && INaturalistPhotoMetadata.TryGetPhotoId(GetString(candidate, "url"), out var candidatePhotoId)
+            && string.Equals(candidatePhotoId, photoId, StringComparison.Ordinal));
+        if (photo.ValueKind != JsonValueKind.Object)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status404NotFound,
+                "Couldn't find that iNaturalist photo in its observation.");
+        }
+
+        var licenseCode = GetString(photo, "license_code");
+        if (!INaturalistPhotoMetadata.TryClassifyLicenseCode(licenseCode, out var classification))
+        {
+            throw CreateUnsupportedLicenseException(licenseCode, classification.Reason);
+        }
+
+        var attribution = INaturalistPhotoMetadata.PhotographerAttribution(GetString(photo, "attribution"));
+        if (attribution is null && observation.TryGetProperty("user", out var user)
+            && user.ValueKind == JsonValueKind.Object)
+        {
+            attribution = GetString(user, "name") ?? GetString(user, "login");
+        }
+
+        return new ImageCredit
+        {
+            Url = AnimalImageIdentity.Normalize(image.Url),
+            Attribution = attribution,
+            SourcePageUrl = INaturalistPhotoMetadata.ObservationPageUrl(observationId),
+            LicenseName = classification.Name,
+            LicenseUrl = classification.Url,
+            LicenseId = LicenseCatalog.Pickable.FirstOrDefault(entry =>
+                string.Equals(entry.Name, classification.Name, StringComparison.OrdinalIgnoreCase))?.Id,
+            Width = GetInt(photo, "original_dimensions", "width"),
+            Height = GetInt(photo, "original_dimensions", "height")
+        };
+    }
+
+    private async Task<JsonDocument> ReadINaturalistObservationAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return JsonDocument.Parse(await _inaturalist!.GetAsync(uri, cancellationToken));
+        }
+        catch (JsonException)
+        {
+            throw new ImageCreditLookupException(StatusCodes.Status502BadGateway, LicenseCheckUnavailableMessage);
+        }
     }
 
     private static AnimalImage CreateAnimalImage(CreateAnimalImageRequest image, string url, string? attribution,
@@ -715,6 +800,29 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
                && value.TryGetInt32(out var number)
             ? number
             : null;
+    }
+
+    private static int? GetInt(JsonElement element, string parentProperty, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(parentProperty, out var parent)
+            ? GetInt(parent, property)
+            : null;
+    }
+
+    private static string? GetId(JsonElement element, string property)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(property, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number => value.GetRawText(),
+            JsonValueKind.String => value.GetString(),
+            _ => null
+        };
     }
 
     private static ImageCreditLookupException CreateHttpException(HttpStatusCode statusCode, string serviceName)

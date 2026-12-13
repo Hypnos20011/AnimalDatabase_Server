@@ -16,6 +16,11 @@ public static class AnimalImageIdentity
             keys.Add("openverse:" + id.Trim().ToLowerInvariant());
         }
 
+        if (INaturalistPhotoMetadata.TryGetPhotoId(url, out var inaturalistPhotoId))
+        {
+            keys.Add("inaturalist:" + inaturalistPhotoId);
+        }
+
         if (ImageCreditLookup.TryGetWikimediaFileSource(url, out var source))
         {
             var fileName = WikipediaImporter.FileNameFromUrl(source.FileUri.AbsolutePath);
@@ -39,8 +44,7 @@ public static class AnimalImageIdentity
         Keys(leftUrl, leftOpenverseId).Overlaps(Keys(rightUrl, rightOpenverseId));
 
     public static bool Matches(string? left, string? right) =>
-        left is not null && right is not null
-        && Normalize(left).Equals(Normalize(right), StringComparison.Ordinal);
+        left is not null && right is not null && MatchesImageUrls(left, right);
 
     public static bool IsNew(string url, IEnumerable<string> existingUrls) =>
         IsOpenverseReference(url) || !existingUrls.Any(existingUrl => Matches(url, existingUrl));
@@ -73,4 +77,17 @@ public static class AnimalImageIdentity
         Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && (uri.Host.Equals("openverse.org", StringComparison.OrdinalIgnoreCase)
             || uri.Host.EndsWith(".openverse.org", StringComparison.OrdinalIgnoreCase));
+
+    private static bool MatchesImageUrls(string left, string right)
+    {
+        var leftIsINaturalist = INaturalistPhotoMetadata.TryGetPhotoId(left, out var leftPhotoId);
+        var rightIsINaturalist = INaturalistPhotoMetadata.TryGetPhotoId(right, out var rightPhotoId);
+        if (leftIsINaturalist || rightIsINaturalist)
+        {
+            return leftIsINaturalist && rightIsINaturalist
+                   && leftPhotoId.Equals(rightPhotoId, StringComparison.Ordinal);
+        }
+
+        return Normalize(left).Equals(Normalize(right), StringComparison.Ordinal);
+    }
 }

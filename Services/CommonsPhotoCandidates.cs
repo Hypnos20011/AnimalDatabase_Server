@@ -35,12 +35,21 @@ public sealed record CommonsPhotoCandidatesResponse(
     int TotalFiles,
     IReadOnlyList<CommonsPhotoCandidate> Candidates,
     string? NextCursor,
-    CommonsCandidatesHidden Hidden);
-
-public interface ICommonsPhotoCandidates
+    CommonsCandidatesHidden Hidden)
 {
+    public string Source { get; init; } = "commons";
+}
+
+public interface IPhotoCandidateProvider
+{
+    string Source { get; }
+
     Task<CommonsPhotoCandidatesResponse> GetAsync(string scientificName, string? cursor, int? animalId, Role? viewer,
         CancellationToken cancellationToken = default);
+}
+
+public interface ICommonsPhotoCandidates : IPhotoCandidateProvider
+{
 }
 
 public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
@@ -67,6 +76,8 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
     private readonly ILogger<CommonsPhotoCandidates> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _requestGate = new(2, 2);
+
+    public string Source => "commons";
 
     public CommonsPhotoCandidates(HttpClient http, IMemoryCache cache, IAnimalRepository repository,
         ILogger<CommonsPhotoCandidates> logger, TimeProvider? timeProvider = null)

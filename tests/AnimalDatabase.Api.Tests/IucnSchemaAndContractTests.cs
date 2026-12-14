@@ -51,6 +51,14 @@ public class IucnSchemaAndContractTests
     }
 
     [Fact]
+    public void Animal_update_preserves_habitat_when_the_request_omits_it()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "Data", "AnimalRepository.cs"));
+
+        Assert.Contains("habitat = COALESCE(@Habitat, habitat)", source);
+    }
+
+    [Fact]
     public void Animal_json_exposes_only_public_red_list_fields_and_computed_link()
     {
         var animal = new Animal

@@ -11,6 +11,10 @@ namespace AnimalDatabase.Api.Controllers;
 [Route("api/wikipedia")]
 public class WikipediaController : ControllerBase
 {
+    private static readonly HashSet<string> MarineHabitatTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ocean", "deep sea", "coral reef", "coast", "mangroves"
+    };
     private readonly AnAgeSource _anAge;
     private readonly EolClient _eol;
     private readonly IIucnStatusService _iucnStatusService;
@@ -64,10 +68,13 @@ public class WikipediaController : ControllerBase
                     TraitMerger.FillMissing(result, traits, "AnAge");
                 }
 
-                var seaTraits = _seaLifeBase.Find(result.ScientificName);
-                if (seaTraits is not null)
+                if (ShouldUseSeaLifeBase(result))
                 {
-                    TraitMerger.FillMissing(result, seaTraits, "FishBase/SeaLifeBase");
+                    var seaTraits = _seaLifeBase.Find(result.ScientificName);
+                    if (seaTraits is not null)
+                    {
+                        TraitMerger.FillMissing(result, seaTraits, "FishBase/SeaLifeBase");
+                    }
                 }
 
                 var missingLength = result.LengthMmMin is null && result.LengthMmMax is null;
@@ -120,5 +127,23 @@ public class WikipediaController : ControllerBase
         {
             return StatusCode(StatusCodes.Status504GatewayTimeout, "Wikipedia took too long to answer.");
         }
+    }
+
+    internal static bool ShouldUseSeaLifeBase(WikipediaImportResult result)
+    {
+        if (string.Equals(result.TaxonomicClass, "fish", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.Equals(result.TaxonomicClass, "invertebrate", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var habitatTypes = result.SuggestedHabitatTypes.Count > 0
+            ? result.SuggestedHabitatTypes
+            : HabitatTypeMapper.Suggest(result.Habitat);
+        return habitatTypes.Any(MarineHabitatTypes.Contains);
     }
 }

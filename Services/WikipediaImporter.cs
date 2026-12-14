@@ -11,7 +11,10 @@ public class WikipediaImporter
 {
     private const string RankFamily = "Q35409";
     private const string RankGenus = "Q34740";
+    private const string RankSpecies = "Q7432";
+    private const string RankSubspecies = "Q68947";
     private const string RankKingdom = "Q36732";
+    private const string FunFactMarker = "\n\nFun fact: ";
     private const string AdultRole = "Q78101716";
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(400);
@@ -128,16 +131,16 @@ public class WikipediaImporter
     {
         _clock.Restart();
         var title = await SearchTitleAsync("en", name.Trim());
-        return title is null ? null : await ImportCoreAsync("en", title, name.Trim());
+        return title is null ? null : await ImportCoreAsync("en", title);
     }
 
     public Task<WikipediaImportResult?> ImportAsync(string language, string title, string? preferredName = null)
     {
         _clock.Restart();
-        return ImportCoreAsync(language, title, preferredName);
+        return ImportCoreAsync(language, title);
     }
 
-    private async Task<WikipediaImportResult?> ImportCoreAsync(string language, string title, string? preferredName)
+    private async Task<WikipediaImportResult?> ImportCoreAsync(string language, string title)
     {
         var encodedTitle = Uri.EscapeDataString(title.Replace(' ', '_'));
         using var summary =
@@ -197,9 +200,11 @@ public class WikipediaImporter
         var article = articleTask.Result;
         var sections = article is null ? new List<WikipediaText.Section>() : WikipediaText.SplitSections(article);
 
+        WikipediaText.Infobox? infobox = null;
         if (wikitext is not null)
         {
-            var infobox = WikipediaText.ReadInfobox(wikitext);
+            infobox = WikipediaText.ReadInfobox(wikitext);
+            result.ScientificName ??= infobox.ScientificName;
             if (result.IucnStatus is null
                 && infobox.Status is not null
                 && infobox.StatusSystem is not null
@@ -216,27 +221,23 @@ public class WikipediaImporter
             }
         }
 
-        if (english)
+        if (result.ScientificName is null && claims is not null)
         {
-            result.CommonName = ChooseCommonName(result, pageTitle, preferredName ?? title, wikitext, claims);
-            var genus = claims is not null && GetItemClaims(claims.Value, "P105").Contains(RankGenus);
-            FillFromText(result, sections, genus);
-            if (result.RangeRegion is null && wikitext is not null)
+            var wikidataName = GetStringClaims(claims.Value, "P225").FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(wikidataName))
             {
-                var caption = WikipediaText.ReadInfobox(wikitext).RangeMapCaption;
-                if (caption is not null && !Regex.IsMatch(caption,
-                        @"\b(?:range|ranges|distribution|map|iucn|red|green|blue|native|extant|historic\w*|former)\b",
-                        RegexOptions.IgnoreCase))
-                {
-                    result.RangeRegion = WikipediaText.CleanPhrase(caption);
-                }
+                var nameIsGenus = !wikidataName.Contains(' ');
+                result.Warnings.Add(nameIsGenus
+                    ? "Wikidata returned a genus-only scientific name; the species binomial is required."
+                    : "Wikidata's scientific name was not verified as a species-level taxon and was ignored.");
             }
         }
-        else if (result.ScientificName is not null
-                 && result.ScientificName.Equals(pageTitle, StringComparison.OrdinalIgnoreCase)
-                 && !(preferredName ?? title).Equals(pageTitle, StringComparison.OrdinalIgnoreCase))
+
+        if (english)
         {
-            result.CommonName = Capitalize(preferredName ?? title);
+            result.CommonName = ChooseCommonName(result, pageTitle, wikitext, claims);
+            var genus = claims is not null && GetItemClaims(claims.Value, "P105").Contains(RankGenus);
+            FillFromText(result, sections, genus);
         }
 
         result.ImageUrl = ChooseImage(imageTask.Result, imageInfoTask.Result, wikitext);
@@ -254,13 +255,7 @@ public class WikipediaImporter
             result.Warnings.Add($"The Wikipedia photo can't be used ({licenseName}). Add another photo.");
         }
 
-        var lead = WikipediaText.ProfileFromLead(extract);
-        var funFact = WikipediaText.FindFunFact(sections, extract);
-        result.Profile = funFact is null
-            ? lead
-            : lead is null
-                ? $"Fun fact: {funFact}"
-                : $"{lead}\n\nFun fact: {funFact}";
+        result.Profile = FunFactMarker;
         result.SuggestedHabitatTypes = HabitatTypeMapper.Suggest(result.Habitat);
 
         return result;
@@ -269,7 +264,6 @@ public class WikipediaImporter
     private static string? ChooseCommonName(
         WikipediaImportResult result,
         string pageTitle,
-        string typed,
         string? wikitext,
         JsonElement? claims)
     {
@@ -296,23 +290,12 @@ public class WikipediaImporter
                         && !c.Equals(result.ScientificName, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        var typedKey = NameKey(typed);
-        if (candidates.Any(c => NameKey(c) == typedKey))
-        {
-            return Capitalize(typed);
-        }
-
         if (candidates.Count > 0)
         {
             return Capitalize(candidates[0]);
         }
 
-        return typed.Equals(pageTitle, StringComparison.OrdinalIgnoreCase) ? result.CommonName : Capitalize(typed);
-    }
-
-    private static string NameKey(string name)
-    {
-        return Regex.Replace(name.ToLowerInvariant().Replace('\u2019', '\''), @"[\s\-]+", " ").Trim();
+        return result.CommonName;
     }
 
     private static IEnumerable<string> GetEnglishTaxonNames(JsonElement claims)
@@ -338,11 +321,10 @@ public class WikipediaImporter
 
     private static void FillFromText(WikipediaImportResult result, List<WikipediaText.Section> sections, bool genus)
     {
-        if (result.Habitat is null || result.RangeRegion is null)
+        if (result.Habitat is null)
         {
-            var (habitat, range) = WikipediaText.FindHabitatAndRange(sections);
+            var (habitat, _) = WikipediaText.FindHabitatAndRange(sections);
             result.Habitat ??= habitat;
-            result.RangeRegion ??= range;
         }
 
         var species = result.ScientificName is not null && result.ScientificName.Trim().Contains(' ');
@@ -358,6 +340,16 @@ public class WikipediaImporter
             {
                 result.LengthMmMin = length.Value.Min is { } min ? UnitConversion.RoundLengthMillimetres(min) : null;
                 result.LengthMmMax = length.Value.Max is { } max ? UnitConversion.RoundLengthMillimetres(max) : null;
+            }
+        }
+
+        if (species && result.HeightMmMin is null && result.HeightMmMax is null)
+        {
+            var height = WikipediaText.FindMeasurement(sections, WikipediaText.Quantity.Height);
+            if (height is not null)
+            {
+                result.HeightMmMin = height.Value.Min is { } min ? UnitConversion.RoundLengthMillimetres(min) : null;
+                result.HeightMmMax = height.Value.Max is { } max ? UnitConversion.RoundLengthMillimetres(max) : null;
             }
         }
 
@@ -389,7 +381,13 @@ public class WikipediaImporter
     private async Task FillFromWikidataAsync(JsonElement claims, List<(string? Rank, string Name)> ancestors,
         WikipediaImportResult result)
     {
-        result.ScientificName = Truncate(GetStringClaims(claims, "P225").FirstOrDefault(), 150);
+        var wikidataName = GetStringClaims(claims, "P225").FirstOrDefault();
+        var rank = GetItemClaims(claims, "P105").FirstOrDefault();
+        if (rank is null or RankSpecies or RankSubspecies
+            && IucnScientificName.TryParse(wikidataName, out _))
+        {
+            result.ScientificName = Truncate(wikidataName, 150);
+        }
         var taxonId = GetStringClaims(claims, "P627").FirstOrDefault();
         if (int.TryParse(taxonId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedTaxonId)
             && parsedTaxonId > 0)
@@ -417,6 +415,13 @@ public class WikipediaImporter
         {
             result.LengthMmMin = UnitConversion.RoundLengthMillimetres(lengths.Min());
             result.LengthMmMax = UnitConversion.RoundLengthMillimetres(lengths.Max());
+        }
+
+        var heights = GetQuantities(claims, "P2048", LengthToMm);
+        if (heights.Count > 0)
+        {
+            result.HeightMmMin = UnitConversion.RoundLengthMillimetres(heights.Min());
+            result.HeightMmMax = UnitConversion.RoundLengthMillimetres(heights.Max());
         }
 
         var lifespans = GetQuantities(claims, "P2250", TimeToMonths);

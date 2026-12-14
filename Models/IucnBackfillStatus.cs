@@ -12,13 +12,18 @@ public sealed class IucnBackfillStatus
     public int StatusChanged { get; set; }
     public int ResolvedTaxonIds { get; set; }
     public int NoTaxonId { get; set; }
+    public int NotEvaluatedSkipped { get; set; }
     public int NotAssessed { get; set; }
     public int Unmapped { get; set; }
     public int Failed { get; set; }
     public string? StopReason { get; set; }
     public bool ChangesTruncated { get; set; }
+    public bool UnmatchedTruncated { get; set; }
+    public bool NotEvaluatedSkippedTruncated { get; set; }
     public bool ProblemsTruncated { get; set; }
     public List<IucnBackfillChange> Changes { get; set; } = new();
+    public List<IucnBackfillProblem> Unmatched { get; set; } = new();
+    public List<IucnBackfillProblem> NotEvaluatedSkippedAnimals { get; set; } = new();
     public List<IucnBackfillProblem> Problems { get; set; } = new();
 }
 

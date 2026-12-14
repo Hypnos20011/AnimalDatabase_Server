@@ -13,16 +13,18 @@ public class AnimalsController : ControllerBase
 {
     private readonly IImageCreditLookup _imageCreditLookup;
     private readonly IIucnRefreshQueue _iucnRefreshQueue;
+    private readonly IIucnStatusService _iucnStatusService;
     private readonly IMediaQueue _mediaQueue;
     private readonly IAnimalRepository _repository;
 
     public AnimalsController(IAnimalRepository repository, IMediaQueue mediaQueue, IImageCreditLookup imageCreditLookup,
-        IIucnRefreshQueue iucnRefreshQueue)
+        IIucnRefreshQueue iucnRefreshQueue, IIucnStatusService iucnStatusService)
     {
         _repository = repository;
         _mediaQueue = mediaQueue;
         _imageCreditLookup = imageCreditLookup;
         _iucnRefreshQueue = iucnRefreshQueue;
+        _iucnStatusService = iucnStatusService;
     }
 
     [HttpGet]
@@ -94,9 +96,9 @@ public class AnimalsController : ControllerBase
             }
 
             var animal = await _repository.CreateAsync(request, images, role);
-            _iucnRefreshQueue.Enqueue(animal.Id);
             _mediaQueue.Notify();
-            return CreatedAtAction(nameof(GetById), new { id = animal.Id }, animal);
+            var refreshedAnimal = await RefreshAndReloadAsync(animal);
+            return CreatedAtAction(nameof(GetById), new { id = animal.Id }, refreshedAnimal);
         }
         catch (ImageCreditLookupException exception)
         {
@@ -159,9 +161,9 @@ public class AnimalsController : ControllerBase
                 return Conflict("The photos changed while you were editing. Reload and try again.");
             }
 
-            _iucnRefreshQueue.Enqueue(id);
             _mediaQueue.Notify();
-            return Ok(result.Animal);
+            var refreshedAnimal = await RefreshAndReloadAsync(result.Animal!);
+            return Ok(refreshedAnimal);
         }
         catch (ImageCreditLookupException exception)
         {
@@ -187,6 +189,20 @@ public class AnimalsController : ControllerBase
 
         _mediaQueue.Notify();
         return NoContent();
+    }
+
+    private async Task<Animal> RefreshAndReloadAsync(Animal animal)
+    {
+        if (_iucnStatusService.TokenConfigured)
+        {
+            await _iucnStatusService.RefreshAnimalAsync(animal.Id, false, HttpContext.RequestAborted);
+        }
+        else
+        {
+            _iucnRefreshQueue.Enqueue(animal.Id);
+        }
+
+        return await _repository.GetByIdAsync(animal.Id, Role.Admin) ?? animal;
     }
 
     private static string? FindDuplicatePhotos(IEnumerable<(string Url, string? OpenverseId)> images)

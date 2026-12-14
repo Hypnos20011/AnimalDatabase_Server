@@ -356,7 +356,7 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
                 iucn_status = @IucnStatus,
                 iucn_taxon_id = @IucnTaxonId,
                 unknown_facts = @UnknownFactsJson,
-                habitat = @Habitat,
+                habitat = COALESCE(@Habitat, habitat),
                 range_region = @RangeRegion,
                 profile = @Profile,
                 source_url = @SourceUrl

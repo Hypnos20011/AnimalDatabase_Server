@@ -26,6 +26,34 @@ public class WikipediaControllerTests
     }
 
     [Fact]
+    public void FishBase_and_SeaLifeBase_are_limited_to_fish_and_marine_invertebrates()
+    {
+        Assert.True(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
+        {
+            TaxonomicClass = "fish"
+        }));
+        Assert.True(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
+        {
+            TaxonomicClass = "invertebrate",
+            SuggestedHabitatTypes = ["ocean"]
+        }));
+        Assert.False(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
+        {
+            TaxonomicClass = "invertebrate",
+            SuggestedHabitatTypes = ["forest"]
+        }));
+
+        foreach (var taxonomicClass in new[] { "bird", "mammal", "reptile", "amphibian" })
+        {
+            Assert.False(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
+            {
+                TaxonomicClass = taxonomicClass,
+                SuggestedHabitatTypes = ["ocean"]
+            }));
+        }
+    }
+
+    [Fact]
     public async Task Plain_name_returns_ok()
     {
         var (controller, handler) = Create();

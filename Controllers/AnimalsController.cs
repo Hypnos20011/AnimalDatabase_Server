@@ -106,7 +106,13 @@ public class AnimalsController : ControllerBase
                 return BadRequest(duplicate);
             }
 
-            var animal = await _repository.CreateAsync(request, images, role);
+            var result = await _repository.CreateAsync(request, images, role);
+            if (result.Status == AnimalCreateStatus.DuplicateScientificName)
+            {
+                return Conflict(CreateScientificNameDuplicateMessage(result.Duplicate!, role));
+            }
+
+            var animal = result.Animal!;
             _mediaQueue.Notify();
             var refreshedAnimal = await RefreshAndReloadAsync(animal);
             return CreatedAtAction(nameof(GetById), new { id = animal.Id }, refreshedAnimal);
@@ -183,6 +189,11 @@ public class AnimalsController : ControllerBase
                 return Conflict("The photos changed while you were editing. Reload and try again.");
             }
 
+            if (result.Status == AnimalWriteStatus.DuplicateScientificName)
+            {
+                return Conflict(CreateScientificNameDuplicateMessage(result.Duplicate!, role));
+            }
+
             _mediaQueue.Notify();
             var refreshedAnimal = await RefreshAndReloadAsync(result.Animal!);
             return Ok(refreshedAnimal);
@@ -246,5 +257,21 @@ public class AnimalsController : ControllerBase
         }
 
         return null;
+    }
+
+    private static string CreateScientificNameDuplicateMessage(ScientificNameDuplicate duplicate, Role role)
+    {
+        if (role == Role.Tester && !AnimalVisibility.StatusesFor(role).Contains(duplicate.Status))
+        {
+            return "An animal with this scientific name already exists.";
+        }
+
+        var status = duplicate.Status switch
+        {
+            AnimalStatus.Pending => ", pending review",
+            AnimalStatus.Rejected => ", rejected",
+            _ => ""
+        };
+        return $"An animal with this scientific name already exists: {duplicate.CommonName} (id {duplicate.Id}{status}).";
     }
 }

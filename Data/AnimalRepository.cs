@@ -105,7 +105,7 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
                 RangeKind = RangeKindCatalog.ToStorage(RangeKindCatalog.EndemicTo),
                 Statuses = AnimalVisibility.StatusesFor(Role.Admin)
             });
-        return places.Distinct(StringComparer.Ordinal).OrderBy(place => place, StringComparer.Ordinal).ToArray();
+        return EndemicRangeNormalizer.NormalizeDistinctPlaces(places);
     }
 
     public async Task<bool> IsVisibleAsync(int id, Role? viewer)
@@ -253,7 +253,7 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         return new HabitatTypeAppendResult(HabitatTypeAppendStatus.Added, existingTypes.Concat(habitatTypes).ToList());
     }
 
-    public async Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+    public async Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
         Role submitter)
     {
         var status = submitter == Role.Admin ? AnimalStatus.Approved : AnimalStatus.Pending;
@@ -261,6 +261,13 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await using var connection = new MySqlConnection(_connectionString);
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
+
+        var duplicate = await FindScientificNameDuplicateAsync(connection, transaction, request.ScientificName);
+        if (duplicate is not null)
+        {
+            await transaction.RollbackAsync();
+            return new AnimalCreateResult(AnimalCreateStatus.DuplicateScientificName, null, duplicate);
+        }
 
         var id = await connection.ExecuteScalarAsync<int>(
             """
@@ -290,7 +297,7 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
 
         await transaction.CommitAsync();
-        return (await GetByIdAsync(id, Role.Admin))!;
+        return new AnimalCreateResult(AnimalCreateStatus.Created, (await GetByIdAsync(id, Role.Admin))!);
     }
 
     public async Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
@@ -300,17 +307,17 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
 
-        var status = await connection.QuerySingleOrDefaultAsync<string>(
-            "SELECT status FROM animals WHERE id = @Id FOR UPDATE",
+        var existingAnimal = await connection.QuerySingleOrDefaultAsync<Animal>(
+            "SELECT id, scientific_name AS ScientificName, status FROM animals WHERE id = @Id FOR UPDATE",
             new { Id = id },
             transaction);
-        if (status is null)
+        if (existingAnimal is null)
         {
             await transaction.RollbackAsync();
             return new AnimalWriteResult(AnimalWriteStatus.NotFound, null);
         }
 
-        if (editor == Role.Tester && status != AnimalStatus.Pending)
+        if (editor == Role.Tester && existingAnimal.Status != AnimalStatus.Pending)
         {
             await transaction.RollbackAsync();
             return new AnimalWriteResult(AnimalWriteStatus.Forbidden, null);
@@ -328,6 +335,17 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         {
             await transaction.RollbackAsync();
             return new AnimalWriteResult(AnimalWriteStatus.PhotosChanged, null);
+        }
+
+        if (!string.Equals(existingAnimal.ScientificName?.Trim(), request.ScientificName?.Trim(),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            var duplicate = await FindScientificNameDuplicateAsync(connection, transaction, request.ScientificName, id);
+            if (duplicate is not null)
+            {
+                await transaction.RollbackAsync();
+                return new AnimalWriteResult(AnimalWriteStatus.DuplicateScientificName, null, duplicate);
+            }
         }
 
         foreach (var image in images.Where(image => image.Id != 0))
@@ -408,6 +426,21 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         return new AnimalWriteResult(
             AnimalWriteStatus.Updated,
             await GetByIdAsync(id, Role.Admin));
+    }
+
+    private static async Task<ScientificNameDuplicate?> FindScientificNameDuplicateAsync(MySqlConnection connection,
+        MySqlTransaction transaction, string? scientificName, int? excludedAnimalId = null)
+    {
+        if (string.IsNullOrWhiteSpace(scientificName))
+        {
+            return null;
+        }
+
+        var matches = await connection.QueryAsync<ScientificNameDuplicate>(
+            "SELECT id AS Id, common_name AS CommonName, scientific_name AS ScientificName, status AS Status " +
+            "FROM animals WHERE scientific_name IS NOT NULL AND TRIM(scientific_name) <> ''",
+            transaction: transaction);
+        return ScientificNameDuplicateMatcher.Find(scientificName, matches, excludedAnimalId);
     }
 
     public async Task<IReadOnlyList<Animal>> GetPendingAsync()

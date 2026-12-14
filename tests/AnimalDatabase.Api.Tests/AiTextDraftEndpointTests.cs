@@ -152,7 +152,7 @@ public class AiTextDraftEndpointTests
         var drafts = new TestAiTextDrafts
         {
             Response = new AiTextDraftResponse("A profile.", "A fact.", "Okapi", "Okapia johnstoni", [], false,
-                null, ["The profile has 1 sentences instead of 3."])
+                null, ["The profile has 1 sentences instead of 3."], "Mild", "Nocturnal", "High", false)
         };
         using var factory = new ApiFactory(aiTextDrafts: drafts);
         using var client = factory.CreateClient();
@@ -166,6 +166,10 @@ public class AiTextDraftEndpointTests
         Assert.Equal("A fact.", root.GetProperty("funFact").GetString());
         Assert.Equal("Okapi", root.GetProperty("commonName").GetString());
         Assert.Equal("Okapia johnstoni", root.GetProperty("scientificName").GetString());
+        Assert.Equal("Mild", root.GetProperty("dangerLevel").GetString());
+        Assert.Equal("Nocturnal", root.GetProperty("activityPattern").GetString());
+        Assert.Equal("High", root.GetProperty("skittishness").GetString());
+        Assert.False(root.GetProperty("handlingOk").GetBoolean());
         Assert.False(root.GetProperty("noGoodSources").GetBoolean());
         Assert.Null(root.GetProperty("message").GetString());
         Assert.Equal("The profile has 1 sentences instead of 3.",

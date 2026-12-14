@@ -10,4 +10,8 @@ public sealed record AiTextDraftResponse(
     IReadOnlyList<AiTextDraftSource> Sources,
     bool NoGoodSources,
     string? Message,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    string? DangerLevel,
+    string? ActivityPattern,
+    string? Skittishness,
+    bool? HandlingOk);

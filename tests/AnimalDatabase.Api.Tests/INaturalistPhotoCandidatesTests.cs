@@ -331,7 +331,8 @@ public class INaturalistPhotoCandidatesTests
             throw new NotImplementedException();
         public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
             throw new NotImplementedException();
-        public Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter) =>
+        public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter) =>
             throw new NotImplementedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
             IReadOnlyList<AnimalImage> images, Role editor) => throw new NotImplementedException();

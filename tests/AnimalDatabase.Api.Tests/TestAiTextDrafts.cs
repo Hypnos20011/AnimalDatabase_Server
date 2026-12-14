@@ -15,7 +15,11 @@ internal sealed class TestAiTextDrafts : IAiTextDrafts
         [],
         true,
         "Couldn't find good scientific sources for this animal, so no draft was written.",
-        []);
+        [],
+        null,
+        null,
+        null,
+        null);
 
     public Task<AiTextDraftResponse> DraftAsync(AiTextDraftRequest request,
         CancellationToken cancellationToken = default)

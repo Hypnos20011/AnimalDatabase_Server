@@ -163,7 +163,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
             Role? viewer, int? excludedAnimalId = null) =>
             Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
-        public Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter) =>
+        public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter) =>
             throw new NotSupportedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
             IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();

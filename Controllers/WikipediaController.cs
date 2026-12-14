@@ -74,7 +74,7 @@ public class WikipediaController : ControllerBase
                     datasets = [];
                 }
 
-                var lowQualityAnAgeFallback = TrustedDatasetMerger.Apply(result, datasets);
+                TrustedDatasetMerger.Apply(result, datasets);
                 var existingSourceFacts = result.FactSources.Select(source => source.Fact)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var missingLength = result.LengthMmMin is null && result.LengthMmMax is null;
@@ -90,7 +90,6 @@ public class WikipediaController : ControllerBase
                     }
                 }
 
-                TrustedDatasetMerger.ApplyLowQualityAnAgeFallback(result, lowQualityAnAgeFallback);
             }
 
             if (_iucnStatusService.TokenConfigured)

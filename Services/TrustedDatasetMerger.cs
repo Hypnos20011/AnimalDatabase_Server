@@ -10,7 +10,7 @@ public static class TrustedDatasetMerger
         "total", "head_body", "snout_vent", "carapace", "standard", "fork"
     };
 
-    public static TraitDatasetMatch? Apply(WikipediaImportResult result, IReadOnlyList<TraitDatasetMatch> datasets)
+    public static void Apply(WikipediaImportResult result, IReadOnlyList<TraitDatasetMatch> datasets)
     {
         result.FactSources = [];
         AddWikipediaSourceIfPresent(result, "length", result.LengthMmMin, result.LengthMmMax);
@@ -20,7 +20,8 @@ public static class TrustedDatasetMerger
 
         ApplyLength(result, datasets);
         ApplyWeight(result, datasets);
-        return FindLifespanFallback(result, datasets);
+        var fallback = FindLifespanFallback(result, datasets);
+        ApplyLowQualityAnAgeFallback(result, fallback);
     }
 
     public static void ApplyLowQualityAnAgeFallback(WikipediaImportResult result, TraitDatasetMatch? dataset)

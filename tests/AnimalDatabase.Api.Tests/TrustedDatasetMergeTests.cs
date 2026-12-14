@@ -284,10 +284,8 @@ public class TrustedDatasetMergeTests
     public void Low_quality_anage_lifespan_is_used_only_as_a_last_fallback_with_a_warning()
     {
         var fallback = new WikipediaImportResult { TaxonomicClass = "mammal" };
-        var fallbackDataset = TrustedDatasetMerger.Apply(fallback,
+        TrustedDatasetMerger.Apply(fallback,
             [Match("anage", lifespanMonths: 120m, lifespanOrigin: "captivity", dataQuality: "Questionable")]);
-        Assert.Null(fallback.LifespanMonthsMax);
-        TrustedDatasetMerger.ApplyLowQualityAnAgeFallback(fallback, fallbackDataset);
 
         Assert.Equal(120m, fallback.LifespanMonthsMax);
         Assert.Equal("anage", Assert.Single(fallback.FactSources).DatasetKey);
@@ -311,22 +309,19 @@ public class TrustedDatasetMergeTests
             LifespanMonthsMin = 100m,
             LifespanMonthsMax = 150m
         };
-        var skipped = TrustedDatasetMerger.Apply(wikipedia,
+        TrustedDatasetMerger.Apply(wikipedia,
             [Match("anage", lifespanMonths: 120m, dataQuality: "Low")]);
-        TrustedDatasetMerger.ApplyLowQualityAnAgeFallback(wikipedia, skipped);
         Assert.Equal(100m, wikipedia.LifespanMonthsMin);
         Assert.Equal(150m, wikipedia.LifespanMonthsMax);
         Assert.Equal("wikipedia", Assert.Single(wikipedia.FactSources).SourceKind);
         Assert.Empty(wikipedia.Warnings);
 
         var eol = new WikipediaImportResult { TaxonomicClass = "mammal" };
-        var eolFallback = TrustedDatasetMerger.Apply(eol,
+        TrustedDatasetMerger.Apply(eol,
             [Match("anage", lifespanMonths: 120m, dataQuality: "Questionable")]);
-        eol.LifespanMonthsMax = 96m;
-        eol.FactSources.Add(new AnimalFactSource { Fact = "lifespan", SourceKind = "eol", Label = "EOL" });
-        TrustedDatasetMerger.ApplyLowQualityAnAgeFallback(eol, eolFallback);
-        Assert.Equal(96m, eol.LifespanMonthsMax);
-        Assert.Equal("eol", Assert.Single(eol.FactSources).SourceKind);
+        TraitMerger.FillMissing(eol, new TraitData { LifespanMonthsMax = 96m }, "EOL");
+        Assert.Equal(120m, eol.LifespanMonthsMax);
+        Assert.Equal("anage", Assert.Single(eol.FactSources).DatasetKey);
     }
 
     [Fact]

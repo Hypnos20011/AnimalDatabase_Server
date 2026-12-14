@@ -9,6 +9,8 @@ public interface IAnimalRepository
 
     Task<Animal?> GetByIdAsync(int id, Role? viewer);
 
+    Task<IReadOnlyList<string>> GetEndemicPlacesAsync();
+
     Task<bool> IsVisibleAsync(int id, Role? viewer);
 
     Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer);

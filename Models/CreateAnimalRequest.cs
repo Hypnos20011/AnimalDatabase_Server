@@ -8,6 +8,10 @@ public class CreateAnimalRequest : IValidatableObject
 {
     public const int MaxImagesPerAnimal = 10;
     private string? _iucnStatus;
+    private string? _dangerLevel;
+    private string? _activityPattern;
+    private string? _skittishness;
+    private string? _rangeKind;
 
     [Required] [MaxLength(120)] public string CommonName { get; set; } = string.Empty;
 
@@ -69,6 +73,32 @@ public class CreateAnimalRequest : IValidatableObject
 
     [MaxLength(255)] public string? RangeRegion { get; set; }
 
+    public string? DangerLevel
+    {
+        get => _dangerLevel;
+        set => _dangerLevel = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    public string? ActivityPattern
+    {
+        get => _activityPattern;
+        set => _activityPattern = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    public string? Skittishness
+    {
+        get => _skittishness;
+        set => _skittishness = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    public bool? HandlingOk { get; set; }
+
+    public string? RangeKind
+    {
+        get => _rangeKind;
+        set => _rangeKind = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
     public List<string> UnknownFacts { get; set; } = new();
 
     [MaxLength(20000)] public string? Profile { get; set; }
@@ -94,6 +124,38 @@ public class CreateAnimalRequest : IValidatableObject
         var isTester = validationContext.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor accessor
                        && accessor.HttpContext?.Items.TryGetValue(RequireRoleAttribute.RoleItemKey, out var role) == true
                        && role is Role.Tester;
+
+        if (!isTester)
+        {
+            if (DangerLevel is not null && !GameFactCatalog.IsDangerLevelAllowed(DangerLevel))
+            {
+                yield return new ValidationResult(
+                    $"Danger level must be one of: {string.Join(", ", GameFactCatalog.DangerLevels)}.",
+                    [nameof(DangerLevel)]);
+            }
+
+            if (ActivityPattern is not null && !GameFactCatalog.IsActivityPatternAllowed(ActivityPattern))
+            {
+                yield return new ValidationResult(
+                    $"Activity pattern must be one of: {string.Join(", ", GameFactCatalog.ActivityPatterns)}.",
+                    [nameof(ActivityPattern)]);
+            }
+
+            if (Skittishness is not null && !GameFactCatalog.IsSkittishnessAllowed(Skittishness))
+            {
+                yield return new ValidationResult(
+                    $"Skittishness must be one of: {string.Join(", ", GameFactCatalog.SkittishnessLevels)}.",
+                    [nameof(Skittishness)]);
+            }
+        }
+
+        if (RangeKind is not null && !RangeKindCatalog.IsAllowed(RangeKind))
+        {
+            yield return new ValidationResult(
+                $"Range kind must be one of: {string.Join(", ", RangeKindCatalog.Allowed)}.",
+                [nameof(RangeKind)]);
+        }
+
         if (Images is null)
         {
             yield return new ValidationResult("Photos must be provided as an array.", [nameof(Images)]);
@@ -131,7 +193,22 @@ public class CreateAnimalRequest : IValidatableObject
             yield return new ValidationResult("Habitat types must not contain duplicates.", [nameof(HabitatTypes)]);
         }
 
-        if (string.IsNullOrWhiteSpace(RangeRegion))
+        if (RangeKind == RangeKindCatalog.EndemicTo)
+        {
+            RangeRegion = EndemicRangeNormalizer.Normalize(RangeRegion);
+            if (string.IsNullOrWhiteSpace(RangeRegion))
+            {
+                yield return new ValidationResult(
+                    "Range / region is required when the range kind is endemic to.", [nameof(RangeRegion)]);
+            }
+            else if (RangeRegion.Length > RangeKindCatalog.MaxEndemicRangeLength)
+            {
+                yield return new ValidationResult(
+                    "An endemic range must be 120 characters or fewer; write just the place.",
+                    [nameof(RangeRegion)]);
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(RangeRegion))
         {
             yield return new ValidationResult("Range / region is required.", [nameof(RangeRegion)]);
         }
@@ -242,5 +319,33 @@ public class CreateAnimalRequest : IValidatableObject
                     $"{range.Label}: the minimum can't be larger than the maximum.", [range.Member]);
             }
         }
+    }
+
+    public string? ApplyRangeKind(string? storedRangeKind = null, bool isCreate = false)
+    {
+        if (string.IsNullOrWhiteSpace(RangeRegion))
+        {
+            RangeKind = null;
+            return null;
+        }
+
+        RangeKind ??= isCreate
+            ? RangeKindCatalog.FoundIn
+            : RangeKindCatalog.ToJson(storedRangeKind) ?? RangeKindCatalog.FoundIn;
+
+        if (RangeKind != RangeKindCatalog.EndemicTo)
+        {
+            return null;
+        }
+
+        RangeRegion = EndemicRangeNormalizer.Normalize(RangeRegion);
+        if (string.IsNullOrWhiteSpace(RangeRegion))
+        {
+            return "Range / region is required when the range kind is endemic to.";
+        }
+
+        return RangeRegion.Length > RangeKindCatalog.MaxEndemicRangeLength
+            ? "An endemic range must be 120 characters or fewer; write just the place."
+            : null;
     }
 }

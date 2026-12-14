@@ -44,7 +44,8 @@ public class AnimalWorkflowEndpointTests
                      "lengthMmMin", "lengthMmMax", "wingspanMmMin", "wingspanMmMax",
                      "legSpanMmMin", "legSpanMmMax", "heightMmMin", "heightMmMax", "weightGramsMin",
                      "weightGramsMax", "lifespanMonthsMin", "lifespanMonthsMax", "iucnStatus", "iucnTaxonId",
-                     "habitat", "habitatTypes", "rangeRegion", "rangeAreas", "unknownFacts",
+                     "habitat", "habitatTypes", "rangeRegion", "rangeAreas", "unknownFacts", "dangerLevel",
+                     "activityPattern", "skittishness", "handlingOk", "rangeKind", "isEndemic", "endemicTo",
                      "profile", "sourceUrl", "thumbnailUrl", "thumbnailFocusX", "thumbnailFocusY", "thumbnail",
                      "status", "submittedBy", "reviewedAt", "reviewNote"
                  })
@@ -54,6 +55,15 @@ public class AnimalWorkflowEndpointTests
 
         Assert.False(animal.TryGetProperty("rangeCountries", out _));
         Assert.Null(typeof(Animal).GetProperty("RangeCountries"));
+        Assert.Null(typeof(CreateAnimalRequest).GetProperty("RangeCountries"));
+        Assert.False(animal.TryGetProperty("rangeKindStorage", out _));
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("dangerLevel").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("activityPattern").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("skittishness").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("handlingOk").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("rangeKind").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("isEndemic").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("endemicTo").ValueKind);
         Assert.Equal("iucn-red-list", animal.GetProperty("iucnStatusSource").GetString());
         Assert.Equal(2021, animal.GetProperty("iucnAssessmentYear").GetInt32());
         Assert.Equal("2026-2", animal.GetProperty("iucnRedListVersion").GetString());
@@ -65,6 +75,352 @@ public class AnimalWorkflowEndpointTests
         using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
         Assert.False(detailDocument.RootElement.TryGetProperty("rangeCountries", out _));
+    }
+
+    [Fact]
+    public async Task Admin_create_returns_normalized_endemic_range_and_game_facts()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new
+            {
+                commonName = "Island bird",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeAreas = new[] { "africa" },
+                rangeRegion = "  madagascar  ",
+                rangeKind = RangeKindCatalog.EndemicTo,
+                dangerLevel = "Mild",
+                activityPattern = "Nocturnal",
+                skittishness = "High",
+                handlingOk = true
+            }));
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var animal = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("Madagascar", animal.GetProperty("rangeRegion").GetString());
+        Assert.Equal(RangeKindCatalog.EndemicTo, animal.GetProperty("rangeKind").GetString());
+        Assert.True(animal.GetProperty("isEndemic").GetBoolean());
+        Assert.Equal("Madagascar", animal.GetProperty("endemicTo").GetString());
+        Assert.Equal("Mild", animal.GetProperty("dangerLevel").GetString());
+        Assert.Equal("Nocturnal", animal.GetProperty("activityPattern").GetString());
+        Assert.Equal("High", animal.GetProperty("skittishness").GetString());
+        Assert.True(animal.GetProperty("handlingOk").GetBoolean());
+
+        var id = animal.GetProperty("id").GetInt32();
+        using var detailResponse = await client.GetAsync($"/api/animals/{id}");
+        using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+        Assert.Equal(RangeKindCatalog.EndemicTo, detailDocument.RootElement.GetProperty("rangeKind").GetString());
+        Assert.Equal("Madagascar", detailDocument.RootElement.GetProperty("endemicTo").GetString());
+        Assert.Equal("Mild", detailDocument.RootElement.GetProperty("dangerLevel").GetString());
+    }
+
+    [Fact]
+    public async Task Admin_create_defaults_to_found_in_and_ignores_legacy_endemic_fields()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            JsonContent.Create(new
+            {
+                commonName = "Range animal",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeAreas = new[] { "africa" },
+                rangeRegion = "Africa",
+                isEndemic = true,
+                endemicTo = "Client supplied value"
+            }));
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var animal = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(RangeKindCatalog.FoundIn, animal.GetProperty("rangeKind").GetString());
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("dangerLevel").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("activityPattern").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("skittishness").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("handlingOk").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("isEndemic").ValueKind);
+        Assert.Equal(JsonValueKind.Null, animal.GetProperty("endemicTo").ValueKind);
+    }
+
+    [Fact]
+    public async Task Admin_update_preserves_an_omitted_range_kind_and_normalizes_the_new_place()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(18, AnimalStatus.Approved);
+        repository.Animals[18].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[18].RangeRegion = "Lord Howe Island";
+        repository.Animals[18].DangerLevel = "Mild";
+        repository.Animals[18].ActivityPattern = "Diurnal";
+        repository.Animals[18].Skittishness = "Low";
+        repository.Animals[18].HandlingOk = false;
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/18", ApiFactory.TestKey,
+            JsonContent.Create(new
+            {
+                commonName = "Island bird",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = "  kingston   ISLAND "
+            }));
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var animal = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(RangeKindCatalog.EndemicTo, animal.GetProperty("rangeKind").GetString());
+        Assert.Equal("Kingston Island", animal.GetProperty("rangeRegion").GetString());
+        Assert.True(animal.GetProperty("isEndemic").GetBoolean());
+        Assert.Equal("Kingston Island", animal.GetProperty("endemicTo").GetString());
+
+        const string foundInRange = "Western coasts of Central and South America, including the Galápagos Islands";
+        using var foundInRequest = CreateRequest(HttpMethod.Put, "/api/animals/18", ApiFactory.TestKey,
+            JsonContent.Create(new
+            {
+                commonName = "Island bird",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = foundInRange,
+                rangeKind = RangeKindCatalog.FoundIn
+            }));
+        using var foundInResponse = await client.SendAsync(foundInRequest);
+        using var foundInDocument = JsonDocument.Parse(await foundInResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, foundInResponse.StatusCode);
+        Assert.Equal(foundInRange, foundInDocument.RootElement.GetProperty("rangeRegion").GetString());
+        Assert.Equal(JsonValueKind.Null, foundInDocument.RootElement.GetProperty("isEndemic").ValueKind);
+        Assert.Equal(JsonValueKind.Null, foundInDocument.RootElement.GetProperty("endemicTo").ValueKind);
+        Assert.Equal(JsonValueKind.Null, foundInDocument.RootElement.GetProperty("dangerLevel").ValueKind);
+
+        var longFoundInRange = new string('x', 200);
+        using var longFoundInRequest = CreateRequest(HttpMethod.Put, "/api/animals/18", ApiFactory.TestKey,
+            JsonContent.Create(new
+            {
+                commonName = "Island bird",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = longFoundInRange,
+                rangeKind = RangeKindCatalog.FoundIn
+            }));
+        using var longFoundInResponse = await client.SendAsync(longFoundInRequest);
+        using var longFoundInDocument = JsonDocument.Parse(await longFoundInResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, longFoundInResponse.StatusCode);
+        Assert.Equal(longFoundInRange, longFoundInDocument.RootElement.GetProperty("rangeRegion").GetString());
+    }
+
+    [Fact]
+    public async Task Tester_create_and_update_ignore_game_values_while_range_kind_remains_editable()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(19, AnimalStatus.Pending, "tester");
+        var existing = repository.Animals[19];
+        existing.RangeKind = RangeKindCatalog.EndemicTo;
+        existing.RangeRegion = "Lord Howe Island";
+        existing.DangerLevel = "Mild";
+        existing.ActivityPattern = "Diurnal";
+        existing.Skittishness = "Low";
+        existing.HandlingOk = false;
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var createRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            JsonContent.Create(new
+            {
+                commonName = "Tester animal",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = "Lord Howe Island",
+                rangeKind = RangeKindCatalog.EndemicTo,
+                dangerLevel = "not-a-value",
+                activityPattern = "not-a-value",
+                skittishness = "not-a-value",
+                handlingOk = true
+            }));
+
+        using var createResponse = await client.SendAsync(createRequest);
+        using var createdDocument = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        Assert.Equal(JsonValueKind.Null, createdDocument.RootElement.GetProperty("dangerLevel").ValueKind);
+        Assert.Equal(JsonValueKind.Null, createdDocument.RootElement.GetProperty("activityPattern").ValueKind);
+        Assert.Equal(JsonValueKind.Null, createdDocument.RootElement.GetProperty("skittishness").ValueKind);
+        Assert.Equal(JsonValueKind.Null, createdDocument.RootElement.GetProperty("handlingOk").ValueKind);
+
+        using var endemicKindRequest = CreateRequest(HttpMethod.Put, "/api/animals/19", ApiFactory.TesterKey,
+            JsonContent.Create(new
+            {
+                commonName = "Tester animal updated",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = "south  island",
+                rangeKind = RangeKindCatalog.EndemicTo,
+                dangerLevel = "Dangerous",
+                activityPattern = "Nocturnal",
+                skittishness = "High",
+                handlingOk = true
+            }));
+
+        using var endemicKindResponse = await client.SendAsync(endemicKindRequest);
+        using var endemicKindDocument = JsonDocument.Parse(await endemicKindResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, endemicKindResponse.StatusCode);
+        Assert.Equal(RangeKindCatalog.EndemicTo, endemicKindDocument.RootElement.GetProperty("rangeKind").GetString());
+        Assert.Equal("South Island", endemicKindDocument.RootElement.GetProperty("rangeRegion").GetString());
+        Assert.Equal("Mild", endemicKindDocument.RootElement.GetProperty("dangerLevel").GetString());
+
+        using var omittedKindRequest = CreateRequest(HttpMethod.Put, "/api/animals/19", ApiFactory.TesterKey,
+            JsonContent.Create(new
+            {
+                commonName = "Tester animal updated",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = "north  island",
+                dangerLevel = "Dangerous",
+                activityPattern = "Nocturnal",
+                skittishness = "High",
+                handlingOk = true
+            }));
+        using var omittedKindResponse = await client.SendAsync(omittedKindRequest);
+        using var omittedKindDocument = JsonDocument.Parse(await omittedKindResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, omittedKindResponse.StatusCode);
+        Assert.Equal(RangeKindCatalog.EndemicTo,
+            omittedKindDocument.RootElement.GetProperty("rangeKind").GetString());
+        Assert.Equal("Mild", omittedKindDocument.RootElement.GetProperty("dangerLevel").GetString());
+
+        using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/19", ApiFactory.TesterKey,
+            JsonContent.Create(new
+            {
+                commonName = "Tester animal updated",
+                iucnStatus = IucnStatusCatalog.LeastConcern,
+                habitatTypes = new[] { "forest" },
+                rangeRegion = "north  island",
+                rangeKind = RangeKindCatalog.FoundIn,
+                dangerLevel = "Dangerous",
+                activityPattern = "Nocturnal",
+                skittishness = "High",
+                handlingOk = true
+            }));
+
+        using var updateResponse = await client.SendAsync(updateRequest);
+        using var updatedDocument = JsonDocument.Parse(await updateResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+        Assert.Equal(RangeKindCatalog.FoundIn, updatedDocument.RootElement.GetProperty("rangeKind").GetString());
+        Assert.Equal(JsonValueKind.Null, updatedDocument.RootElement.GetProperty("isEndemic").ValueKind);
+        Assert.Equal("Mild", updatedDocument.RootElement.GetProperty("dangerLevel").GetString());
+        Assert.Equal("Diurnal", updatedDocument.RootElement.GetProperty("activityPattern").GetString());
+        Assert.Equal("Low", updatedDocument.RootElement.GetProperty("skittishness").GetString());
+        Assert.False(updatedDocument.RootElement.GetProperty("handlingOk").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Admin_cannot_write_invalid_game_fact_or_range_kind_values()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        var invalidBodies = new object[]
+        {
+            new { dangerLevel = "harmless" },
+            new { activityPattern = "cathemeral" },
+            new { skittishness = "high" },
+            new { rangeKind = "endemic_to" },
+            new { handlingOk = "yes" }
+        };
+        repository.AddAnimal(20, AnimalStatus.Approved);
+
+        foreach (var invalidFields in invalidBodies)
+        {
+            var body = new Dictionary<string, object?>
+            {
+                ["commonName"] = "Invalid animal",
+                ["iucnStatus"] = IucnStatusCatalog.LeastConcern,
+                ["habitatTypes"] = new[] { "forest" },
+                ["rangeAreas"] = new[] { "africa" },
+                ["rangeRegion"] = "Africa"
+            };
+            foreach (var property in invalidFields.GetType().GetProperties())
+            {
+                body[JsonNamingPolicy.CamelCase.ConvertName(property.Name)] = property.GetValue(invalidFields);
+            }
+
+            using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+                JsonContent.Create(body));
+            using var response = await client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+            using var updateRequest = CreateRequest(HttpMethod.Put, "/api/animals/20", ApiFactory.TestKey,
+                JsonContent.Create(body));
+            using var updateResponse = await client.SendAsync(updateRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+        }
+
+        Assert.Empty(repository.CreateRequests);
+        Assert.Empty(repository.UpdateRequests);
+    }
+
+    [Fact]
+    public async Task Endemic_place_suggestions_are_admin_only_sorted_distinct_and_not_cached()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        repository.Animals[1].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[1].RangeRegion = "Zanzibar";
+        repository.AddAnimal(2, AnimalStatus.Pending);
+        repository.Animals[2].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[2].RangeRegion = "Madagascar";
+        repository.AddAnimal(3, AnimalStatus.Rejected);
+        repository.Animals[3].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[3].RangeRegion = "Zanzibar";
+        repository.AddAnimal(4, AnimalStatus.Approved);
+        repository.Animals[4].RangeKind = RangeKindCatalog.FoundIn;
+        repository.Animals[4].RangeRegion = "Not an endemic place";
+        repository.AddAnimal(5, AnimalStatus.Approved);
+        repository.Animals[5].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[5].RangeRegion = "São Tomé";
+        repository.AddAnimal(6, AnimalStatus.Approved);
+        repository.Animals[6].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[6].RangeRegion = "";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var anonymousResponse = await client.GetAsync("/api/form-options/endemic-places");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
+
+        using var request = CreateRequest(HttpMethod.Get, "/api/form-options/endemic-places", ApiFactory.TestKey);
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal(new[] { "Madagascar", "São Tomé", "Zanzibar" },
+            document.RootElement.EnumerateArray().Select(place => place.GetString()).ToArray());
+
+        using var optionsResponse = await client.GetAsync("/api/form-options");
+        using var optionsDocument = JsonDocument.Parse(await optionsResponse.Content.ReadAsStringAsync());
+        Assert.False(optionsDocument.RootElement.TryGetProperty("endemicPlaces", out _));
+        Assert.False(optionsDocument.RootElement.TryGetProperty("rangeCountries", out _));
+    }
+
+    [Fact]
+    public async Task Endemic_place_suggestions_return_an_empty_array_without_endemic_animals()
+    {
+        using var host = new TestHost(new FakeAnimalRepository());
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Get, "/api/form-options/endemic-places", ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(document.RootElement.EnumerateArray());
     }
 
     [Fact]
@@ -2184,6 +2540,19 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(animal);
         }
 
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync()
+        {
+            IReadOnlyList<string> places = Animals.Values
+                .Where(animal => animal.RangeKind == RangeKindCatalog.EndemicTo
+                                 && AnimalVisibility.StatusesFor(Role.Admin).Contains(animal.Status)
+                                 && !string.IsNullOrWhiteSpace(animal.RangeRegion))
+                .Select(animal => animal.RangeRegion!)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(place => place, StringComparer.Ordinal)
+                .ToArray();
+            return Task.FromResult(places);
+        }
+
         public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
             Task.FromResult(FindVisible(id, viewer) is not null);
 
@@ -2247,6 +2616,11 @@ public class AnimalWorkflowEndpointTests
                 HabitatTypes = request.HabitatTypes.ToList(),
                 Habitat = request.Habitat,
                 RangeRegion = request.RangeRegion,
+                DangerLevel = request.DangerLevel,
+                ActivityPattern = request.ActivityPattern,
+                Skittishness = request.Skittishness,
+                HandlingOk = request.HandlingOk,
+                RangeKind = request.RangeKind,
                 RangeAreas = request.RangeAreas.ToList(),
                 UnknownFacts = request.UnknownFacts.ToList(),
                 LengthMmMin = request.LengthMmMin,
@@ -2302,6 +2676,11 @@ public class AnimalWorkflowEndpointTests
             animal.CommonName = request.CommonName;
             animal.Habitat = request.Habitat;
             animal.RangeRegion = request.RangeRegion;
+            animal.DangerLevel = request.DangerLevel;
+            animal.ActivityPattern = request.ActivityPattern;
+            animal.Skittishness = request.Skittishness;
+            animal.HandlingOk = request.HandlingOk;
+            animal.RangeKind = request.RangeKind;
             animal.RangeAreas = request.RangeAreas.ToList();
             animal.UnknownFacts = request.UnknownFacts.ToList();
             var iucnInputsChanged = animal.IucnStatus != request.IucnStatus ||

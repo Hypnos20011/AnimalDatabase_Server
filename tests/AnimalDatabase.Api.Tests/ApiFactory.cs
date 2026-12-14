@@ -154,6 +154,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     {
         public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
         public Task<Animal?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<Animal?>(null);
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
         public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
         public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
             Task.FromResult<IReadOnlyList<AnimalImage>>([]);

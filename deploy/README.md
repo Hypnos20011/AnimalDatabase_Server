@@ -368,6 +368,7 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/iucn_red_list.sql`            | Adds IUCN status source, assessment and version columns               |
 | `Database/animal_wingspan.sql`          | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                  |
 | `Database/animal_leg_span.sql`          | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
+| `Database/game_fields.sql`              | Adds nullable game facts and the public range kind                    |
 | `Database/image_media.sql`              | Adds the URL-keyed image conversion and storage metadata table        |
 | `Database/image_licenses.sql`           | Adds `animal_images.license_name` and `license_url`                   |
 | `Database/image_openverse_id.sql`       | Adds `animal_images.openverse_id`                                     |
@@ -418,6 +419,16 @@ the API starts; the old API ignores the added columns. Deploy this API with `red
 clear them, so hard-refresh after the UI deploy. Rollback: before the UI, redeploy the previous API and leave the
 columns; after the UI, roll back the UI then the API. Dropping columns is optional only after a fresh backup and Leo's
 explicit approval, never as rollback.
+**Game fields:** Run `Database/game_fields.sql` locally first. Apply it to the live database only after a backup and
+Leo's explicit approval, and before the new API starts. Verify that `SHOW COLUMNS FROM animals LIKE 'danger_level'` and
+the equivalent checks for `activity_pattern`, `skittishness`, `handling_ok` and `range_kind` show five nullable columns. Verify
+`SELECT range_kind, COUNT(*) FROM animals GROUP BY range_kind`; animals with a range should be `found_in`, animals
+without a range should remain `NULL`, and there should not yet be any `endemic_to` rows. The migration leaves the four
+game facts `NULL` and does not change range text. After deploying this API, confirm `/api/animals/{id}` returns the four
+game facts as `null`, `rangeKind` as `foundIn`, and `isEndemic` and `endemicTo` as `null`. Deploy 24b and hard-refresh
+before anyone edits an animal; a cached old UI save can clear game values after they are filled, but a PUT without
+`rangeKind` keeps the stored kind. There is no backfill. For rollback, redeploy the previous API and leave the columns;
+drops are optional only after a fresh backup and Leo's explicit approval, never as rollback.
 Run `Database/animal_habitat_types.sql` locally first; on the live database, run it only after a backup and Leo's
 explicit approval, and before deploying this API. The old `animals.habitat_type` column remains unused and will be
 dropped later. Habitat-type edits made between running this script and deploying this API are not copied. Verify that

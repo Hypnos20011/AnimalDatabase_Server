@@ -32,7 +32,8 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         " a.iucn_status_source, a.iucn_assessment_id, a.iucn_assessment_year, a.iucn_red_list_version," +
         " a.unknown_facts AS unknown_facts_json," +
         " a.habitat," +
-        " a.range_region," +
+        " a.range_region, a.danger_level, a.activity_pattern, a.skittishness, a.handling_ok," +
+        " a.range_kind AS range_kind_storage," +
         " a.profile," +
         "a.source_url, " +
         "a.status, a.submitted_by, a.reviewed_at, a.review_note, " +
@@ -90,6 +91,21 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await LoadRangeAreasAsync(connection, [animal]);
         SetThumbnail(animal);
         return animal;
+    }
+
+    public async Task<IReadOnlyList<string>> GetEndemicPlacesAsync()
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        var places = await connection.QueryAsync<string>(
+            "SELECT range_region FROM animals " +
+            "WHERE range_kind = @RangeKind AND status IN @Statuses " +
+            "AND range_region IS NOT NULL AND TRIM(range_region) <> ''",
+            new
+            {
+                RangeKind = RangeKindCatalog.ToStorage(RangeKindCatalog.EndemicTo),
+                Statuses = AnimalVisibility.StatusesFor(Role.Admin)
+            });
+        return places.Distinct(StringComparer.Ordinal).OrderBy(place => place, StringComparer.Ordinal).ToArray();
     }
 
     public async Task<bool> IsVisibleAsync(int id, Role? viewer)
@@ -253,14 +269,16 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
                 length_mm_min, length_mm_max, wingspan_mm_min, wingspan_mm_max, leg_span_mm_min, leg_span_mm_max,
                 height_mm_min, height_mm_max,
                 weight_grams_min, weight_grams_max, lifespan_months_min, lifespan_months_max,
-                iucn_status, iucn_taxon_id, habitat, range_region, profile, source_url,
+                iucn_status, iucn_taxon_id, habitat, range_region, danger_level, activity_pattern, skittishness,
+                handling_ok, range_kind, profile, source_url,
                 status, submitted_by, reviewed_at)
             VALUES (
                 @CommonName, @ScientificName, @Family, @TaxonomicClass, @UnknownFactsJson,
                 @LengthMmMin, @LengthMmMax, @WingspanMmMin, @WingspanMmMax, @LegSpanMmMin, @LegSpanMmMax,
                 @HeightMmMin, @HeightMmMax,
                 @WeightGramsMin, @WeightGramsMax, @LifespanMonthsMin, @LifespanMonthsMax,
-                @IucnStatus, @IucnTaxonId, @Habitat, @RangeRegion, @Profile, @SourceUrl,
+                @IucnStatus, @IucnTaxonId, @Habitat, @RangeRegion, @DangerLevel, @ActivityPattern, @Skittishness,
+                @HandlingOk, @RangeKindStorage, @Profile, @SourceUrl,
                 @Status, @SubmittedBy, NULL);
             SELECT LAST_INSERT_ID();
             """,
@@ -358,6 +376,11 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
                 unknown_facts = @UnknownFactsJson,
                 habitat = COALESCE(@Habitat, habitat),
                 range_region = @RangeRegion,
+                danger_level = @DangerLevel,
+                activity_pattern = @ActivityPattern,
+                skittishness = @Skittishness,
+                handling_ok = @HandlingOk,
+                range_kind = @RangeKindStorage,
                 profile = @Profile,
                 source_url = @SourceUrl
             WHERE id = @Id;
@@ -499,6 +522,14 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
             : null);
         parameters.Add("Habitat", request.Habitat);
         parameters.Add("RangeRegion", request.RangeRegion);
+        parameters.Add("DangerLevel", request.DangerLevel);
+        parameters.Add("ActivityPattern", request.ActivityPattern);
+        parameters.Add("Skittishness", request.Skittishness);
+        parameters.Add("HandlingOk", request.HandlingOk);
+        var rangeKind = request.RangeKind ?? (string.IsNullOrWhiteSpace(request.RangeRegion)
+            ? null
+            : RangeKindCatalog.FoundIn);
+        parameters.Add("RangeKindStorage", RangeKindCatalog.ToStorage(rangeKind));
         parameters.Add("Profile", request.Profile);
         parameters.Add("SourceUrl", request.SourceUrl);
         return parameters;

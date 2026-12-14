@@ -775,6 +775,7 @@ public class CommonsPhotoCandidatesTests
 
         public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => throw new NotSupportedException();
         public Task<Animal?> GetByIdAsync(int id, Role? viewer) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => throw new NotSupportedException();
         public Task<bool> IsVisibleAsync(int id, Role? viewer) => throw new NotSupportedException();
         public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
             throw new NotSupportedException();

@@ -20,7 +20,8 @@ Extract archives before running the importer. The `--input-dir` folder contains 
 
 The FishBase and SeaLifeBase downloads are both named `species.parquet`; rename each file to its expected name after
 downloading. The AnAge, AmphiBIO, and other archives are processed from their extracted input files, not from the
-archives themselves.
+archives themselves. These are local, offline importer inputs only; no reference text files are copied to or loaded by
+the API.
 
 ## Run
 

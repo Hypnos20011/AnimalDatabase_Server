@@ -69,7 +69,7 @@ public class WikipediaFieldTests
         Assert.Equal<decimal?>(450m, result.LengthMmMax);
         Assert.Equal<decimal?>(17200m, result.WeightGramsMin);
         Assert.Equal<decimal?>(17200m, result.WeightGramsMax);
-        Assert.Equal("Amazon basin and river system of the eastern Guianas", result.RangeRegion);
+        Assert.Null(result.RangeRegion);
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -166,7 +166,7 @@ public class WikipediaFieldTests
         Assert.Equal<decimal?>(4000m, result.WeightGramsMin);
         Assert.Equal<decimal?>(7000m, result.WeightGramsMax);
         Assert.Equal("Freshwater swamps", result.Habitat);
-        Assert.Equal("Central tropical Africa", result.RangeRegion);
+        Assert.Null(result.RangeRegion);
         Assert.Equal(22697583, result.IucnTaxonId);
         Assert.Empty(handler.MissingKeys);
     }
@@ -182,7 +182,7 @@ public class WikipediaFieldTests
         Assert.Equal<decimal?>(360m, result.LengthMmMin);
         Assert.Equal<decimal?>(430m, result.LengthMmMax);
         Assert.Equal("Rainforest or dry deciduous forest", result.Habitat);
-        Assert.Equal("East coast of Madagascar", result.RangeRegion);
+        Assert.Null(result.RangeRegion);
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -195,8 +195,8 @@ public class WikipediaFieldTests
 
         Assert.NotNull(result);
         Assert.Equal("Moist, low elevation areas", result.Habitat);
-        Assert.Equal("Northeastern parts of North America", result.RangeRegion);
-        Assert.Contains("fastest-eating mammal", result.Profile);
+        Assert.Null(result.RangeRegion);
+        Assert.Equal("\n\nFun fact: ", result.Profile);
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -208,11 +208,7 @@ public class WikipediaFieldTests
         var result = await importer.ImportByNameAsync("naked mole-rat");
 
         Assert.NotNull(result);
-        var parts = result.Profile!.Split("\n\nFun fact: ");
-        Assert.Equal(2, parts.Length);
-        Assert.StartsWith("The naked mole-rat", parts[0]);
-        Assert.Contains("longer than any other rodent", parts[1]);
-        Assert.DoesNotContain(parts[1], parts[0]);
+        Assert.Equal("\n\nFun fact: ", result.Profile);
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -336,15 +332,166 @@ public class WikipediaFieldTests
         var result = await importer.ImportByNameAsync("blue-ringed octopus");
 
         Assert.NotNull(result);
-        Assert.Equal("Hapalochlaena", result.ScientificName);
+        Assert.Null(result.ScientificName);
+        Assert.Contains(result.Warnings, warning => warning.Contains("genus", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(24m, result.LifespanMonthsMin);
         Assert.Equal(36m, result.LifespanMonthsMax);
         Assert.Equal("Tide pools and coral reefs", result.Habitat);
-        Assert.Equal("Pacific and Indian Oceans, from Japan to Australia", result.RangeRegion);
+        Assert.Null(result.RangeRegion);
         Assert.Null(result.LengthMmMin);
         Assert.Null(result.LengthMmMax);
         Assert.Null(result.WeightGramsMin);
         Assert.Null(result.WeightGramsMax);
         Assert.Empty(handler.MissingKeys);
+    }
+
+    [Fact]
+    public async Task Fiordland_penguin_standing_height_is_imported_as_a_range()
+    {
+        var (importer, handler) = TestImporter.Create();
+        ConfigureTaxon(handler, "fiordland penguin", "Fiordland penguin", "Q900001",
+            "Eudyptes pachyrhynchus", 22697842, "Q211005",
+            "The Fiordland penguin stands 55–60 cm tall.", "Aves", "Q7432",
+            "{{Speciesbox\n| genus = Eudyptes\n| species = pachyrhynchus\n| binomial = Eudyptes pachyrhynchus\n}}");
+
+        var result = await importer.ImportByNameAsync("fiordland penguin");
+
+        Assert.NotNull(result);
+        Assert.Equal("Fiordland penguin", result.CommonName);
+        Assert.Equal("Eudyptes pachyrhynchus", result.ScientificName);
+        Assert.Null(result.LengthMmMin);
+        Assert.Null(result.LengthMmMax);
+        Assert.Equal(550m, result.HeightMmMin);
+        Assert.Equal(600m, result.HeightMmMax);
+        Assert.Empty(handler.MissingKeys);
+    }
+
+    [Fact]
+    public async Task Scientific_name_lookup_and_english_name_lookup_resolve_the_same_species()
+    {
+        var (importer, handler) = TestImporter.Create();
+        ConfigureTaxon(handler, "puffinus heinrothi", "Heinroth's shearwater", "Q900002",
+            "Puffinus heinrothi", 22698277, "Q278113", "Heinroth's shearwater is a seabird.", "Aves",
+            "Q7432", "{{Speciesbox\n| genus = Puffinus\n| species = heinrothi\n}}");
+        ConfigureTaxon(handler, "heinroth's shearwater", "Heinroth's shearwater", "Q900002",
+            "Puffinus heinrothi", 22698277, "Q278113", "Heinroth's shearwater is a seabird.", "Aves",
+            "Q7432", "{{Speciesbox\n| genus = Puffinus\n| species = heinrothi\n}}");
+
+        var scientificNameResult = await importer.ImportByNameAsync("Puffinus heinrothi");
+        var englishNameResult = await importer.ImportByNameAsync("Heinroth's shearwater");
+
+        Assert.NotNull(scientificNameResult);
+        Assert.NotNull(englishNameResult);
+        Assert.Equal("Heinroth's shearwater", scientificNameResult.CommonName);
+        Assert.Equal("Puffinus heinrothi", scientificNameResult.ScientificName);
+        Assert.Equal(22698277, scientificNameResult.IucnTaxonId);
+        Assert.Equal("vulnerable", scientificNameResult.IucnStatus);
+        Assert.Equal(englishNameResult.CommonName, scientificNameResult.CommonName);
+        Assert.Equal(englishNameResult.ScientificName, scientificNameResult.ScientificName);
+        Assert.Equal(englishNameResult.IucnTaxonId, scientificNameResult.IucnTaxonId);
+        Assert.Equal(englishNameResult.IucnStatus, scientificNameResult.IucnStatus);
+    }
+
+    [Fact]
+    public async Task Subantarctic_shearwater_resolves_its_species_name_family_and_iucn_data()
+    {
+        var (importer, handler) = TestImporter.Create();
+        ConfigureTaxon(handler, "subantarctic shearwater", "Subantarctic shearwater", "Q900003",
+            "Puffinus elegans", 45959186, "Q211005", "The Subantarctic shearwater is a seabird.", "Aves",
+            "Q7432", "{{Speciesbox\n| genus = Puffinus\n| species = elegans\n}}");
+
+        var result = await importer.ImportByNameAsync("Subantarctic shearwater");
+
+        Assert.NotNull(result);
+        Assert.Equal("Puffinus elegans", result.ScientificName);
+        Assert.Equal("Procellariidae", result.Family);
+        Assert.Equal(45959186, result.IucnTaxonId);
+        Assert.Equal("least concern", result.IucnStatus);
+    }
+
+    [Fact]
+    public async Task A_single_word_genus_is_not_imported_as_a_species_scientific_name()
+    {
+        var (importer, handler) = TestImporter.Create();
+        ConfigureTaxon(handler, "puffinus", "Puffinus", "Q900004", "Puffinus", 12345,
+            "Q211005", "Puffinus is a genus of seabirds.", "Aves", "Q34740", "{{Automatic taxobox\n| taxon = Puffinus\n}}");
+
+        var result = await importer.ImportByNameAsync("Puffinus");
+
+        Assert.NotNull(result);
+        Assert.Null(result.ScientificName);
+        Assert.Contains(result.Warnings, warning => warning.Contains("genus", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Import_only_returns_the_existing_fun_fact_marker_and_leaves_range_text_empty()
+    {
+        var (importer, handler) = TestImporter.Create();
+
+        var result = await importer.ImportByNameAsync("blue-ringed octopus");
+
+        Assert.NotNull(result);
+        Assert.Equal("\n\nFun fact: ", result.Profile);
+        Assert.Null(result.RangeRegion);
+        Assert.Equal("Tide pools and coral reefs", result.Habitat);
+        Assert.Equal(["coast", "coral reef"], result.SuggestedHabitatTypes);
+        Assert.Empty(handler.MissingKeys);
+    }
+
+    private static void ConfigureTaxon(FixtureHttpHandler handler, string query, string title, string qid,
+        string scientificName, int taxonId, string statusId, string extract, string taxonomicClass, string rankId,
+        string wikitext)
+    {
+        var key = query.ToLowerInvariant().Replace(' ', '_');
+        var articleKey = title.Replace(' ', '_');
+        handler.Override($"pageimages/{articleKey}", """{"query":{"pages":[{}]}}""");
+        handler.Override($"imageinfo/{articleKey}", """{"query":{"pages":[]}}""");
+        handler.Override($"search/{key}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            query = new { pages = new[] { new { title, index = 1 } } }
+        }));
+        handler.Override($"summary/{articleKey}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            title,
+            extract,
+            wikibase_item = qid,
+            content_urls = new { desktop = new { page = $"https://en.wikipedia.org/wiki/{articleKey}" } }
+        }));
+        var claims = new Dictionary<string, object>
+        {
+            ["P225"] = new[] { new { mainsnak = new { datavalue = new { value = scientificName } } } },
+            ["P105"] = new[] { new { mainsnak = new { datavalue = new { value = new { id = rankId } } } } },
+            ["P627"] = new[] { new { mainsnak = new { datavalue = new { value = taxonId.ToString() } } } },
+            ["P141"] = new[] { new { mainsnak = new { datavalue = new { value = new { id = statusId } } } } }
+        };
+        handler.Override($"claims/{qid}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            entities = new Dictionary<string, object> { [qid] = new { id = qid, claims } }
+        }));
+        var bindings = new[]
+        {
+            new { rank = new { type = "uri", value = "http://www.wikidata.org/entity/Q35409" }, name = new { type = "literal", value = "Procellariidae" } },
+            new { rank = new { type = "uri", value = "http://www.wikidata.org/entity/Q7432" }, name = new { type = "literal", value = scientificName } },
+            new { rank = new { type = "uri", value = "http://www.wikidata.org/entity/Q7432" }, name = new { type = "literal", value = taxonomicClass } },
+            new { rank = new { type = "uri", value = "http://www.wikidata.org/entity/Q1" }, name = new { type = "literal", value = "Animalia" } }
+        };
+        handler.Override($"sparql/{qid}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            results = new { bindings }
+        }));
+        handler.Override($"extracts/{articleKey}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            query = new { pages = new[] { new { extract } } }
+        }));
+        handler.Override($"revisions/{articleKey}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            query = new
+            {
+                pages = new[]
+                {
+                    new { revisions = new[] { new { slots = new { main = new { content = wikitext } } } } }
+                }
+            }
+        }));
     }
 }

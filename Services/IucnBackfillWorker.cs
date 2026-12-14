@@ -187,13 +187,24 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
                 status.Updated++;
                 break;
             case IucnRefreshOutcome.NoTaxonId:
-                status.NoTaxonId++;
-                AddProblem(status, new IucnBackfillProblem
+                var unmatched = new IucnBackfillProblem
                 {
                     AnimalId = animal.Id,
                     ScientificName = animal.ScientificName,
                     Reason = result.ProblemReason ?? "No matching IUCN taxon was found"
-                });
+                };
+                if (string.Equals(animal.IucnStatus?.Trim(), IucnStatusCatalog.NotEvaluated,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    status.NotEvaluatedSkipped++;
+                    AddNotEvaluatedSkipped(status, unmatched);
+                }
+                else
+                {
+                    status.NoTaxonId++;
+                    AddUnmatched(status, unmatched);
+                }
+
                 break;
             case IucnRefreshOutcome.NotAssessed:
                 status.NotAssessed++;
@@ -246,6 +257,30 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
         }
     }
 
+    private static void AddUnmatched(IucnBackfillStatus status, IucnBackfillProblem problem)
+    {
+        if (status.Unmatched.Count < MaximumDetails)
+        {
+            status.Unmatched.Add(problem);
+        }
+        else
+        {
+            status.UnmatchedTruncated = true;
+        }
+    }
+
+    private static void AddNotEvaluatedSkipped(IucnBackfillStatus status, IucnBackfillProblem problem)
+    {
+        if (status.NotEvaluatedSkippedAnimals.Count < MaximumDetails)
+        {
+            status.NotEvaluatedSkippedAnimals.Add(problem);
+        }
+        else
+        {
+            status.NotEvaluatedSkippedTruncated = true;
+        }
+    }
+
     private static IucnBackfillStatus CloneStatus(IucnBackfillStatus status, bool tokenConfigured) => new()
     {
         Status = status.Status,
@@ -258,11 +293,14 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
         StatusChanged = status.StatusChanged,
         ResolvedTaxonIds = status.ResolvedTaxonIds,
         NoTaxonId = status.NoTaxonId,
+        NotEvaluatedSkipped = status.NotEvaluatedSkipped,
         NotAssessed = status.NotAssessed,
         Unmapped = status.Unmapped,
         Failed = status.Failed,
         StopReason = status.StopReason,
         ChangesTruncated = status.ChangesTruncated,
+        UnmatchedTruncated = status.UnmatchedTruncated,
+        NotEvaluatedSkippedTruncated = status.NotEvaluatedSkippedTruncated,
         ProblemsTruncated = status.ProblemsTruncated,
         Changes = status.Changes.Select(change => new IucnBackfillChange
         {
@@ -272,6 +310,8 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
             To = change.To,
             AssessmentYear = change.AssessmentYear
         }).ToList(),
+        Unmatched = status.Unmatched.Select(CloneProblem).ToList(),
+        NotEvaluatedSkippedAnimals = status.NotEvaluatedSkippedAnimals.Select(CloneProblem).ToList(),
         Problems = status.Problems.Select(problem => new IucnBackfillProblem
         {
             AnimalId = problem.AnimalId,
@@ -279,5 +319,13 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
             Reason = problem.Reason,
             CategoryCode = problem.CategoryCode
         }).ToList()
+    };
+
+    private static IucnBackfillProblem CloneProblem(IucnBackfillProblem problem) => new()
+    {
+        AnimalId = problem.AnimalId,
+        ScientificName = problem.ScientificName,
+        Reason = problem.Reason,
+        CategoryCode = problem.CategoryCode
     };
 }

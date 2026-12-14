@@ -92,6 +92,41 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(JsonValueKind.Null, created.GetProperty("iucnRedListVersion").ValueKind);
     }
 
+    [Fact]
+    public async Task Create_refreshes_iucn_before_returning_the_saved_animal()
+    {
+        var repository = new FakeAnimalRepository();
+        var service = new TestIucnStatusService { TokenConfigured = true };
+        var refreshedIds = new List<int>();
+        service.Refresh = (id, _, _) =>
+        {
+            refreshedIds.Add(id);
+            var animal = repository.Animals[id];
+            animal.IucnTaxonId = 15951;
+            animal.IucnStatusSource = "iucn-red-list";
+            animal.IucnAssessmentYear = 2024;
+            animal.IucnAssessmentId = 702;
+            animal.IucnRedListVersion = "2026-2";
+            return Task.FromResult(new IucnRefreshResult(IucnRefreshOutcome.Updated));
+        };
+        using var host = new TestHost(repository, iucnStatusService: service);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            AnimalRequestContent("least concern", omitIucnStatus: false));
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var id = document.RootElement.GetProperty("id").GetInt32();
+        Assert.Equal([id], refreshedIds);
+        Assert.Equal("iucn-red-list", document.RootElement.GetProperty("iucnStatusSource").GetString());
+        Assert.Equal(2024, document.RootElement.GetProperty("iucnAssessmentYear").GetInt32());
+        Assert.Equal("2026-2", document.RootElement.GetProperty("iucnRedListVersion").GetString());
+        Assert.Equal($"https://www.iucnredlist.org/species/{document.RootElement.GetProperty("iucnTaxonId").GetInt32()}/702",
+            document.RootElement.GetProperty("iucnAssessmentUrl").GetString());
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
@@ -2004,7 +2039,7 @@ public class AnimalWorkflowEndpointTests
 
         public TestHost(FakeAnimalRepository repository, ISearchRepository? searchRepository = null,
             IMediaQueue? mediaQueue = null, IImageCreditLookup? imageCreditLookup = null,
-            IIucnRefreshQueue? iucnRefreshQueue = null)
+            IIucnRefreshQueue? iucnRefreshQueue = null, IIucnStatusService? iucnStatusService = null)
         {
             _parent = new ApiFactory();
             _factory = _parent.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -2028,6 +2063,11 @@ public class AnimalWorkflowEndpointTests
                 if (iucnRefreshQueue is not null)
                 {
                     services.AddSingleton(iucnRefreshQueue);
+                }
+
+                if (iucnStatusService is not null)
+                {
+                    services.AddSingleton(iucnStatusService);
                 }
             }));
         }

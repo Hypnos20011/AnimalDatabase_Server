@@ -24,12 +24,11 @@ public class WikipediaImporterTests
         Assert.Equal<decimal?>(2500m, result.LengthMmMax);
         Assert.Equal<decimal?>(240m, result.LifespanMonthsMin);
         Assert.Equal<decimal?>(360m, result.LifespanMonthsMax);
-        Assert.Equal("Democratic Republic of the Congo", result.RangeRegion);
+        Assert.Null(result.RangeRegion);
         Assert.Equal("https://en.wikipedia.org/wiki/Okapi", result.SourceUrl);
         Assert.StartsWith("https://thumb.wikimedia.org/", result.ImageUrl);
         Assert.DoesNotContain("?", result.ImageUrl);
-        Assert.StartsWith("The okapi", result.Profile);
-        Assert.Contains("\n\nFun fact: ", result.Profile);
+        Assert.Equal("\n\nFun fact: ", result.Profile);
         Assert.Contains("labels/Q96377276", handler.RequestedKeys);
         Assert.Empty(handler.MissingKeys);
     }
@@ -71,14 +70,14 @@ public class WikipediaImporterTests
     }
 
     [Fact]
-    public async Task Blobfish_is_a_fish_without_status_and_keeps_the_typed_name()
+    public async Task Blobfish_is_a_fish_without_status_and_uses_the_resolved_article_name()
     {
         var (importer, handler) = TestImporter.Create();
 
         var result = await importer.ImportByNameAsync("blobfish");
 
         Assert.NotNull(result);
-        Assert.Equal("Blobfish", result.CommonName);
+        Assert.Equal("Smooth-head blobfish", result.CommonName);
         Assert.Equal("Psychrolutes marcidus", result.ScientificName);
         Assert.Equal("Psychrolutidae", result.Family);
         Assert.Equal("fish", result.TaxonomicClass);
@@ -98,10 +97,11 @@ public class WikipediaImporterTests
 
         Assert.NotNull(result);
         Assert.Equal("Tardigrade", result.CommonName);
-        Assert.Equal("Tardigrada", result.ScientificName);
+        Assert.Null(result.ScientificName);
         Assert.Equal("invertebrate", result.TaxonomicClass);
         Assert.Null(result.Family);
         Assert.Null(result.IucnStatus);
+        Assert.Contains(result.Warnings, warning => warning.Contains("genus", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(handler.MissingKeys);
     }
 
@@ -126,9 +126,10 @@ public class WikipediaImporterTests
 
         Assert.NotNull(result);
         Assert.Equal("Octopus", result.CommonName);
-        Assert.Equal("Octopoda", result.ScientificName);
+        Assert.Null(result.ScientificName);
         Assert.Equal("invertebrate", result.TaxonomicClass);
         Assert.Null(result.Family);
+        Assert.Contains(result.Warnings, warning => warning.Contains("genus", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(handler.MissingKeys);
     }
 

@@ -342,7 +342,7 @@ internal static class WikipediaText
                 var match = matches[m];
                 var unit = match.Groups["u"].Value.ToLowerInvariant();
                 var type = UnitType(unit);
-                if (type != quantity)
+                if (type != quantity && !(quantity == Quantity.Height && type == Quantity.Length))
                 {
                     continue;
                 }
@@ -391,6 +391,14 @@ internal static class WikipediaText
                     }
 
                     if (!whole && ExcludedContext.IsMatch(text))
+                    {
+                        continue;
+                    }
+                }
+                else if (quantity == Quantity.Height)
+                {
+                    if (!HeightWords.IsMatch(context) ||
+                        Regex.IsMatch(context, @"\b(?:long|length|bodylength)\b", Ci))
                     {
                         continue;
                     }
@@ -456,7 +464,7 @@ internal static class WikipediaText
     {
         return quantity switch
         {
-            Quantity.Length => UnitConversion.RoundLengthMillimetres(value),
+            Quantity.Length or Quantity.Height => UnitConversion.RoundLengthMillimetres(value),
             Quantity.Weight => UnitConversion.RoundGrams(value),
             _ => UnitConversion.RoundMonths(value)
         };
@@ -472,7 +480,7 @@ internal static class WikipediaText
     {
         return quantity switch
         {
-            Quantity.Length => value is >= 0.5m and <= 40000m,
+            Quantity.Length or Quantity.Height => value is >= 0.5m and <= 40000m,
             Quantity.Weight => value is >= 0.5m and <= 9999999999.999m,
             _ => value is >= 0.1m and <= 3000m
         };
@@ -881,7 +889,7 @@ internal static class WikipediaText
             @"\{\{\s*(?:Speciesbox|Automatic[ _]taxobox|Taxobox|Subspeciesbox|Infraspeciesbox|Hybridbox)\b", Ci);
         if (!start.Success)
         {
-            return new Infobox(null, null, null, null, null);
+            return new Infobox(null, null, null, null, null, null);
         }
 
         var parameters = ReadTemplateParameters(wikitext, start.Index);
@@ -889,6 +897,12 @@ internal static class WikipediaText
         string? Get(string name)
         {
             return parameters.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+        }
+
+        var scientificName = NormalizeScientificName(Get("binomial") ?? Get("binomial_name") ?? Get("taxon"));
+        if (scientificName is null && Get("genus") is { } genus && Get("species") is { } species)
+        {
+            scientificName = NormalizeScientificName(species) ?? NormalizeScientificName($"{genus} {species}");
         }
 
         var statusRaw = Get("status");
@@ -930,8 +944,15 @@ internal static class WikipediaText
             string.IsNullOrEmpty(status) ? null : status,
             system,
             family,
+            scientificName,
             taxonomyStart,
             caption is null ? null : Regex.Replace(StripCitations(caption), @"\s+", " ").Trim());
+    }
+
+    private static string? NormalizeScientificName(string? value)
+    {
+        var cleaned = CleanPhrase(value);
+        return IucnScientificName.TryParse(cleaned, out _) ? cleaned : null;
     }
 
     internal static (string? Rank, string? Link, string? Parent) ReadTaxonomyTemplate(string wikitext)
@@ -1099,6 +1120,7 @@ internal static class WikipediaText
     internal enum Quantity
     {
         Length,
+        Height,
         Weight,
         Lifespan
     }
@@ -1109,6 +1131,7 @@ internal static class WikipediaText
         string? Status,
         string? StatusSystem,
         string? Family,
+        string? ScientificName,
         string? TaxonomyStart,
         string? RangeMapCaption);
 }

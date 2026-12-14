@@ -158,6 +158,36 @@ public class IucnBackfillWorkerTests
     }
 
     [Fact]
+    public async Task Backfill_separates_not_evaluated_animals_from_unmatched_animals()
+    {
+        var store = new FakeIucnBackfillStore();
+        store.Animals[1] = Animal(1);
+        store.Animals[1].IucnStatus = IucnStatusCatalog.NotEvaluated;
+        store.Animals[2] = Animal(2);
+        store.Animals[2].IucnStatus = IucnStatusCatalog.Endangered;
+        var service = new TestIucnStatusService
+        {
+            Refresh = (_, _, _) => Task.FromResult(new IucnRefreshResult(IucnRefreshOutcome.NoTaxonId))
+        };
+        var worker = CreateWorker(store, service);
+        await worker.StartAsync(CancellationToken.None);
+
+        Assert.True(worker.TryStart(false));
+        await worker.WaitForCompletionAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+        var status = await worker.GetStatusAsync(CancellationToken.None);
+        Assert.Equal(1, status.NoTaxonId);
+        Assert.Equal(1, status.NotEvaluatedSkipped);
+        Assert.Equal(2, status.Examined);
+        Assert.Equal(2, status.Unmatched.Single().AnimalId);
+        Assert.Equal(1, status.NotEvaluatedSkippedAnimals.Single().AnimalId);
+        Assert.Empty(status.Problems);
+        Assert.Equal(IucnStatusCatalog.NotEvaluated, store.Animals[1].IucnStatus);
+        Assert.Equal(IucnStatusCatalog.Endangered, store.Animals[2].IucnStatus);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Backfill_bounds_change_and_problem_details()
     {
         var store = new FakeIucnBackfillStore();

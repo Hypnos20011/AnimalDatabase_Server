@@ -375,8 +375,15 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/animal_range.sql`             | Adds ordered range area and country tables                            |
 | `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
 | `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
+| `Database/trusted_datasets.sql`         | Creates trusted trait dataset and species tables                      |
 | `Database/drop_is_domesticated.sql`     | Removes `animals.is_domesticated` after the API update and pre-check  |
 | `Database/drop_range_countries.sql`     | Removes the `animal_range_countries` table after the API update and a second backup |
+
+Run `Database/trusted_datasets.sql` locally first and confirm that it creates `trait_dataset` and
+`trait_dataset_species` without changing `animals`. After a database backup, apply this migration before deploying the
+API. This API version does not read the new tables; after deployment, run the offline importer and review its report and
+generated SQL before applying any dataset rows. See `tools/TraitDatasetImporter/README.md` for source URLs and the
+manual import procedure.
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and
 deploying this API version.

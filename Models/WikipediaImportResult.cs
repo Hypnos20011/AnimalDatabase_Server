@@ -29,4 +29,5 @@ public class WikipediaImportResult
     public string? LicenseUrl { get; set; }
     public string? SourceUrl { get; set; }
     public List<string> Warnings { get; set; } = new();
+    public List<AnimalFactSource> FactSources { get; set; } = new();
 }

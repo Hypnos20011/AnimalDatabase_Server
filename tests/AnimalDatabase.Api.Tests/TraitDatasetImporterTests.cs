@@ -37,6 +37,23 @@ public class TraitDatasetImporterTests
     }
 
     [Fact]
+    public async Task Treats_anage_measurements_that_round_to_zero_as_missing()
+    {
+        using var directory = new TemporaryDirectory();
+        var path = directory.File("small-anage.tsv");
+        await File.WriteAllTextAsync(path,
+            "Genus\tSpecies\tAdult weight (g)\tMaximum longevity (yrs)\tSpecimen origin\tData quality\tSample size\n" +
+            "Microtus\tminimus\t0.0004\t0.0001\tWild\tHigh\t1\n");
+
+        var row = Assert.Single(await ReadAll(TraitDatasetParsers.ReadAnAge(path)));
+
+        Assert.Null(row.MassGrams);
+        Assert.Null(row.MassKind);
+        Assert.Null(row.LifespanMonths);
+        Assert.Null(row.LifespanOrigin);
+    }
+
+    [Fact]
     public async Task Reads_combine_canonical_units_and_leaves_activity_unset()
     {
         using var directory = new TemporaryDirectory();
@@ -157,11 +174,13 @@ public class TraitDatasetImporterTests
             "Rana temporaria,Anura,55,18.5,7,1,0,0\n" +
             "Salamandra salamandra,Caudata,210,40,12,0,0,1\n" +
             "Caecilia tentaculata,Gymnophiona,0,0,0,1,1,0\n" +
-            "Ambystoma mexicanum,Caudata,230,0,15,0,0,0\n", Encoding.Latin1);
+            "Ambystoma mexicanum,Caudata,230,0,15,0,0,0\n" +
+            "Litoria caerulea,Anura,90,35,16,1,,\n" +
+            "Rana arvalis,Anura,40,12,5,,,\n", Encoding.Latin1);
 
         var rows = await ReadAll(TraitDatasetParsers.ReadAmphiBio(path));
 
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(6, rows.Count);
         Assert.Equal("snout_vent", rows[0].LengthKind);
         Assert.Equal("max", rows[0].MassKind);
         Assert.Equal(84m, rows[0].LifespanMonths);
@@ -174,6 +193,29 @@ public class TraitDatasetImporterTests
         Assert.Null(rows[2].ActivityPattern);
         Assert.Null(rows[3].MassGrams);
         Assert.Null(rows[3].ActivityPattern);
+        Assert.Equal("Diurnal", rows[4].ActivityPattern);
+        Assert.Null(rows[5].ActivityPattern);
+    }
+
+    [Theory]
+    [InlineData("fishbase")]
+    [InlineData("sealifebase")]
+    public async Task Treats_measurements_that_round_to_zero_as_missing(string datasetKey)
+    {
+        using var directory = new TemporaryDirectory();
+        var path = directory.File($"{datasetKey}.parquet");
+        await ParquetFixture.Write(path, ["Tiny"], ["values"], [123], [0.000001d], ["TL"], [0.0004d],
+            [0.0001d]);
+
+        var rows = await ReadAll(TraitDatasetParsers.ReadFishParquet(path, datasetKey));
+
+        var row = Assert.Single(rows);
+        Assert.Null(row.LengthMm);
+        Assert.Null(row.LengthKind);
+        Assert.Null(row.MassGrams);
+        Assert.Null(row.MassKind);
+        Assert.Null(row.LifespanMonths);
+        Assert.Null(row.LifespanOrigin);
     }
 
     [Fact]

@@ -19,6 +19,7 @@ builder.Services.AddSingleton<IAnimalRepository>(sp => sp.GetRequiredService<Ani
 builder.Services.AddSingleton<IHabitatTypeReviewRepository>(sp => sp.GetRequiredService<AnimalRepository>());
 builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();
+builder.Services.AddSingleton<ITraitDatasetStore, TraitDatasetStore>();
 builder.Services.AddSingleton<IImageMediaStore, ImageMediaStore>();
 builder.Services.AddSingleton<IImageLicenseBackfillStore, ImageLicenseBackfillStore>();
 builder.Services.AddOptions<IucnSettings>().Bind(builder.Configuration.GetSection(IucnSettings.SectionName));
@@ -90,11 +91,6 @@ if (mediaWorkerEnabled)
     builder.Services.AddHostedService<ImageMediaWorker>();
 }
 
-builder.Services.AddSingleton(new AnAgeSource(Path.Combine(AppContext.BaseDirectory, "Data", "Reference",
-    "anage_data.txt")));
-builder.Services.AddSingleton(new SeaLifeBaseSource(
-    Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "sealifebase_data.txt"),
-    Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "fishbase_data.txt")));
 builder.Services.AddHttpClient<WikipediaImporter>(client =>
 {
     client.DefaultRequestHeaders.UserAgent.ParseAdd(

@@ -376,14 +376,18 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
 | `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
 | `Database/trusted_datasets.sql`         | Creates trusted trait dataset and species tables                      |
+| `Database/animal_fact_sources.sql`      | Creates per-animal, per-fact source attribution rows                   |
 | `Database/drop_is_domesticated.sql`     | Removes `animals.is_domesticated` after the API update and pre-check  |
 | `Database/drop_range_countries.sql`     | Removes the `animal_range_countries` table after the API update and a second backup |
 
-Run `Database/trusted_datasets.sql` locally first and confirm that it creates `trait_dataset` and
-`trait_dataset_species` without changing `animals`. After a database backup, apply this migration before deploying the
-API. This API version does not read the new tables; after deployment, run the offline importer and review its report and
-generated SQL before applying any dataset rows. See `tools/TraitDatasetImporter/README.md` for source URLs and the
-manual import procedure.
+Run `Database/animal_fact_sources.sql` locally first and confirm that it creates only the child table, with a cascading
+foreign key to `animals` and no changes to existing columns. The trusted dataset tables from
+`Database/trusted_datasets.sql` must also exist; if they do not, run that 44a migration after a backup. Apply
+`Database/animal_fact_sources.sql` after a backup and before deploying this API. Existing animal records are not
+backfilled, and the API remains functional when the trusted dataset tables are empty. After deployment, re-run the
+offline importer for the corrected `amphibio` and `sealifebase` datasets with `--only`, review the report and generated
+SQL, then apply those dataset rows. See `tools/TraitDatasetImporter/README.md` for commands and the manual import
+procedure.
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and
 deploying this API version.

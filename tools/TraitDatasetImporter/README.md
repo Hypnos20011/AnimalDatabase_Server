@@ -35,6 +35,13 @@ The optional `--only` argument accepts one key: `anage`, `combine`, `avonet`, `a
 The optional `--animals-json` argument accepts a previously saved public `GET /api/animals` response; the importer never
 calls the live server and uses the file only to report per-class dataset coverage.
 
+To regenerate only the corrected AmphiBIO or SeaLifeBase rows, run one command for each dataset:
+
+```powershell
+dotnet run --project tools\TraitDatasetImporter\TraitDatasetImporter.csproj -- --input-dir C:\data\trusted-traits\input --output-dir C:\data\trusted-traits\output --only amphibio
+dotnet run --project tools\TraitDatasetImporter\TraitDatasetImporter.csproj -- --input-dir C:\data\trusted-traits\input --output-dir C:\data\trusted-traits\output --only sealifebase
+```
+
 The tool writes:
 
 - `trusted_datasets_import.sql`: UTF-8 SQL with `SET NAMES utf8mb4`, a separate transaction for each available dataset,
@@ -50,10 +57,12 @@ receives no package additions. See `RELEASE_NOTES.md` for the importer version a
 
 ## Apply the output
 
-The SQL is a manual operation. First take and verify a database backup. Apply `Database/trusted_datasets.sql` after the
-backup and before deploying the API branch; this migration only creates the two new tables, and this API version does
-not read them. Deploy the API. Then download and extract the source files, run the importer, and review the complete
-report and SQL locally, including every dataset's licence status and any skipped rows.
+The SQL is a manual operation. First take and verify a database backup. The 44a migration `Database/trusted_datasets.sql`
+must have created `trait_dataset` and `trait_dataset_species`; after a backup, apply
+`Database/animal_fact_sources.sql` before deploying the API branch. This API reads matching species rows by indexed
+name key and continues without trusted values if those tables are empty. Download and extract source files locally,
+run the importer with `--only amphibio` and `--only sealifebase` as needed, and review each report and generated SQL
+including licence status and skipped rows before applying it manually.
 
 Copy the reviewed SQL file to the server with `scp`, then verify the local and copied hashes match before execution:
 

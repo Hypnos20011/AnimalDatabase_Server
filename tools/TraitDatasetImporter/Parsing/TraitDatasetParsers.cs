@@ -55,12 +55,14 @@ internal static class TraitDatasetParsers
             var row = rows.Current;
             var mass = ParsePositive(Cell(row, weightColumn));
             var lifespan = ParsePositive(Cell(row, longevityColumn));
+            var massGrams = RoundPositive(mass, UnitConversion.GramsToGrams);
+            var lifespanMonths = RoundPositive(lifespan, UnitConversion.YearsToMonths);
             yield return new ParsedTraitRow(
                 ScientificName(Cell(row, genusColumn), Cell(row, speciesColumn)),
-                MassGrams: mass is null ? null : UnitConversion.GramsToGrams(mass.Value),
-                MassKind: mass is null ? null : "adult",
-                LifespanMonths: lifespan is null ? null : UnitConversion.YearsToMonths(lifespan.Value),
-                LifespanOrigin: lifespan is null ? null : MapAnAgeOrigin(Cell(row, originColumn)),
+                MassGrams: massGrams,
+                MassKind: massGrams is null ? null : "adult",
+                LifespanMonths: lifespanMonths,
+                LifespanOrigin: lifespanMonths is null ? null : MapAnAgeOrigin(Cell(row, originColumn)),
                 DataQuality: Cell(row, qualityColumn),
                 SampleSize: Cell(row, sampleSizeColumn));
         }
@@ -86,14 +88,17 @@ internal static class TraitDatasetParsers
             var length = ParsePositive(Cell(row, lengthColumn));
             var mass = ParsePositive(Cell(row, massColumn));
             var days = ParsePositive(Cell(row, lifespanColumn));
+            var lengthMm = RoundPositive(length, UnitConversion.MillimetresToMillimetres);
+            var massGrams = RoundPositive(mass, UnitConversion.GramsToGrams);
+            var lifespanMonths = RoundPositive(days, value => UnitConversion.RoundMonths(value / 30.4375m));
             yield return new ParsedTraitRow(
                 Cell(row, nameColumn),
-                LengthMm: length is null ? null : UnitConversion.MillimetresToMillimetres(length.Value),
-                LengthKind: length is null ? null : "head_body",
-                MassGrams: mass is null ? null : UnitConversion.GramsToGrams(mass.Value),
-                MassKind: mass is null ? null : "mean",
-                LifespanMonths: days is null ? null : UnitConversion.RoundMonths(days.Value / 30.4375m),
-                LifespanOrigin: days is null ? null : "unknown");
+                LengthMm: lengthMm,
+                LengthKind: lengthMm is null ? null : "head_body",
+                MassGrams: massGrams,
+                MassKind: massGrams is null ? null : "mean",
+                LifespanMonths: lifespanMonths,
+                LifespanOrigin: lifespanMonths is null ? null : "unknown");
         }
     }
 
@@ -133,10 +138,11 @@ internal static class TraitDatasetParsers
             {
                 var name = ExcelCell(reader, nameIndex);
                 var mass = ParsePositive(ExcelCell(reader, massIndex));
+                var massGrams = RoundPositive(mass, UnitConversion.GramsToGrams);
                 yield return new ParsedTraitRow(
                     name,
-                    MassGrams: mass is null ? null : UnitConversion.GramsToGrams(mass.Value),
-                    MassKind: mass is null ? null : "mean");
+                    MassGrams: massGrams,
+                    MassKind: massGrams is null ? null : "mean");
             }
 
             yield break;
@@ -169,14 +175,17 @@ internal static class TraitDatasetParsers
             var length = ParsePositive(Cell(row, lengthColumn));
             var mass = ParsePositive(Cell(row, massColumn));
             var lifespan = ParsePositive(Cell(row, lifespanColumn));
+            var lengthMm = RoundPositive(length, UnitConversion.MillimetresToMillimetres);
+            var massGrams = RoundPositive(mass, UnitConversion.GramsToGrams);
+            var lifespanMonths = RoundPositive(lifespan, UnitConversion.YearsToMonths);
             yield return new ParsedTraitRow(
                 Cell(row, nameColumn),
-                LengthMm: length is null ? null : UnitConversion.MillimetresToMillimetres(length.Value),
-                LengthKind: length is null ? null : MapAmphiBioLengthKind(Cell(row, orderColumn)),
-                MassGrams: mass is null ? null : UnitConversion.GramsToGrams(mass.Value),
-                MassKind: mass is null ? null : "max",
-                LifespanMonths: lifespan is null ? null : UnitConversion.YearsToMonths(lifespan.Value),
-                LifespanOrigin: lifespan is null ? null : "unknown",
+                LengthMm: lengthMm,
+                LengthKind: lengthMm is null ? null : MapAmphiBioLengthKind(Cell(row, orderColumn)),
+                MassGrams: massGrams,
+                MassKind: massGrams is null ? null : "max",
+                LifespanMonths: lifespanMonths,
+                LifespanOrigin: lifespanMonths is null ? null : "unknown",
                 ActivityPattern: MapAmphiBioActivity(
                     Cell(row, diurnalColumn), Cell(row, nocturnalColumn), Cell(row, crepuscularColumn)));
         }
@@ -224,20 +233,24 @@ internal static class TraitDatasetParsers
                 var totalLength = ParsePositive(ExcelCell(reader, totalLengthColumn));
                 var fallbackLength = ParsePositive(ExcelCell(reader, snoutVentLengthColumn));
                 var order = ExcelCell(reader, orderColumn);
-                var length = totalLength ?? fallbackLength;
-                var lengthKind = totalLength is not null
+                var totalLengthMm = RoundPositive(totalLength, UnitConversion.MillimetresToMillimetres);
+                var fallbackLengthMm = RoundPositive(fallbackLength, UnitConversion.MillimetresToMillimetres);
+                var lengthMm = totalLengthMm ?? fallbackLengthMm;
+                var lengthKind = totalLengthMm is not null
                     ? "total"
                     : IsOrder(order, "Testudines") ? "carapace" : "snout_vent";
                 var mass = ParsePositive(ExcelCell(reader, massColumn));
                 var longevity = ParsePositive(ExcelCell(reader, longevityColumn));
+                var massGrams = RoundPositive(mass, UnitConversion.GramsToGrams);
+                var lifespanMonths = RoundPositive(longevity, UnitConversion.YearsToMonths);
                 yield return new ParsedTraitRow(
                     ExcelCell(reader, nameColumn),
-                    LengthMm: length is null ? null : UnitConversion.MillimetresToMillimetres(length.Value),
-                    LengthKind: length is null ? null : lengthKind,
-                    MassGrams: mass is null ? null : UnitConversion.GramsToGrams(mass.Value),
-                    MassKind: mass is null ? null : "max",
-                    LifespanMonths: longevity is null ? null : UnitConversion.YearsToMonths(longevity.Value),
-                    LifespanOrigin: longevity is null ? null : "unknown",
+                    LengthMm: lengthMm,
+                    LengthKind: lengthMm is null ? null : lengthKind,
+                    MassGrams: massGrams,
+                    MassKind: massGrams is null ? null : "max",
+                    LifespanMonths: lifespanMonths,
+                    LifespanOrigin: lifespanMonths is null ? null : "unknown",
                     ActivityPattern: MapClearActivity(ExcelCell(reader, activityColumn)));
             }
 
@@ -278,15 +291,18 @@ internal static class TraitDatasetParsers
                 var mass = ParsePositive(ArrayCell(masses, rowIndex));
                 var lifespan = ParsePositive(ArrayCell(lifespans, rowIndex));
                 var lengthCode = ArrayCell(lengthTypes, rowIndex);
+                var lengthMm = RoundPositive(length, UnitConversion.CentimetresToMillimetres);
+                var massGrams = RoundPositive(mass, UnitConversion.GramsToGrams);
+                var lifespanMonths = RoundPositive(lifespan, UnitConversion.YearsToMonths);
                 yield return new ParsedTraitRow(
                     ScientificName(ArrayCell(genus, rowIndex), ArrayCell(species, rowIndex)),
                     ArrayCell(taxonIds, rowIndex),
-                    length is null ? null : UnitConversion.CentimetresToMillimetres(length.Value),
-                    length is null ? null : MapFishLengthKind(lengthCode),
-                    mass is null ? null : UnitConversion.GramsToGrams(mass.Value),
-                    mass is null ? null : "max",
-                    lifespan is null ? null : UnitConversion.YearsToMonths(lifespan.Value),
-                    lifespan is null ? null : "wild");
+                    lengthMm,
+                    lengthMm is null ? null : MapFishLengthKind(lengthCode),
+                    massGrams,
+                    massGrams is null ? null : "max",
+                    lifespanMonths,
+                    lifespanMonths is null ? null : "wild");
             }
         }
     }
@@ -337,6 +353,17 @@ internal static class TraitDatasetParsers
                    CultureInfo.InvariantCulture, out var value) && value > 0
             ? value
             : null;
+    }
+
+    private static decimal? RoundPositive(decimal? value, Func<decimal, decimal> round)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var rounded = round(value.Value);
+        return rounded > 0 ? rounded : null;
     }
 
     private static string? Cell(string[] row, int index) => index < row.Length ? row[index] : null;
@@ -405,6 +432,11 @@ internal static class TraitDatasetParsers
 
     private static bool? ParseBinary(string? value)
     {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
         if (decimal.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands,
                 CultureInfo.InvariantCulture, out var number))
         {

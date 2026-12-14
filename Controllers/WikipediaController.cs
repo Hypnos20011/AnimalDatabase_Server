@@ -1,3 +1,4 @@
+using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.RateLimiting;
 using AnimalDatabase.Api.Security;
@@ -11,23 +12,17 @@ namespace AnimalDatabase.Api.Controllers;
 [Route("api/wikipedia")]
 public class WikipediaController : ControllerBase
 {
-    private static readonly HashSet<string> MarineHabitatTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "ocean", "deep sea", "coral reef", "coast", "mangroves"
-    };
-    private readonly AnAgeSource _anAge;
     private readonly EolClient _eol;
     private readonly IIucnStatusService _iucnStatusService;
     private readonly WikipediaImporter _importer;
     private readonly ILogger<WikipediaController> _logger;
-    private readonly SeaLifeBaseSource _seaLifeBase;
+    private readonly ITraitDatasetStore _traitDatasetStore;
 
-    public WikipediaController(WikipediaImporter importer, AnAgeSource anAge, SeaLifeBaseSource seaLifeBase,
-        EolClient eol, IIucnStatusService iucnStatusService, ILogger<WikipediaController> logger)
+    public WikipediaController(WikipediaImporter importer, ITraitDatasetStore traitDatasetStore, EolClient eol,
+        IIucnStatusService iucnStatusService, ILogger<WikipediaController> logger)
     {
         _importer = importer;
-        _anAge = anAge;
-        _seaLifeBase = seaLifeBase;
+        _traitDatasetStore = traitDatasetStore;
         _eol = eol;
         _iucnStatusService = iucnStatusService;
         _logger = logger;
@@ -62,21 +57,26 @@ public class WikipediaController : ControllerBase
 
             if (result.ScientificName is not null)
             {
-                var traits = _anAge.Find(result.ScientificName);
-                if (traits is not null)
+                IReadOnlyList<TraitDatasetMatch> datasets;
+                try
                 {
-                    TraitMerger.FillMissing(result, traits, "AnAge");
+                    datasets = await _traitDatasetStore.FindByScientificNameAsync(result.ScientificName,
+                        cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogWarning("Trusted dataset lookup failed ({ExceptionType}); skipping trusted datasets",
+                        exception.GetType().Name);
+                    datasets = [];
                 }
 
-                if (ShouldUseSeaLifeBase(result))
-                {
-                    var seaTraits = _seaLifeBase.Find(result.ScientificName);
-                    if (seaTraits is not null)
-                    {
-                        TraitMerger.FillMissing(result, seaTraits, "FishBase/SeaLifeBase");
-                    }
-                }
-
+                var lowQualityAnAgeFallback = TrustedDatasetMerger.Apply(result, datasets);
+                var existingSourceFacts = result.FactSources.Select(source => source.Fact)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var missingLength = result.LengthMmMin is null && result.LengthMmMax is null;
                 var missingWeight = result.WeightGramsMin is null && result.WeightGramsMax is null;
                 var missingLifespan = result.LifespanMonthsMin is null && result.LifespanMonthsMax is null;
@@ -86,8 +86,11 @@ public class WikipediaController : ControllerBase
                     if (rangeText is not null)
                     {
                         TraitMerger.FillMissing(result, EolTextParser.Parse(rangeText), "EOL");
+                        TrustedDatasetMerger.AddEolSources(result, existingSourceFacts);
                     }
                 }
+
+                TrustedDatasetMerger.ApplyLowQualityAnAgeFallback(result, lowQualityAnAgeFallback);
             }
 
             if (_iucnStatusService.TokenConfigured)
@@ -129,21 +132,4 @@ public class WikipediaController : ControllerBase
         }
     }
 
-    internal static bool ShouldUseSeaLifeBase(WikipediaImportResult result)
-    {
-        if (string.Equals(result.TaxonomicClass, "fish", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (!string.Equals(result.TaxonomicClass, "invertebrate", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var habitatTypes = result.SuggestedHabitatTypes.Count > 0
-            ? result.SuggestedHabitatTypes
-            : HabitatTypeMapper.Suggest(result.Habitat);
-        return habitatTypes.Any(MarineHabitatTypes.Contains);
-    }
 }

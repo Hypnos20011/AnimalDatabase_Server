@@ -40,6 +40,20 @@ public class Animal
     public List<string> HabitatTypes { get; set; } = new();
     public List<string> RangeAreas { get; set; } = new();
     public string? RangeRegion { get; set; }
+    public string? DangerLevel { get; set; }
+    public string? ActivityPattern { get; set; }
+    public string? Skittishness { get; set; }
+    public bool? HandlingOk { get; set; }
+    public string? RangeKind { get; set; }
+    [JsonIgnore]
+    public string? RangeKindStorage
+    {
+        get => RangeKindCatalog.ToStorage(RangeKind);
+        set => RangeKind = RangeKindCatalog.ToJson(value);
+    }
+
+    public bool? IsEndemic => RangeKind == RangeKindCatalog.EndemicTo ? true : null;
+    public string? EndemicTo => RangeKind == RangeKindCatalog.EndemicTo ? RangeRegion : null;
     public List<string> UnknownFacts { get; set; } = new();
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }

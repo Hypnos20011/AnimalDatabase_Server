@@ -25,6 +25,11 @@ public class AnimalRepositoryMappingTests
             LifespanMonthsMin = 0.1m,
             LifespanMonthsMax = 99999.9m,
             IucnTaxonId = 22697583,
+            DangerLevel = "Venomous",
+            ActivityPattern = "Nocturnal",
+            Skittishness = "High",
+            HandlingOk = false,
+            RangeKind = RangeKindCatalog.EndemicTo,
             HabitatTypes = ["ocean", "freshwater"],
             UnknownFacts = ["weight"]
         };
@@ -44,6 +49,11 @@ public class AnimalRepositoryMappingTests
         Assert.Equal(request.LifespanMonthsMin, parameters.Get<decimal?>("LifespanMonthsMin"));
         Assert.Equal(request.LifespanMonthsMax, parameters.Get<decimal?>("LifespanMonthsMax"));
         Assert.Equal(request.IucnTaxonId, parameters.Get<int?>("IucnTaxonId"));
+        Assert.Equal(request.DangerLevel, parameters.Get<string?>("DangerLevel"));
+        Assert.Equal(request.ActivityPattern, parameters.Get<string?>("ActivityPattern"));
+        Assert.Equal(request.Skittishness, parameters.Get<string?>("Skittishness"));
+        Assert.Equal(request.HandlingOk, parameters.Get<bool?>("HandlingOk"));
+        Assert.Equal("endemic_to", parameters.Get<string?>("RangeKindStorage"));
         Assert.Equal("[\"weight\"]", parameters.Get<string?>("UnknownFactsJson"));
         Assert.DoesNotContain("HabitatType", parameters.ParameterNames);
         Assert.DoesNotContain("HabitatTypes", parameters.ParameterNames);
@@ -56,6 +66,34 @@ public class AnimalRepositoryMappingTests
 
         Assert.Null(parameters.Get<decimal?>("LegSpanMmMin"));
         Assert.Null(parameters.Get<decimal?>("LegSpanMmMax"));
+        Assert.Null(parameters.Get<string?>("RangeKindStorage"));
+        Assert.Null(parameters.Get<string?>("DangerLevel"));
+        Assert.Null(parameters.Get<string?>("ActivityPattern"));
+        Assert.Null(parameters.Get<string?>("Skittishness"));
+        Assert.Null(parameters.Get<bool?>("HandlingOk"));
+    }
+
+    [Fact]
+    public void Missing_range_kind_defaults_to_found_in_and_storage_tokens_map_back_to_json()
+    {
+        var parameters = AnimalRepository.ToParameters(new CreateAnimalRequest { RangeRegion = "Africa" });
+        var animal = new Animal { RangeKindStorage = "endemic_to", RangeRegion = "Lord Howe Island" };
+
+        Assert.Equal("found_in", parameters.Get<string?>("RangeKindStorage"));
+        Assert.Equal(RangeKindCatalog.EndemicTo, animal.RangeKind);
+        Assert.Equal(true, animal.IsEndemic);
+        Assert.Equal("Lord Howe Island", animal.EndemicTo);
+    }
+
+    [Theory]
+    [InlineData("found_in", RangeKindCatalog.FoundIn)]
+    [InlineData("endemic_to", RangeKindCatalog.EndemicTo)]
+    public void Stored_range_kind_tokens_map_to_json_values(string storageValue, string jsonValue)
+    {
+        var animal = new Animal { RangeKindStorage = storageValue };
+
+        Assert.Equal(jsonValue, animal.RangeKind);
+        Assert.Equal(storageValue, animal.RangeKindStorage);
     }
 
     [Fact]

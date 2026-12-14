@@ -64,6 +64,13 @@ public class AnimalsController : ControllerBase
     public async Task<ActionResult<Animal>> Create(CreateAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
+        var rangeKindError = request.ApplyRangeKind(isCreate: true);
+        if (rangeKindError is not null)
+        {
+            ModelState.AddModelError(nameof(request.RangeRegion), rangeKindError);
+            return ValidationProblem(ModelState);
+        }
+
         if (role == Role.Admin && request.RangeAreas.Count == 0)
         {
             ModelState.AddModelError(nameof(request.RangeAreas), "Choose at least one continent or ocean, or Worldwide.");
@@ -78,6 +85,10 @@ public class AnimalsController : ControllerBase
         if (role == Role.Tester)
         {
             request.RangeAreas = [];
+            request.DangerLevel = null;
+            request.ActivityPattern = null;
+            request.Skittishness = null;
+            request.HandlingOk = null;
         }
 
         var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));
@@ -117,6 +128,13 @@ public class AnimalsController : ControllerBase
             return NotFound();
         }
 
+        var rangeKindError = request.ApplyRangeKind(existingAnimal.RangeKind);
+        if (rangeKindError is not null)
+        {
+            ModelState.AddModelError(nameof(request.RangeRegion), rangeKindError);
+            return ValidationProblem(ModelState);
+        }
+
         var existingImages = await _repository.GetImagesByAnimalIdAsync(id, Role.Admin);
         if (request.Images.Any(image => AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
                                         && (image.FocusX is null || image.FocusY is null)))
@@ -127,6 +145,10 @@ public class AnimalsController : ControllerBase
         if (role == Role.Tester)
         {
             request.RangeAreas = existingAnimal.RangeAreas;
+            request.DangerLevel = existingAnimal.DangerLevel;
+            request.ActivityPattern = existingAnimal.ActivityPattern;
+            request.Skittishness = existingAnimal.Skittishness;
+            request.HandlingOk = existingAnimal.HandlingOk;
         }
 
         var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));

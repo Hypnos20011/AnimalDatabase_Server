@@ -325,6 +325,7 @@ public class INaturalistPhotoCandidatesTests
 
         public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => throw new NotImplementedException();
         public Task<Animal?> GetByIdAsync(int id, Role? viewer) => throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => throw new NotImplementedException();
         public Task<bool> IsVisibleAsync(int id, Role? viewer) => throw new NotImplementedException();
         public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
             throw new NotImplementedException();

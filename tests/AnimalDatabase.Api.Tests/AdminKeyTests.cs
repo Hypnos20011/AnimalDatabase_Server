@@ -238,6 +238,7 @@ public class AdminKeyTests
     [InlineData("POST", "/api/admin/image-licenses/backfill")]
     [InlineData("GET", "/api/admin/iucn/backfill")]
     [InlineData("POST", "/api/admin/iucn/backfill")]
+    [InlineData("GET", "/api/form-options/endemic-places")]
     public async Task Tester_key_is_forbidden_for_each_admin_only_endpoint(string method, string path)
     {
         using var factory = new ApiFactory();
@@ -323,6 +324,8 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(AdminHabitatTypesController)
                 && endpoint.Controller != typeof(ImageLookupController)
                 && endpoint.Controller != typeof(CommonsCandidatesController)
+                && !(endpoint.Controller == typeof(FormOptionsController)
+                     && endpoint.Action.Name == nameof(FormOptionsController.GetEndemicPlaces))
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();
 

@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\AnimalDatabase.Api.csproj" />
+    <ProjectReference Include="..\..\tools\TraitDatasetImporter\TraitDatasetImporter.csproj" />
   </ItemGroup>
 
   <ItemGroup>

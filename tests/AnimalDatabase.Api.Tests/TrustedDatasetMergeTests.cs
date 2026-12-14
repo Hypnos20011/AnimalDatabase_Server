@@ -123,6 +123,33 @@ public class TrustedDatasetMergeTests
         Assert.Equal("anage", Assert.Single(result.FactSources).DatasetKey);
     }
 
+    [Fact]
+    public void Anage_fennec_values_use_canonical_grams_and_months_when_no_higher_priority_row_exists()
+    {
+        var result = new WikipediaImportResult { TaxonomicClass = "mammal" };
+
+        TrustedDatasetMerger.Apply(result,
+        [
+            Match("anage", massGrams: 1250m, massKind: "adult", lifespanMonths: 195.6m,
+                lifespanOrigin: "wild", dataQuality: "High")
+        ]);
+
+        Assert.Equal(1250m, result.WeightGramsMax);
+        Assert.Equal(195.6m, result.LifespanMonthsMax);
+        Assert.Equal("adult", result.FactSources.Single(source => source.Fact == "weight").Detail);
+    }
+
+    [Fact]
+    public void Anage_naked_mole_rat_lifespan_uses_the_canonical_month_value()
+    {
+        var result = new WikipediaImportResult { TaxonomicClass = "mammal" };
+
+        TrustedDatasetMerger.Apply(result, [Match("anage", lifespanMonths: 372m, dataQuality: "High")]);
+
+        Assert.Equal(372m, result.LifespanMonthsMax);
+        Assert.Equal("anage", Assert.Single(result.FactSources).DatasetKey);
+    }
+
     [Theory]
     [InlineData("total")]
     [InlineData("head_body")]
@@ -233,6 +260,24 @@ public class TrustedDatasetMergeTests
             Assert.Equal("https://en.wikipedia.org/wiki/Bird", source.SourceUrl);
         });
         Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void SeaLifeBase_width_is_ignored_as_length_while_its_valid_mass_is_used()
+    {
+        var result = new WikipediaImportResult
+        {
+            TaxonomicClass = "invertebrate",
+            LengthMmMax = 14000m
+        };
+
+        TrustedDatasetMerger.Apply(result,
+            [Match("sealifebase", lengthMm: 15000m, lengthKind: "width", massGrams: 13600m, massKind: "max")]);
+
+        Assert.Equal(14000m, result.LengthMmMax);
+        Assert.Equal(13600m, result.WeightGramsMax);
+        Assert.Equal("wikipedia", result.FactSources.Single(source => source.Fact == "length").SourceKind);
+        Assert.Equal("sealifebase", result.FactSources.Single(source => source.Fact == "weight").DatasetKey);
     }
 
     [Fact]

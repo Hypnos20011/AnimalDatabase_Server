@@ -18,7 +18,7 @@ public interface IAnimalRepository
     Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
         Role? viewer, int? excludedAnimalId = null);
 
-    Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter);
+    Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter);
 
     Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
         Role editor);

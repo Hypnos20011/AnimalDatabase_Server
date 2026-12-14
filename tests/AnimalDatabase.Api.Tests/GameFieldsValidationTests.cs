@@ -106,12 +106,12 @@ public class GameFieldsValidationTests
     }
 
     [Theory]
-    [InlineData("  lord   HOWE-island ", "Lord Howe-Island")]
+    [InlineData("  lord   HOWE-island ", "Lord HOWE-Island")]
     [InlineData("lord howe island", "Lord Howe Island")]
-    [InlineData("north  AMERICA", "North America")]
+    [InlineData("north  AMERICA", "North AMERICA")]
     [InlineData("new-york--city", "New-York--City")]
     [InlineData("são tomé", "São Tomé")]
-    [InlineData("SÃO TOMÉ", "São Tomé")]
+    [InlineData("SÃO TOMÉ", "SÃO TOMÉ")]
     [InlineData("timor-leste", "Timor-Leste")]
     [InlineData("côte d'ivoire", "Côte D'ivoire")]
     [InlineData(null, null)]

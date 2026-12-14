@@ -78,6 +78,162 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
+    public async Task Admin_create_rejects_trimmed_case_insensitive_scientific_name_duplicates_without_saving()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(20, AnimalStatus.Approved);
+        repository.Animals[20].CommonName = "Lion";
+        repository.Animals[20].ScientificName = "Panthera leo";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            ValidAnimalRequest("Different common name", " PANTHERA LEO "));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("An animal with this scientific name already exists: Lion (id 20).",
+            await ReadResponseString(response));
+        Assert.Single(repository.Animals);
+        Assert.Empty(repository.UpdatedIds);
+    }
+
+    [Theory]
+    [InlineData(AnimalStatus.Pending, "pending review")]
+    [InlineData(AnimalStatus.Rejected, "rejected")]
+    public async Task Admin_create_duplicate_message_includes_nonapproved_match_status(string status, string suffix)
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(612, status);
+        repository.Animals[612].CommonName = "Existing animal";
+        repository.Animals[612].ScientificName = "Panthera leo";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            ValidAnimalRequest("New animal", "Panthera leo"));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal($"An animal with this scientific name already exists: Existing animal (id 612, {suffix}).",
+            await ReadResponseString(response));
+        Assert.Single(repository.Animals);
+    }
+
+    [Fact]
+    public async Task Tester_create_can_name_a_visible_pending_duplicate()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(612, AnimalStatus.Pending, "tester");
+        repository.Animals[612].CommonName = "Pending animal";
+        repository.Animals[612].ScientificName = "Panthera leo";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            ValidAnimalRequest("New animal", "Panthera leo"));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("An animal with this scientific name already exists: Pending animal (id 612, pending review).",
+            await ReadResponseString(response));
+        Assert.Single(repository.Animals);
+    }
+
+    [Fact]
+    public async Task Tester_create_does_not_reveal_a_rejected_duplicate()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(613, AnimalStatus.Rejected);
+        repository.Animals[613].CommonName = "Hidden rejected animal";
+        repository.Animals[613].ScientificName = "Panthera leo";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            ValidAnimalRequest("New animal", "Panthera leo"));
+
+        using var response = await client.SendAsync(request);
+        var message = await ReadResponseString(response);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("An animal with this scientific name already exists.", message);
+        Assert.DoesNotContain("Hidden rejected animal", message);
+        Assert.DoesNotContain("613", message);
+        Assert.Single(repository.Animals);
+    }
+
+    [Theory]
+    [InlineData("Panthera leo", "Panthera leonis")]
+    [InlineData("Panthera leo", "Panthera  leo")]
+    [InlineData("Café animal", "Cafe animal")]
+    [InlineData("Panthera leo", "")]
+    [InlineData("Panthera leo", null)]
+    public async Task Create_allows_near_match_accent_difference_and_empty_scientific_names(
+        string existingName, string? requestedName)
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(20, AnimalStatus.Approved);
+        repository.Animals[20].CommonName = "Shared common name";
+        repository.Animals[20].ScientificName = existingName;
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            ValidAnimalRequest("Shared common name", requestedName));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(2, repository.Animals.Count);
+        Assert.Equal("Shared common name", repository.Animals[100].CommonName);
+    }
+
+    [Fact]
+    public async Task Update_rejects_a_new_duplicate_without_changing_the_animal()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(20, AnimalStatus.Approved);
+        repository.Animals[20].CommonName = "Lion";
+        repository.Animals[20].ScientificName = "Panthera leo";
+        repository.AddAnimal(21, AnimalStatus.Approved);
+        repository.Animals[21].CommonName = "Tiger";
+        repository.Animals[21].ScientificName = "Panthera tigris";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/20", ApiFactory.TestKey,
+            ValidAnimalRequest("Changed lion", "Panthera tigris"));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("An animal with this scientific name already exists: Tiger (id 21).",
+            await ReadResponseString(response));
+        Assert.Equal("Lion", repository.Animals[20].CommonName);
+        Assert.Equal("Panthera leo", repository.Animals[20].ScientificName);
+        Assert.Empty(repository.UpdatedIds);
+    }
+
+    [Fact]
+    public async Task Update_allows_its_unchanged_scientific_name_after_trimming()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(20, AnimalStatus.Approved);
+        repository.Animals[20].CommonName = "Lion";
+        repository.Animals[20].ScientificName = "Panthera leo";
+        repository.AddAnimal(21, AnimalStatus.Pending);
+        repository.Animals[21].ScientificName = "Panthera leo";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/20", ApiFactory.TestKey,
+            ValidAnimalRequest("Updated lion", " PANTHERA LEO "));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Updated lion", repository.Animals[20].CommonName);
+        Assert.Equal([20], repository.UpdatedIds);
+    }
+
+    [Fact]
     public async Task Admin_create_returns_normalized_endemic_range_and_game_facts()
     {
         var repository = new FakeAnimalRepository();
@@ -181,9 +337,9 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(RangeKindCatalog.EndemicTo, animal.GetProperty("rangeKind").GetString());
-        Assert.Equal("Kingston Island", animal.GetProperty("rangeRegion").GetString());
+        Assert.Equal("Kingston ISLAND", animal.GetProperty("rangeRegion").GetString());
         Assert.True(animal.GetProperty("isEndemic").GetBoolean());
-        Assert.Equal("Kingston Island", animal.GetProperty("endemicTo").GetString());
+        Assert.Equal("Kingston ISLAND", animal.GetProperty("endemicTo").GetString());
 
         const string foundInRange = "Western coasts of Central and South America, including the Galápagos Islands";
         using var foundInRequest = CreateRequest(HttpMethod.Put, "/api/animals/18", ApiFactory.TestKey,
@@ -389,6 +545,15 @@ public class AnimalWorkflowEndpointTests
         repository.AddAnimal(6, AnimalStatus.Approved);
         repository.Animals[6].RangeKind = RangeKindCatalog.EndemicTo;
         repository.Animals[6].RangeRegion = "";
+        repository.AddAnimal(7, AnimalStatus.Approved);
+        repository.Animals[7].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[7].RangeRegion = "south africa, lesotho And Eswatini";
+        repository.AddAnimal(8, AnimalStatus.Approved);
+        repository.Animals[8].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[8].RangeRegion = "South Africa, Lesotho and Eswatini";
+        repository.AddAnimal(9, AnimalStatus.Approved);
+        repository.Animals[9].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.Animals[9].RangeRegion = "buru And The sula islands";
         using var host = new TestHost(repository);
         var client = host.CreateClient();
 
@@ -400,7 +565,11 @@ public class AnimalWorkflowEndpointTests
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
-        Assert.Equal(new[] { "Madagascar", "São Tomé", "Zanzibar" },
+        Assert.Equal(new[]
+            {
+                "Buru and the Sula Islands", "Madagascar", "South Africa, Lesotho and Eswatini", "São Tomé",
+                "Zanzibar"
+            },
             document.RootElement.EnumerateArray().Select(place => place.GetString()).ToArray());
 
         using var optionsResponse = await client.GetAsync("/api/form-options");
@@ -2327,6 +2496,23 @@ public class AnimalWorkflowEndpointTests
         return request;
     }
 
+    private static HttpContent ValidAnimalRequest(string commonName, string? scientificName) =>
+        JsonContent.Create(new
+        {
+            commonName,
+            scientificName,
+            iucnStatus = IucnStatusCatalog.LeastConcern,
+            habitatTypes = new[] { "forest" },
+            rangeRegion = "Africa",
+            rangeAreas = new[] { "africa" }
+        });
+
+    private static async Task<string> ReadResponseString(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        return body.StartsWith('"') ? JsonSerializer.Deserialize<string>(body)! : body;
+    }
+
     private static HttpContent AnimalRequestContent(string? iucnStatus, bool omitIucnStatus)
     {
         var body = new Dictionary<string, object?>
@@ -2547,9 +2733,8 @@ public class AnimalWorkflowEndpointTests
                                  && AnimalVisibility.StatusesFor(Role.Admin).Contains(animal.Status)
                                  && !string.IsNullOrWhiteSpace(animal.RangeRegion))
                 .Select(animal => animal.RangeRegion!)
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(place => place, StringComparer.Ordinal)
                 .ToArray();
+            places = EndemicRangeNormalizer.NormalizeDistinctPlaces(places).ToArray();
             return Task.FromResult(places);
         }
 
@@ -2602,15 +2787,24 @@ public class AnimalWorkflowEndpointTests
         }
 
 
-        public Task<Animal> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter)
+        public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter)
         {
             CreateRequests.Add(request);
             CreateRoles.Add(submitter);
+            var duplicate = ScientificNameDuplicateMatcher.Find(request.ScientificName, ScientificNameCandidates());
+            if (duplicate is not null)
+            {
+                return Task.FromResult(new AnimalCreateResult(AnimalCreateStatus.DuplicateScientificName, null,
+                    duplicate));
+            }
+
             var id = _nextId++;
             var animal = new Animal
             {
                 Id = id,
                 CommonName = request.CommonName,
+                ScientificName = request.ScientificName,
                 IucnStatus = request.IucnStatus,
                 IucnTaxonId = request.IucnTaxonId,
                 HabitatTypes = request.HabitatTypes.ToList(),
@@ -2641,7 +2835,7 @@ public class AnimalWorkflowEndpointTests
             Animals.Add(id, animal);
             Images[id] = CopyImages(id, images);
             SetThumbnailFocus(animal);
-            return Task.FromResult(animal);
+            return Task.FromResult(new AnimalCreateResult(AnimalCreateStatus.Created, animal));
         }
 
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
@@ -2673,7 +2867,20 @@ public class AnimalWorkflowEndpointTests
                 return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.PhotosChanged, null));
             }
 
+            if (!string.Equals(animal.ScientificName?.Trim(), request.ScientificName?.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                var duplicate = ScientificNameDuplicateMatcher.Find(request.ScientificName,
+                    ScientificNameCandidates(), id);
+                if (duplicate is not null)
+                {
+                    return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.DuplicateScientificName, null,
+                        duplicate));
+                }
+            }
+
             animal.CommonName = request.CommonName;
+            animal.ScientificName = request.ScientificName;
             animal.Habitat = request.Habitat;
             animal.RangeRegion = request.RangeRegion;
             animal.DangerLevel = request.DangerLevel;
@@ -2713,6 +2920,10 @@ public class AnimalWorkflowEndpointTests
             UpdatedIds.Add(id);
             return Task.FromResult(new AnimalWriteResult(AnimalWriteStatus.Updated, animal));
         }
+
+        private IEnumerable<ScientificNameDuplicate> ScientificNameCandidates() => Animals.Values
+            .Select(animal => new ScientificNameDuplicate(animal.Id, animal.CommonName,
+                animal.ScientificName ?? "", animal.Status));
 
         private List<AnimalImage> CopyImages(int animalId, IEnumerable<AnimalImage> images) =>
             images.Select((image, index) => new AnimalImage

@@ -88,8 +88,67 @@ public class AiTextDraftTests
         Assert.Contains("funFact must not be about diet or physical description", AiTextDraftPrompt.System);
         Assert.Contains("No content word may appear twice in the same sentence", AiTextDraftPrompt.System);
         Assert.Contains("Do not ask for or return habitat text or habitat type chips", AiTextDraftPrompt.System);
+        Assert.Contains("dangerLevel only as Harmless, Mild, Venomous or Dangerous", AiTextDraftPrompt.System);
+        Assert.Contains("activityPattern only as Diurnal, Nocturnal, Crepuscular or Cathemeral", AiTextDraftPrompt.System);
+        Assert.Contains("skittishness only as Low, Medium or High", AiTextDraftPrompt.System);
+        Assert.Contains("Mild means a painful bite, sting or kick that is not dangerous to people",
+            AiTextDraftPrompt.System);
+        Assert.Contains("how quickly the animal flees from people", AiTextDraftPrompt.System);
+        Assert.Contains("Answer false unless the animal is clearly harmless and commonly handled",
+            AiTextDraftPrompt.System);
+        Assert.Contains("\"handlingOk\": null", AiTextDraftPrompt.System);
         Assert.DoesNotContain("\"habitat\":", AiTextDraftPrompt.System);
         Assert.DoesNotContain("\"habitatTypes\":", AiTextDraftPrompt.System);
+    }
+
+    [Fact]
+    public async Task Valid_game_fact_suggestions_are_returned()
+    {
+        var answer = JsonSerializer.Serialize(new
+        {
+            noGoodSources = false,
+            profile = "The okapi lives in forests. It browses leaves. Its stripes are distinctive.",
+            funFact = "Its stripes help calves follow their mothers. The pattern is unique.",
+            dangerLevel = "Dangerous",
+            activityPattern = "Cathemeral",
+            skittishness = "Medium",
+            handlingOk = false
+        });
+        var (service, _, _) = CreateService(JsonReply(answer,
+            new CitationFixture("Source", "https://example.org")));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.Equal("Dangerous", result.DangerLevel);
+        Assert.Equal("Cathemeral", result.ActivityPattern);
+        Assert.Equal("Medium", result.Skittishness);
+        Assert.False(result.HandlingOk);
+    }
+
+    [Fact]
+    public async Task Invalid_game_fact_suggestions_are_ignored_without_rejecting_text()
+    {
+        var answer = JsonSerializer.Serialize(new
+        {
+            noGoodSources = false,
+            profile = "The okapi lives in forests. It browses leaves. Its stripes are distinctive.",
+            funFact = "Its stripes help calves follow their mothers. The pattern is unique.",
+            dangerLevel = "dangerous",
+            activityPattern = "Night",
+            skittishness = 3,
+            handlingOk = "false"
+        });
+        var (service, _, _) = CreateService(JsonReply(answer,
+            new CitationFixture("Source", "https://example.org")));
+
+        var result = await service.DraftAsync(new AiTextDraftRequest { Name = "Okapi" });
+
+        Assert.False(result.NoGoodSources);
+        Assert.NotNull(result.Profile);
+        Assert.Null(result.DangerLevel);
+        Assert.Null(result.ActivityPattern);
+        Assert.Null(result.Skittishness);
+        Assert.Null(result.HandlingOk);
     }
 
     [Fact]
@@ -171,6 +230,10 @@ public class AiTextDraftTests
         Assert.Equal("Three sentences. Here is two. Here is three.", result.Profile);
         Assert.Null(result.CommonName);
         Assert.Null(result.ScientificName);
+        Assert.Null(result.DangerLevel);
+        Assert.Null(result.ActivityPattern);
+        Assert.Null(result.Skittishness);
+        Assert.Null(result.HandlingOk);
         Assert.Empty(result.Warnings);
     }
 
@@ -398,6 +461,10 @@ public class AiTextDraftTests
         Assert.Null(result.FunFact);
         Assert.Empty(result.Sources);
         Assert.Equal("Couldn't find good scientific sources for this animal, so no draft was written.", result.Message);
+        Assert.Null(result.DangerLevel);
+        Assert.Null(result.ActivityPattern);
+        Assert.Null(result.Skittishness);
+        Assert.Null(result.HandlingOk);
         Assert.Contains(logger.Messages, message => message.Contains("noGoodSources=True", StringComparison.Ordinal) &&
             message.Contains("noSourcesReason=model", StringComparison.Ordinal));
     }

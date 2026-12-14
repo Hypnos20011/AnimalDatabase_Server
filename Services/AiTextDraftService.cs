@@ -214,7 +214,8 @@ public sealed class AiTextDraftService : IAiTextDrafts
                 stats.SourceCount = sources.Count;
                 stats.WarningCount = warnings.Count;
                 return new AiTextDraftResponse(profile, funFact, CleanName(parsed.CommonName),
-                    CleanName(parsed.ScientificName), sources, false, null, warnings);
+                    CleanName(parsed.ScientificName), sources, false, null, warnings, parsed.DangerLevel,
+                    parsed.ActivityPattern, parsed.Skittishness, parsed.HandlingOk);
             }
         }
         catch (AiDraftException exception)
@@ -438,12 +439,16 @@ public sealed class AiTextDraftService : IAiTextDrafts
         var sourceUrls = ReadOptionalStringArray(root, "sourceUrls");
         if (noSources.GetBoolean())
         {
-            return new ParsedAnswer(true, null, null, null, null, sourceUrls);
+            return new ParsedAnswer(true, null, null, null, null, null, null, null, null, sourceUrls);
         }
 
         return new ParsedAnswer(false, ReadOptionalNullableString(root, "profile"),
             ReadOptionalNullableString(root, "funFact"), ReadOptionalNullableString(root, "commonName"),
-            ReadOptionalNullableString(root, "scientificName"), sourceUrls);
+            ReadOptionalNullableString(root, "scientificName"),
+            ReadOptionalAllowedValue(root, "dangerLevel", GameFactCatalog.DangerLevels),
+            ReadOptionalAllowedValue(root, "activityPattern", GameFactCatalog.ActivityPatterns),
+            ReadOptionalAllowedValue(root, "skittishness", GameFactCatalog.SkittishnessLevels),
+            ReadOptionalNullableBoolean(root, "handlingOk"), sourceUrls);
     }
 
     private static IReadOnlyList<string> ReadOptionalStringArray(JsonElement element, string propertyName)
@@ -483,6 +488,28 @@ public sealed class AiTextDraftService : IAiTextDrafts
         TryGetProperty(element, propertyName, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    private static string? ReadOptionalAllowedValue(JsonElement element, string propertyName,
+        IReadOnlyList<string> allowedValues)
+    {
+        var value = ReadOptionalString(element, propertyName);
+        return value is not null && allowedValues.Contains(value, StringComparer.Ordinal) ? value : null;
+    }
+
+    private static bool? ReadOptionalNullableBoolean(JsonElement element, string propertyName)
+    {
+        if (!TryGetProperty(element, propertyName, out var value))
+        {
+            return null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
+    }
 
     private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
     {
@@ -635,12 +662,13 @@ public sealed class AiTextDraftService : IAiTextDrafts
     }
 
     private static AiTextDraftResponse NoGoodSourcesResponse() =>
-        new(null, null, null, null, [], true, NoSourcesMessage, []);
+        new(null, null, null, null, [], true, NoSourcesMessage, [], null, null, null, null);
 
     private sealed record Citation(string? Title, string? Url);
 
     private sealed record ParsedAnswer(bool NoGoodSources, string? Profile, string? FunFact, string? CommonName,
-        string? ScientificName, IReadOnlyList<string> SourceUrls);
+        string? ScientificName, string? DangerLevel, string? ActivityPattern, string? Skittishness, bool? HandlingOk,
+        IReadOnlyList<string> SourceUrls);
 
     private sealed class DraftStats
     {

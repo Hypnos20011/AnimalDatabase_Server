@@ -32,6 +32,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly IPhotoCandidateProvider? _inaturalistPhotoCandidates;
     private readonly IAiTextDrafts? _aiTextDrafts;
     private readonly IHabitatTypeReviewRepository? _habitatTypeReviewRepository;
+    private readonly IRangeSuggestionService? _rangeSuggestionService;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
         IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
@@ -39,7 +40,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         IIucnStatusService? iucnStatusService = null, IIucnRefreshQueue? iucnRefreshQueue = null,
         IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null,
         IAiTextDrafts? aiTextDrafts = null, IPhotoCandidateProvider? inaturalistPhotoCandidates = null,
-        IHabitatTypeReviewRepository? habitatTypeReviewRepository = null)
+        IHabitatTypeReviewRepository? habitatTypeReviewRepository = null,
+        IRangeSuggestionService? rangeSuggestionService = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -53,6 +55,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         _inaturalistPhotoCandidates = inaturalistPhotoCandidates;
         _aiTextDrafts = aiTextDrafts;
         _habitatTypeReviewRepository = habitatTypeReviewRepository;
+        _rangeSuggestionService = rangeSuggestionService;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -73,6 +76,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
             services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
+            services.RemoveAll<IRangeSuggestionService>();
+            services.AddSingleton<IRangeSuggestionService>(_rangeSuggestionService ?? new FakeRangeSuggestionService());
             if (_habitatTypeReviewRepository is not null)
             {
                 services.RemoveAll<IHabitatTypeReviewRepository>();

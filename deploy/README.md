@@ -69,6 +69,11 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `RateLimiting__*`                            | see appsettings                             | Per-IP limits                                                       |
 | `Iucn__ApiToken` / `IUCN_API_TOKEN`           | empty                                       | Optional IUCN Red List API token; blank disables lookups            |
 | `Iucn__AuthScheme` / `IUCN_AUTH_SCHEME`       | empty                                       | Set to `Bearer` only if the IUCN token check requires it             |
+| `Range__Enabled`                              | `true`                                      | Enables optional range suggestions in the Wikipedia import           |
+| `Range__GbifMinRecordsPerCountry`             | `5`                                         | Minimum GBIF observations for an occurrence-based country             |
+| `Range__GbifMinShare`                         | `0.005`                                     | Minimum share of all counted GBIF records                              |
+| `Range__*TimeoutSeconds`                      | `8` / `8` / `6`                             | GBIF / IUCN / WoRMS lookup budgets                                     |
+| `Range__CacheHours`                           | `12`                                        | In-memory cache duration for live range-source data                   |
 | `Anthropic__ApiKey` / `ANTHROPIC_API_KEY`     | empty                                       | Optional Claude API key; blank disables AI text drafts               |
 | `Media__WorkerEnabled`                       | `false`                                     | Compose enables the single background conversion worker             |
 | `Media__Provider`                            | `Local`                                     | `Local` files or S3-compatible object storage                       |
@@ -372,13 +377,14 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/image_media.sql`              | Adds the URL-keyed image conversion and storage metadata table        |
 | `Database/image_licenses.sql`           | Adds `animal_images.license_name` and `license_url`                   |
 | `Database/image_openverse_id.sql`       | Adds `animal_images.openverse_id`                                     |
-| `Database/animal_range.sql`             | Adds ordered range area and country tables                            |
+| `Database/animal_range.sql`             | Adds ordered range areas; animal country storage is not used          |
 | `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
 | `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
 | `Database/trusted_datasets.sql`         | Creates trusted trait dataset and species tables                      |
 | `Database/animal_fact_sources.sql`      | Creates per-animal, per-fact source attribution rows                   |
+| `Database/range_datasets.sql`           | Creates imported-source country lookup rows                           |
 | `Database/drop_is_domesticated.sql`     | Removes `animals.is_domesticated` after the API update and pre-check  |
-| `Database/drop_range_countries.sql`     | Removes the `animal_range_countries` table after the API update and a second backup |
+| `Database/drop_range_countries.sql`     | Removes the legacy `animal_range_countries` table if it remains        |
 
 Run `Database/animal_fact_sources.sql` locally first and confirm that it creates only the child table, with a cascading
 foreign key to `animals` and no changes to existing columns. The trusted dataset tables from
@@ -399,9 +405,9 @@ backup and Leo's explicit approval, run it on the live database before this API 
 matching UI.
 Run `Database/image_openverse_id.sql` locally first and check `SHOW COLUMNS FROM animal_images LIKE 'openverse_id';`.
 After a live backup and Leo's explicit approval, run it on the live database before this API starts.
-Run `Database/animal_range.sql` locally first and confirm both tables, their composite primary keys, indexes and
-cascading foreign keys. After a live backup and Leo's explicit approval, run it on the live database before this API
-starts; the old API ignores these tables.
+Run `Database/animal_range.sql` locally first and confirm the ordered `animal_range_areas` table and its cascading
+foreign key. It does not create per-animal country storage. Run `Database/range_datasets.sql` after a backup and before
+deploying range suggestions; it creates only the imported-source lookup table and does not alter animal records.
 Run `Database/image_focus.sql` locally first and confirm both nullable `TINYINT UNSIGNED` columns exist on
 `animal_images`. After a live backup and Leo's explicit approval, run it on the live database before this API starts.
 Run `Database/animal_unknown_facts.sql` locally first and confirm the nullable `animals.unknown_facts` JSON column.
@@ -462,14 +468,13 @@ API update: an older API version still selects the column and will fail after it
 requires restoring the column before redeploying the previous API:
 `ALTER TABLE animals ADD COLUMN IF NOT EXISTS is_domesticated TINYINT(1) NOT NULL DEFAULT 0;`.
 
-No schema change is needed before this API deploy. After deploying this API, confirm `GET /api/animals`, `GET /api/stats`
-and `GET /api/form-options` are healthy and that the form options no longer include countries. The old form still shows
-the Countries box during the gap, but it loads empty and any selection is ignored on save, so deploy 29b promptly. After
-29b is deployed and the checks still pass, take a second live backup and only then run
-`Database/drop_range_countries.sql`. Do not run this drop before the API update: the previous API still reads the table
-and will fail if it is missing. After the drop, recreate `animal_range_countries` from the relevant portion of
-`Database/animal_range.sql` or restore it from the backup before redeploying the previous API; saved country rows are
-lost unless restored from the backup.
+No animal-column schema change is needed for range suggestions; apply `Database/range_datasets.sql` before this API
+deploy. After deploying this API, confirm `GET /api/animals`, `GET /api/stats` and `GET /api/form-options` are healthy
+and that the form options no longer include countries. The old form still shows the Countries box during the gap, but it
+loads empty and any selection is ignored on save, so deploy 29b promptly.
+The legacy `animal_range_countries` table is not used by this API. If it still exists after the earlier range rollout,
+take a backup and apply `Database/drop_range_countries.sql` as a separate approved operation; never recreate it from
+`Database/animal_range.sql`.
 
 ### Strict animal form
 

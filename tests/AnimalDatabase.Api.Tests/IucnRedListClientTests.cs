@@ -47,6 +47,96 @@ public class IucnRedListClientTests
     }
 
     [Fact]
+    public async Task Assessment_range_lookup_uses_the_v4_assessment_path_and_parses_locations_and_faos()
+    {
+        var response = JsonResponse("""
+            {
+              "assessment_id": 510003,
+              "year_published": 2021,
+              "url": "https://www.iucnredlist.org/species/15951/510003",
+              "locations": [{
+                "is_endemic": true,
+                "origin": "Native",
+                "presence": "Extant",
+                "code": "NG",
+                "description": {"en": "Nigeria"}
+              }],
+              "faos": [{"code": "21", "description": {"en": "Atlantic, Northwest"}}]
+            }
+            """);
+        var handler = new QueuedIucnHandler(response);
+        var client = CreateClient(handler);
+
+        var result = await client.Client.GetAssessmentAsync(510003);
+
+        Assert.Equal(IucnApiOutcome.Found, result.Outcome);
+        Assert.Equal(510003, result.Value!.AssessmentId);
+        Assert.Equal(2021, result.Value.YearPublished);
+        Assert.Equal("https://www.iucnredlist.org/species/15951/510003", result.Value.Url);
+        var location = Assert.Single(result.Value.Locations);
+        Assert.True(location.IsEndemic);
+        Assert.Equal("Native", location.Origin);
+        Assert.Equal("Extant", location.Presence);
+        Assert.Equal("NG", location.Code);
+        Assert.Equal("Nigeria", location.Description);
+        var fao = Assert.Single(result.Value.Faos);
+        Assert.Equal("21", fao.Code);
+        Assert.Equal("Atlantic, Northwest", fao.Description);
+        Assert.Equal("/api/v4/assessment/510003", handler.Requests.Single().Uri!.AbsolutePath);
+        Assert.Equal(TestToken, handler.Requests.Single().Authorization);
+        Assert.True(handler.Requests.Single().AcceptsJson);
+    }
+
+    [Fact]
+    public async Task Assessment_range_parser_keeps_missing_or_oddly_typed_fields_null()
+    {
+        var handler = new QueuedIucnHandler(JsonResponse("""
+            {
+              "assessment_id": "not-an-id",
+              "year_published": {},
+              "url": false,
+              "locations": [{
+                "is_endemic": "true",
+                "origin": 1,
+                "presence": false,
+                "code": 9,
+                "description": {"en": true}
+              }],
+              "faos": [{"code": 21, "description": {"en": 1}}]
+            }
+            """));
+        var client = CreateClient(handler);
+
+        var result = await client.Client.GetAssessmentAsync(99);
+
+        Assert.Equal(IucnApiOutcome.Found, result.Outcome);
+        Assert.Null(result.Value!.AssessmentId);
+        Assert.Null(result.Value.YearPublished);
+        Assert.Null(result.Value.Url);
+        var location = Assert.Single(result.Value.Locations);
+        Assert.Null(location.IsEndemic);
+        Assert.Null(location.Origin);
+        Assert.Null(location.Presence);
+        Assert.Null(location.Code);
+        Assert.Null(location.Description);
+        var fao = Assert.Single(result.Value.Faos);
+        Assert.Null(fao.Code);
+        Assert.Null(fao.Description);
+    }
+
+    [Fact]
+    public async Task Malformed_assessment_body_is_unavailable()
+    {
+        var handler = new QueuedIucnHandler(JsonResponse("{ malformed json"));
+        var client = CreateClient(handler);
+
+        var result = await client.Client.GetAssessmentAsync(99);
+
+        Assert.Equal(IucnApiOutcome.Unavailable, result.Outcome);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Scientific_name_lookup_supports_binomials_and_trinomials()
     {
         var handler = new QueuedIucnHandler(

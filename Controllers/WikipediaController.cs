@@ -14,17 +14,20 @@ public class WikipediaController : ControllerBase
 {
     private readonly EolClient _eol;
     private readonly IIucnStatusService _iucnStatusService;
+    private readonly IRangeSuggestionService _rangeSuggestionService;
     private readonly WikipediaImporter _importer;
     private readonly ILogger<WikipediaController> _logger;
     private readonly ITraitDatasetStore _traitDatasetStore;
 
     public WikipediaController(WikipediaImporter importer, ITraitDatasetStore traitDatasetStore, EolClient eol,
-        IIucnStatusService iucnStatusService, ILogger<WikipediaController> logger)
+        IIucnStatusService iucnStatusService, IRangeSuggestionService rangeSuggestionService,
+        ILogger<WikipediaController> logger)
     {
         _importer = importer;
         _traitDatasetStore = traitDatasetStore;
         _eol = eol;
         _iucnStatusService = iucnStatusService;
+        _rangeSuggestionService = rangeSuggestionService;
         _logger = logger;
     }
 
@@ -115,6 +118,25 @@ public class WikipediaController : ControllerBase
                         exception.GetType().Name);
                 }
             }
+
+            try
+            {
+                var range = await _rangeSuggestionService.GetSuggestionAsync(result,
+                    _iucnStatusService.TokenConfigured, cancellationToken);
+                result.RangeSuggestion = range.Suggestion;
+                result.RangeSourcesTried = range.SourcesTried.ToList();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning("Range import suggestion was cancelled");
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning("Range import suggestion failed ({ExceptionType}); retaining the imported range",
+                    exception.GetType().Name);
+            }
+
             return Ok(result);
         }
         catch (WikipediaNonAnimalException)
@@ -124,6 +146,10 @@ public class WikipediaController : ControllerBase
         catch (HttpRequestException)
         {
             return StatusCode(StatusCodes.Status502BadGateway, "Could not reach Wikipedia.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (TaskCanceledException)
         {

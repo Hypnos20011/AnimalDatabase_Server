@@ -24,7 +24,8 @@ internal static class ImportRunner
         DateTimeOffset? importedAt = null,
         Action<string>? writeLine = null,
         Action<string>? writeError = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? rangeInputDir = null)
     {
         if (!Directory.Exists(inputDir))
         {
@@ -32,7 +33,8 @@ internal static class ImportRunner
         }
 
         if (onlyDatasetKey is not null &&
-            !DatasetDefinitions.All.Any(dataset => dataset.Key.Equals(onlyDatasetKey, StringComparison.OrdinalIgnoreCase)))
+            !DatasetDefinitions.All.Any(dataset => dataset.Key.Equals(onlyDatasetKey, StringComparison.OrdinalIgnoreCase)) &&
+            !RangeImportRunner.IsRangeDatasetKey(onlyDatasetKey))
         {
             throw new ArgumentException($"Unknown dataset key '{onlyDatasetKey}'.");
         }
@@ -121,6 +123,15 @@ internal static class ImportRunner
             }), new UTF8Encoding(false), cancellationToken);
         writeLine?.Invoke($"Wrote SQL to {sqlPath}.");
         writeLine?.Invoke($"Wrote report to {reportPath}.");
+        if (RangeImportRunner.IsRangeDatasetKey(onlyDatasetKey) ||
+            rangeInputDir is not null && onlyDatasetKey is null)
+        {
+            var rangeResult = await RangeImportRunner.RunAsync(rangeInputDir ?? inputDir, inputDir, fullOutputDir,
+                animalsJsonPath is null ? [] : animals, effectiveImportedAt, onlyDatasetKey, writeLine, writeError,
+                cancellationToken);
+            failed |= rangeResult.Failed;
+        }
+
         return failed ? 1 : 0;
     }
 
@@ -347,7 +358,7 @@ internal static class ImportRunner
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    private static List<AnimalSummary> ReadAnimals(string path)
+    internal static List<AnimalSummary> ReadAnimals(string path)
     {
         if (!File.Exists(path))
         {
@@ -430,7 +441,7 @@ internal static class ImportRunner
 
     private static string SqlNullableString(string? value) => value is null ? "NULL" : SqlString(value);
 
-    private static string SqlString(string value)
+    internal static string SqlString(string value)
     {
         var escaped = new StringBuilder(value.Length + 8);
         foreach (var character in value)
@@ -473,7 +484,7 @@ internal static class ImportRunner
     private static string SqlDecimal(decimal? value, string format = "0.###") =>
         value?.ToString(format, CultureInfo.InvariantCulture) ?? "NULL";
 
-    private sealed record AnimalSummary(string TaxonomicClass, string? NameKey);
+    internal sealed record AnimalSummary(string TaxonomicClass, string? NameKey);
 
     private readonly record struct TraitPresence(bool Length, bool Mass, bool Lifespan, bool ActivityPattern);
 }

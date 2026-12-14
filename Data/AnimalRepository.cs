@@ -435,7 +435,24 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
         if (request.FactSources is not null)
         {
-            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources);
+            var factSources = request.FactSources.ToList();
+            var hasRangeSource = factSources.Any(source =>
+                source.Fact.Equals("range", StringComparison.OrdinalIgnoreCase));
+            if (!hasRangeSource && !AnimalFactSourceUpdateSemantics.FindInvalidatedFacts(["range"], existingAnimal,
+                    request).Contains("range", StringComparer.OrdinalIgnoreCase))
+            {
+                var existingRangeSource = await connection.QuerySingleOrDefaultAsync<AnimalFactSource>(
+                    "SELECT fact AS Fact, source_kind AS SourceKind, dataset_key AS DatasetKey, " +
+                    "label AS Label, source_url AS SourceUrl, detail AS Detail FROM animal_fact_sources " +
+                    "WHERE animal_id = @AnimalId AND fact = 'range' FOR UPDATE",
+                    new { AnimalId = id }, transaction);
+                if (existingRangeSource is not null)
+                {
+                    factSources.Add(existingRangeSource);
+                }
+            }
+
+            await ReplaceFactSourcesAsync(connection, transaction, id, factSources);
         }
         else
         {

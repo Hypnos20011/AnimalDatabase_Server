@@ -12,14 +12,66 @@ public class WikipediaControllerTests
 {
     private static (WikipediaController Controller, FixtureHttpHandler Handler) Create(
         TestIucnStatusService? iucnStatusService = null,
-        TestIucnLogger<WikipediaController>? logger = null, FakeTraitDatasetStore? traitDatasetStore = null)
+        TestIucnLogger<WikipediaController>? logger = null, FakeTraitDatasetStore? traitDatasetStore = null,
+        FakeRangeSuggestionService? rangeSuggestionService = null)
     {
         var (importer, handler) = TestImporter.Create();
         var eol = new EolClient(new HttpClient(handler));
 
         return (new WikipediaController(importer, traitDatasetStore ?? new FakeTraitDatasetStore(), eol,
-            iucnStatusService ?? new TestIucnStatusService(), logger ?? new TestIucnLogger<WikipediaController>()),
+            iucnStatusService ?? new TestIucnStatusService(), rangeSuggestionService ?? new FakeRangeSuggestionService(),
+            logger ?? new TestIucnLogger<WikipediaController>()),
             handler);
+    }
+
+    [Fact]
+    public async Task Import_includes_range_suggestion_without_replacing_the_imported_range()
+    {
+        var suggestion = new RangeSuggestion
+        {
+            SourceKind = "dataset",
+            DatasetKey = "mdd",
+            Label = "MDD",
+            Countries = ["Kenya", "Tanzania"],
+            CountryCount = 2,
+            Areas = ["africa"],
+            SuggestedRangeKind = "endemicTo",
+            SuggestedRangeRegion = "Kenya and Tanzania"
+        };
+        var rangeService = new FakeRangeSuggestionService
+        {
+            Result = new RangeSuggestionResult(suggestion,
+                [new RangeSourceTried { Source = "mdd", Outcome = "found" }])
+        };
+        var (controller, _) = Create(rangeSuggestionService: rangeService);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Same(suggestion, result.RangeSuggestion);
+        Assert.Equal(rangeService.LastImport!.RangeRegion, result.RangeRegion);
+        Assert.Equal("mdd", Assert.Single(result.RangeSourcesTried).Source);
+        Assert.Equal(1, rangeService.Calls);
+    }
+
+    [Fact]
+    public async Task Range_suggestion_failure_does_not_fail_or_change_the_wikipedia_import()
+    {
+        var rangeService = new FakeRangeSuggestionService
+        {
+            Failure = new InvalidOperationException("Fixture failure")
+        };
+        var (controller, _) = Create(rangeSuggestionService: rangeService);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Null(result.RangeSuggestion);
+        Assert.Empty(result.RangeSourcesTried);
+        Assert.Equal(rangeService.LastImport!.RangeRegion, result.RangeRegion);
+        Assert.Equal(1, rangeService.Calls);
     }
 
     [Fact]
@@ -320,7 +372,7 @@ public class WikipediaControllerTests
 
         var eol = new EolClient(new HttpClient(handler));
         var controller = new WikipediaController(importer, new FakeTraitDatasetStore(), eol, new TestIucnStatusService(),
-            new TestIucnLogger<WikipediaController>());
+            new FakeRangeSuggestionService(), new TestIucnLogger<WikipediaController>());
 
         var response = await controller.Import("shoebill");
 

@@ -18,6 +18,10 @@ public class WikipediaImportResult
     public int? IucnTaxonId { get; set; }
     public string? IucnStatusSource { get; set; }
     public int? IucnAssessmentYear { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? IucnAssessmentId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? IucnRedListVersion { get; set; }
     public string? Habitat { get; set; }
     public List<string> SuggestedHabitatTypes { get; set; } = new();
     public string? RangeRegion { get; set; }
@@ -30,4 +34,6 @@ public class WikipediaImportResult
     public string? SourceUrl { get; set; }
     public List<string> Warnings { get; set; } = new();
     public List<AnimalFactSource> FactSources { get; set; } = new();
+    public RangeSuggestion? RangeSuggestion { get; set; }
+    public List<RangeSourceTried> RangeSourcesTried { get; set; } = new();
 }

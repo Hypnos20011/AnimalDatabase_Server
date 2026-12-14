@@ -95,6 +95,51 @@ public sealed class FixtureHttpHandler : HttpMessageHandler
     {
         var query = HttpUtility.ParseQueryString(uri.Query);
 
+        if (uri.Host.Equals("api.gbif.org", StringComparison.OrdinalIgnoreCase))
+        {
+            if (uri.AbsolutePath.Equals("/v1/species/match", StringComparison.Ordinal))
+            {
+                return "gbif-match/" + Clean(query["name"] ?? string.Empty);
+            }
+
+            var speciesId = Regex.Match(uri.AbsolutePath, @"^/v1/species/(\d+)/distributions$").Groups[1].Value;
+            if (speciesId.Length > 0)
+            {
+                return $"gbif-distributions/{speciesId}";
+            }
+
+            if (uri.AbsolutePath.Equals("/v1/occurrence/search", StringComparison.Ordinal))
+            {
+                return query.GetValues("establishmentMeans") is { Length: > 0 }
+                    ? "gbif-occurrences/introduced"
+                    : "gbif-occurrences/total";
+            }
+        }
+
+        if (uri.Host.Equals("www.marinespecies.org", StringComparison.OrdinalIgnoreCase))
+        {
+            var name = Regex.Match(uri.AbsolutePath, @"^/rest/AphiaRecordsByName/(.+)$").Groups[1].Value;
+            if (name.Length > 0)
+            {
+                return "worms-name/" + Clean(Uri.UnescapeDataString(name));
+            }
+
+            var aphiaId = Regex.Match(uri.AbsolutePath, @"^/rest/AphiaDistributionsByAphiaID/(\d+)$").Groups[1].Value;
+            if (aphiaId.Length > 0)
+            {
+                return $"worms-distributions/{aphiaId}";
+            }
+        }
+
+        if (uri.Host.Equals("api.iucnredlist.org", StringComparison.OrdinalIgnoreCase))
+        {
+            var assessmentId = Regex.Match(uri.AbsolutePath, @"^/api/v4/assessment/(\d+)$").Groups[1].Value;
+            if (assessmentId.Length > 0)
+            {
+                return $"iucn-assessment/{assessmentId}";
+            }
+        }
+
         if (uri.Host.Equals("api.openverse.org", StringComparison.OrdinalIgnoreCase))
         {
             var id = Regex.Match(uri.AbsolutePath, @"^/v1/images/([0-9a-f-]+)/?$").Groups[1].Value;

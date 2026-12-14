@@ -9,11 +9,36 @@ public static class AnimalFactSourceUpdateSemantics
     {
         return storedFacts.Where(fact =>
         {
+            if (fact.Equals("range", StringComparison.OrdinalIgnoreCase))
+            {
+                var rangeSourceProvided = request.FactSources?.Any(source =>
+                    source.Fact.Equals("range", StringComparison.OrdinalIgnoreCase)) == true;
+                if (rangeSourceProvided)
+                {
+                    return false;
+                }
+
+                if (string.IsNullOrWhiteSpace(request.RangeRegion) && request.RangeAreas is not { Count: > 0 })
+                {
+                    return true;
+                }
+
+                return !string.Equals(existingAnimal.RangeRegion?.Trim(), request.RangeRegion?.Trim(),
+                           StringComparison.Ordinal) ||
+                       !string.Equals(RangeKindCatalog.ToStorage(existingAnimal.RangeKind),
+                           RangeKindCatalog.ToStorage(request.RangeKind), StringComparison.Ordinal) ||
+                       !GetRangeAreas(existingAnimal.RangeAreas).SequenceEqual(GetRangeAreas(request.RangeAreas),
+                           StringComparer.Ordinal);
+            }
+
             var oldValues = GetFactValues(existingAnimal, fact);
             var newValues = GetFactValues(request, fact);
             return newValues.Min is null && newValues.Max is null || oldValues != newValues;
         }).ToArray();
     }
+
+    private static string[] GetRangeAreas(IEnumerable<string>? rangeAreas) =>
+        (rangeAreas ?? []).Distinct(StringComparer.Ordinal).OrderBy(area => area, StringComparer.Ordinal).ToArray();
 
     private static (decimal? Min, decimal? Max) GetFactValues(Animal animal, string fact)
     {

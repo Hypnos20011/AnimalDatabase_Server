@@ -5,21 +5,36 @@ namespace AnimalDatabase.Api.Tests;
 public class StrictAnimalMigrationTests
 {
     [Fact]
-    public void Animal_range_migration_creates_both_ordered_child_tables_without_existing_data_changes()
+    public void Animal_range_migration_creates_only_the_ordered_area_table()
     {
         var sql = ReadMigration("animal_range.sql");
 
-        Assert.Equal(2, Regex.Matches(sql, "CREATE TABLE IF NOT EXISTS", RegexOptions.IgnoreCase).Count);
+        Assert.Single(Regex.Matches(sql, "CREATE TABLE IF NOT EXISTS", RegexOptions.IgnoreCase));
         Assert.Matches(new Regex(@"animal_id`\s+int\(11\)\s+NOT NULL[\s\S]*?`area`\s+varchar\(30\)\s+NOT NULL",
             RegexOptions.IgnoreCase), sql);
         Assert.Matches(new Regex(@"PRIMARY KEY\s*\(\s*`animal_id`\s*,\s*`area`\s*\)",
             RegexOptions.IgnoreCase), sql);
         Assert.Contains("idx_animal_range_areas_area", sql);
-        Assert.Contains("`country_code` char(2) NOT NULL", sql);
-        Assert.Matches(new Regex(@"PRIMARY KEY\s*\(\s*`animal_id`\s*,\s*`country_code`\s*\)",
+        Assert.DoesNotContain("animal_range_countries", sql);
+        Assert.Single(Regex.Matches(sql, "ON DELETE CASCADE", RegexOptions.IgnoreCase));
+        Assert.DoesNotMatch(new Regex(@"(?im)^\s*(DROP|UPDATE|DELETE|INSERT|ALTER)\b"), sql);
+        AssertNoSqlComments(sql);
+    }
+
+    [Fact]
+    public void Range_dataset_migration_only_creates_the_source_country_lookup_table()
+    {
+        var sql = ReadMigration("range_datasets.sql");
+
+        Assert.Single(Regex.Matches(sql, "CREATE TABLE IF NOT EXISTS", RegexOptions.IgnoreCase));
+        Assert.Contains("`dataset_key` varchar(20) NOT NULL", sql);
+        Assert.Contains("`name_key` varchar(255) NOT NULL", sql);
+        Assert.Contains("`country_name` varchar(100) NOT NULL", sql);
+        Assert.Contains("`country_code` char(2) DEFAULT NULL", sql);
+        Assert.Matches(new Regex(@"PRIMARY KEY\s*\(\s*`dataset_key`\s*,\s*`name_key`\s*,\s*`country_name`\s*\)",
             RegexOptions.IgnoreCase), sql);
-        Assert.Contains("idx_animal_range_countries_country_code", sql);
-        Assert.Equal(2, Regex.Matches(sql, "ON DELETE CASCADE", RegexOptions.IgnoreCase).Count);
+        Assert.Contains("idx_range_dataset_name_key", sql);
+        Assert.DoesNotContain("FOREIGN KEY", sql, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotMatch(new Regex(@"(?im)^\s*(DROP|UPDATE|DELETE|INSERT|ALTER)\b"), sql);
         AssertNoSqlComments(sql);
     }

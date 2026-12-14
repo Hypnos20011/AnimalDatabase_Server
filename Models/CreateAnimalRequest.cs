@@ -108,6 +108,8 @@ public class CreateAnimalRequest : IValidatableObject
 
     public List<CreateAnimalImageRequest> Images { get; set; } = new();
 
+    public List<AnimalFactSource>? FactSources { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (string.IsNullOrWhiteSpace(IucnStatus))

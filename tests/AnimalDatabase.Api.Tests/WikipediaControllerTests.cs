@@ -1,4 +1,5 @@
 using AnimalDatabase.Api.Controllers;
+using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using AnimalDatabase.Api.Services;
@@ -11,46 +12,14 @@ public class WikipediaControllerTests
 {
     private static (WikipediaController Controller, FixtureHttpHandler Handler) Create(
         TestIucnStatusService? iucnStatusService = null,
-        TestIucnLogger<WikipediaController>? logger = null)
+        TestIucnLogger<WikipediaController>? logger = null, FakeTraitDatasetStore? traitDatasetStore = null)
     {
         var (importer, handler) = TestImporter.Create();
-        var anAge = new AnAgeSource(Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "anage_data.txt")); 
-        var sealife = new SeaLifeBaseSource( 
-            Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "sealifebase_data.txt"), 
-            Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "fishbase_data.txt")); 
         var eol = new EolClient(new HttpClient(handler));
 
-        return (new WikipediaController(importer, anAge, sealife, eol,
+        return (new WikipediaController(importer, traitDatasetStore ?? new FakeTraitDatasetStore(), eol,
             iucnStatusService ?? new TestIucnStatusService(), logger ?? new TestIucnLogger<WikipediaController>()),
             handler);
-    }
-
-    [Fact]
-    public void FishBase_and_SeaLifeBase_are_limited_to_fish_and_marine_invertebrates()
-    {
-        Assert.True(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
-        {
-            TaxonomicClass = "fish"
-        }));
-        Assert.True(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
-        {
-            TaxonomicClass = "invertebrate",
-            SuggestedHabitatTypes = ["ocean"]
-        }));
-        Assert.False(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
-        {
-            TaxonomicClass = "invertebrate",
-            SuggestedHabitatTypes = ["forest"]
-        }));
-
-        foreach (var taxonomicClass in new[] { "bird", "mammal", "reptile", "amphibian" })
-        {
-            Assert.False(WikipediaController.ShouldUseSeaLifeBase(new WikipediaImportResult
-            {
-                TaxonomicClass = taxonomicClass,
-                SuggestedHabitatTypes = ["ocean"]
-            }));
-        }
     }
 
     [Fact]
@@ -64,6 +33,46 @@ public class WikipediaControllerTests
         var result = Assert.IsType<WikipediaImportResult>(ok.Value);
         Assert.Equal("Okapi", result.CommonName);
         Assert.Contains("search/okapi", handler.RequestedKeys);
+    }
+
+    [Fact]
+    public async Task Import_response_includes_dataset_source_and_licence_metadata()
+    {
+        var store = new FakeTraitDatasetStore
+        {
+            Matches =
+            [
+                new TraitDatasetMatch
+                {
+                    DatasetKey = "combine",
+                    Label = "COMBINE",
+                    SourceUrl = "https://example.test/combine",
+                    LicenceName = "CC BY 4.0",
+                    LicenceUrl = "https://example.test/licence",
+                    Citation = "Example citation",
+                    NonCommercialOnly = false,
+                    LengthMm = 1417.22m,
+                    LengthKind = "head_body"
+                }
+            ]
+        };
+        var (controller, _) = Create(traitDatasetStore: store);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        var json = JsonSerializer.SerializeToElement(result, JsonSerializerOptions.Web);
+        var source = json.GetProperty("factSources").EnumerateArray()
+            .Single(item => item.GetProperty("fact").GetString() == "length");
+        Assert.Equal("dataset", source.GetProperty("sourceKind").GetString());
+        Assert.Equal("combine", source.GetProperty("datasetKey").GetString());
+        Assert.Equal("head_body", source.GetProperty("detail").GetString());
+        Assert.Equal("CC BY 4.0", source.GetProperty("licenceName").GetString());
+        Assert.Equal("https://example.test/licence", source.GetProperty("licenceUrl").GetString());
+        Assert.Equal("Example citation", source.GetProperty("citation").GetString());
+        Assert.False(source.GetProperty("nonCommercialOnly").GetBoolean());
+        Assert.Single(store.LookedUpNames);
     }
 
     [Fact]
@@ -201,6 +210,23 @@ public class WikipediaControllerTests
     }
 
     [Fact]
+    public async Task Import_still_uses_wikipedia_when_trusted_dataset_lookup_fails()
+    {
+        var store = new FakeTraitDatasetStore { FindFailure = new InvalidOperationException("private db detail") };
+        var logger = new TestIucnLogger<WikipediaController>();
+        var (controller, _) = Create(logger: logger, traitDatasetStore: store);
+
+        var response = await controller.Import("okapi");
+
+        var ok = Assert.IsType<OkObjectResult>(response.Result);
+        var result = Assert.IsType<WikipediaImportResult>(ok.Value);
+        Assert.Equal(360m, result.LifespanMonthsMax);
+        Assert.Single(store.LookedUpNames);
+        Assert.Contains("InvalidOperationException", string.Join(" ", logger.Messages));
+        Assert.DoesNotContain("private db detail", string.Join(" ", logger.Messages));
+    }
+
+    [Fact]
     public async Task Import_uses_iucn_fields_when_enrichment_succeeds()
     {
         var iucn = new TestIucnStatusService
@@ -286,22 +312,14 @@ public class WikipediaControllerTests
     }
     
     [Fact]
-    public async Task Shoebill_gets_lifespan_from_eol_when_anage_has_none()
+    public async Task Shoebill_gets_lifespan_from_eol_when_no_trusted_dataset_has_one()
     {
-        var realAnAge = Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "anage_data.txt");
-        var emptyAnAge = Path.GetTempFileName();
-        File.WriteAllLines(emptyAnAge, File.ReadLines(realAnAge).Take(1));
-
         var (importer, handler) = TestImporter.Create();
         handler.Override("eol-search/Balaeniceps_rex", """{"results":[{"id":3}]}""");
         handler.Override("eol-page/3", """{"taxonConcept":{"dataObjects":[{"description":"<strong>Range lifespan<br><span>Status: captivity</span>:</strong> 22 to 31 years.<strong>Range lifespan<br><span>Status: wild</span>:</strong> 8 (high) years."}]}}""");
 
-        var anAge = new AnAgeSource(emptyAnAge);
-        var sealife = new SeaLifeBaseSource( 
-            Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "sealifebase_data.txt"), 
-            Path.Combine(AppContext.BaseDirectory, "Data", "Reference", "fishbase_data.txt"));
         var eol = new EolClient(new HttpClient(handler));
-        var controller = new WikipediaController(importer, anAge, sealife, eol, new TestIucnStatusService(),
+        var controller = new WikipediaController(importer, new FakeTraitDatasetStore(), eol, new TestIucnStatusService(),
             new TestIucnLogger<WikipediaController>());
 
         var response = await controller.Import("shoebill");
@@ -309,6 +327,7 @@ public class WikipediaControllerTests
         var ok = Assert.IsType<OkObjectResult>(response.Result);
         var result = Assert.IsType<WikipediaImportResult>(ok.Value);
         Assert.Equal(96m, result.LifespanMonthsMax);
+        Assert.Equal("eol", Assert.Single(result.FactSources, source => source.Fact == "lifespan").SourceKind);
     }
 
     [Theory]

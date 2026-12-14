@@ -57,6 +57,8 @@ public class Animal
     public List<string> UnknownFacts { get; set; } = new();
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<AnimalFactSource>? FactSources { get; set; }
     public string? ThumbnailUrl { get; set; }
     public MediaPresentation? Thumbnail { get; set; }
     public int? ThumbnailFocusX { get; set; }

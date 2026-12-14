@@ -89,6 +89,7 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
 
         await LoadHabitatTypesAsync(connection, [animal]);
         await LoadRangeAreasAsync(connection, [animal]);
+        await LoadFactSourcesAsync(connection, animal);
         SetThumbnail(animal);
         return animal;
     }
@@ -295,6 +296,10 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await InsertImagesAsync(connection, transaction, id, images);
         await InsertHabitatTypesAsync(connection, transaction, id, request.HabitatTypes);
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
+        if (request.FactSources is not null)
+        {
+            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources);
+        }
 
         await transaction.CommitAsync();
         return new AnimalCreateResult(AnimalCreateStatus.Created, (await GetByIdAsync(id, Role.Admin))!);
@@ -308,7 +313,14 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
         await using var transaction = await connection.BeginTransactionAsync();
 
         var existingAnimal = await connection.QuerySingleOrDefaultAsync<Animal>(
-            "SELECT id, scientific_name AS ScientificName, status FROM animals WHERE id = @Id FOR UPDATE",
+            "SELECT id, scientific_name AS ScientificName, status, " +
+            "length_mm_min AS LengthMmMin, length_mm_max AS LengthMmMax, " +
+            "height_mm_min AS HeightMmMin, height_mm_max AS HeightMmMax, " +
+            "weight_grams_min AS WeightGramsMin, weight_grams_max AS WeightGramsMax, " +
+            "lifespan_months_min AS LifespanMonthsMin, lifespan_months_max AS LifespanMonthsMax, " +
+            "wingspan_mm_min AS WingspanMmMin, wingspan_mm_max AS WingspanMmMax, " +
+            "leg_span_mm_min AS LegSpanMmMin, leg_span_mm_max AS LegSpanMmMax " +
+            "FROM animals WHERE id = @Id FOR UPDATE",
             new { Id = id },
             transaction);
         if (existingAnimal is null)
@@ -421,6 +433,14 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
             new { Id = id },
             transaction);
         await InsertRangeAreasAsync(connection, transaction, id, request.RangeAreas);
+        if (request.FactSources is not null)
+        {
+            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources);
+        }
+        else
+        {
+            await RemoveObsoleteFactSourcesAsync(connection, transaction, id, request, existingAnimal);
+        }
 
         await transaction.CommitAsync();
         return new AnimalWriteResult(
@@ -602,6 +622,57 @@ public class AnimalRepository : IAnimalRepository, IHabitatTypeReviewRepository
                     SortOrder = sortOrder++
                 },
                 transaction);
+        }
+    }
+
+    private static async Task LoadFactSourcesAsync(MySqlConnection connection, Animal animal)
+    {
+        var rows = await connection.QueryAsync<AnimalFactSource>(
+            "SELECT fs.fact AS Fact, fs.source_kind AS SourceKind, fs.dataset_key AS DatasetKey, " +
+            "fs.label AS Label, fs.source_url AS SourceUrl, fs.detail AS Detail, " +
+            "d.licence_name AS LicenceName, d.licence_url AS LicenceUrl, d.citation AS Citation, " +
+            "d.non_commercial_only AS NonCommercialOnly FROM animal_fact_sources fs " +
+            "LEFT JOIN trait_dataset d ON d.dataset_key = fs.dataset_key WHERE fs.animal_id = @AnimalId " +
+            "ORDER BY fs.fact",
+            new { AnimalId = animal.Id });
+        animal.FactSources = rows.AsList();
+    }
+
+    private static async Task ReplaceFactSourcesAsync(MySqlConnection connection, MySqlTransaction transaction,
+        int animalId, IEnumerable<AnimalFactSource> factSources)
+    {
+        await connection.ExecuteAsync("DELETE FROM animal_fact_sources WHERE animal_id = @AnimalId",
+            new { AnimalId = animalId }, transaction);
+        foreach (var source in factSources)
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO animal_fact_sources (animal_id, fact, source_kind, dataset_key, label, source_url, detail) " +
+                "VALUES (@AnimalId, @Fact, @SourceKind, @DatasetKey, @Label, @SourceUrl, @Detail)",
+                new
+                {
+                    AnimalId = animalId,
+                    source.Fact,
+                    source.SourceKind,
+                    source.DatasetKey,
+                    source.Label,
+                    source.SourceUrl,
+                    source.Detail
+                }, transaction);
+        }
+    }
+
+    private static async Task RemoveObsoleteFactSourcesAsync(MySqlConnection connection, MySqlTransaction transaction,
+        int animalId, CreateAnimalRequest request, Animal existingAnimal)
+    {
+        var storedFacts = await connection.QueryAsync<string>(
+            "SELECT fact FROM animal_fact_sources WHERE animal_id = @AnimalId FOR UPDATE",
+            new { AnimalId = animalId }, transaction);
+        foreach (var fact in AnimalFactSourceUpdateSemantics.FindInvalidatedFacts(storedFacts, existingAnimal,
+                     request))
+        {
+            await connection.ExecuteAsync(
+                "DELETE FROM animal_fact_sources WHERE animal_id = @AnimalId AND fact = @Fact",
+                new { AnimalId = animalId, Fact = fact }, transaction);
         }
     }
 

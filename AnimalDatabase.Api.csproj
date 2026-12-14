@@ -31,8 +31,4 @@
         <InternalsVisibleTo Include="AnimalDatabase.Api.Tests"/>
     </ItemGroup>
 
-    <ItemGroup>
-        <None Update="Data/Reference/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
-    </ItemGroup>
-
 </Project>

@@ -64,6 +64,13 @@ public class AnimalsController : ControllerBase
     public async Task<ActionResult<Animal>> Create(CreateAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
+        var factSourceError = await FactSourceValidator.ValidateAndNormalizeAsync(request,
+            HttpContext.RequestServices.GetRequiredService<ITraitDatasetStore>(), HttpContext.RequestAborted);
+        if (factSourceError is not null)
+        {
+            return BadRequest(factSourceError);
+        }
+
         var rangeKindError = request.ApplyRangeKind(isCreate: true);
         if (rangeKindError is not null)
         {
@@ -128,6 +135,13 @@ public class AnimalsController : ControllerBase
     public async Task<ActionResult<Animal>> Update(int id, CreateAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
+        var factSourceError = await FactSourceValidator.ValidateAndNormalizeAsync(request,
+            HttpContext.RequestServices.GetRequiredService<ITraitDatasetStore>(), HttpContext.RequestAborted);
+        if (factSourceError is not null)
+        {
+            return BadRequest(factSourceError);
+        }
+
         var existingAnimal = await _repository.GetByIdAsync(id, Role.Admin);
         if (existingAnimal is null)
         {

@@ -7,7 +7,9 @@ namespace AnimalDatabase.Api.Tests;
 public sealed class SpaHostingTests : IDisposable
 {
     private const string IndexMarker = "<app-root>spa-index</app-root>";
+    private const string DinoIndexMarker = "<app-root>dino-index</app-root>";
     private const string HashedScript = "main-ABCD2345.js";
+    private const string DinoHashedScript = "main-DINO2345.js";
 
     private readonly string _root;
 
@@ -18,6 +20,11 @@ public sealed class SpaHostingTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "index.html"), $"<!doctype html><html><body>{IndexMarker}</body></html>");
         File.WriteAllText(Path.Combine(_root, HashedScript), "console.log('app');");
         File.WriteAllText(Path.Combine(_root, "favicon.ico"), "icon");
+        var dinosaurs = Path.Combine(_root, "dinosaurs");
+        Directory.CreateDirectory(dinosaurs);
+        File.WriteAllText(Path.Combine(dinosaurs, "index.html"),
+            $"<!doctype html><html><body>{DinoIndexMarker}</body></html>");
+        File.WriteAllText(Path.Combine(dinosaurs, DinoHashedScript), "console.log('dino');");
     }
 
     public void Dispose()
@@ -27,6 +34,86 @@ public sealed class SpaHostingTests : IDisposable
 
     private ApiFactory Factory(string environment = "Production") =>
         new(environment, new() { ["Spa:RootPath"] = _root });
+
+    [Theory]
+    [InlineData("/dinosaurs")]
+    [InlineData("/dinosaurs/")]
+    [InlineData("/dinosaurs/12")]
+    [InlineData("/dinosaurs/12/edit")]
+    public async Task Dinosaur_routes_return_the_dinosaur_index_without_caching(string path)
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains(DinoIndexMarker, body);
+        Assert.DoesNotContain(IndexMarker, body);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task Main_site_routes_do_not_return_the_dinosaur_index()
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/animals/12");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Contains(IndexMarker, body);
+        Assert.DoesNotContain(DinoIndexMarker, body);
+    }
+
+    [Fact]
+    public async Task Dinosaur_hashed_assets_are_served_from_the_dinosaur_folder()
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/dinosaurs/" + DinoHashedScript);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(SpaHosting.HashedAssetCache, response.Headers.CacheControl?.ToString());
+        Assert.Contains("console.log('dino')", body);
+        Assert.DoesNotContain(DinoIndexMarker, body);
+    }
+
+    [Fact]
+    public async Task Missing_dinosaur_files_are_not_answered_with_either_index()
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/dinosaurs/main-ZZZZ9999.js");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain(DinoIndexMarker, body);
+        Assert.DoesNotContain(IndexMarker, body);
+    }
+
+    [Theory]
+    [InlineData("/api/dinosaurs")]
+    [InlineData("/api/dinosaurs/")]
+    [InlineData("/api/dinosaurs/12")]
+    public async Task Api_dinosaur_paths_stay_json_and_are_not_the_dinosaur_site(string path)
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(path);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain(DinoIndexMarker, body);
+        Assert.DoesNotContain(IndexMarker, body);
+    }
 
     [Theory]
     [InlineData("/")]

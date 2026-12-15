@@ -7,6 +7,15 @@ COPY --from=ui-src src ./src
 COPY --from=ui-src public ./public
 RUN npx ng build --configuration production
 
+FROM --platform=$BUILDPLATFORM node:22-alpine AS dino
+WORKDIR /ui
+COPY --from=dino-src package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY --from=dino-src angular.json tsconfig.json tsconfig.app.json ./
+COPY --from=dino-src src ./src
+COPY --from=dino-src public ./public
+RUN npx ng build --configuration production --base-href /dinosaurs/
+
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS api
 ARG TARGETARCH
 WORKDIR /src
@@ -23,6 +32,7 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
 RUN mkdir -p /app/media /tmp/animaldatabase-media && chown -R $APP_UID:$APP_UID /app/media /tmp/animaldatabase-media
 COPY --from=api /out ./
 COPY --from=ui /ui/dist/AnimalDatabaseProject/browser ./wwwroot
+COPY --from=dino /ui/dist/AnimalDatabaseDinosaur/browser ./wwwroot/dinosaurs
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "AnimalDatabase.Api.dll"]

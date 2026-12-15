@@ -47,10 +47,27 @@ public static partial class SpaHosting
     public static WebApplication MapSpaFallback(this WebApplication app, string root)
     {
         var files = new PhysicalFileProvider(root);
-        app.MapFallbackToFile(IndexFile, new StaticFileOptions
+        var contentTypes = new FileExtensionContentTypeProvider();
+        app.MapFallback(async context =>
         {
-            FileProvider = files,
-            OnPrepareResponse = context => ApplyCacheHeaders(context.Context.Response, IndexFile)
+            var relativePath = context.Request.Path.StartsWithSegments("/dinosaurs", StringComparison.OrdinalIgnoreCase)
+                ? "dinosaurs/" + IndexFile
+                : IndexFile;
+            var file = files.GetFileInfo(relativePath);
+            if (!file.Exists || file.PhysicalPath is null)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            ApplyCacheHeaders(context.Response, IndexFile);
+            if (!contentTypes.TryGetContentType(IndexFile, out var contentType))
+            {
+                contentType = "text/html";
+            }
+
+            context.Response.ContentType = contentType;
+            await context.Response.SendFileAsync(file.PhysicalPath);
         });
         return app;
     }

@@ -14,8 +14,8 @@ public class DinosaurUiDeployTests
 
         Assert.Contains("AS dino", dockerfile);
         Assert.Contains("COPY --from=dino-src package.json package-lock.json ./", dockerfile);
-        Assert.Contains("npx ng build --configuration production --base-href /dinosaurs/", dockerfile);
-        Assert.Contains("dist/AnimalDatabaseDinosaur/browser ./wwwroot/dinosaurs", dockerfile);
+        Assert.Contains("npx ng build --configuration production --base-href /extinct/", dockerfile);
+        Assert.Contains("dist/AnimalDatabaseDinosaur/browser ./wwwroot/extinct", dockerfile);
         Assert.Contains("dist/AnimalDatabaseProject/browser ./wwwroot", dockerfile);
         Assert.Contains("dino-src: ${DINO_SOURCE:-../../AnimalDatabaseDinosaurSection}", compose);
         Assert.Contains("ui-src: ${UI_SOURCE:-../../AnimalDatabase_UI}", compose);
@@ -24,7 +24,7 @@ public class DinosaurUiDeployTests
         Assert.Contains("Dinosaur UI folder was not found: $DinoRepo", redeploy);
         Assert.Contains("dino.tar.gz", redeploy);
         Assert.Contains("AnimalDatabaseDinosaurSection", redeploy);
-        Assert.Contains("check_url /dinosaurs", redeploy);
+        Assert.Contains("check_url /extinct", redeploy);
         Assert.Contains("script-src 'self'", caddy);
         Assert.Contains("connect-src 'self'", caddy);
         Assert.Contains("reverse_proxy api:8080", caddy);

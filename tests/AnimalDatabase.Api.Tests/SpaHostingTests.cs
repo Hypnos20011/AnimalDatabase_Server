@@ -20,7 +20,7 @@ public sealed class SpaHostingTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "index.html"), $"<!doctype html><html><body>{IndexMarker}</body></html>");
         File.WriteAllText(Path.Combine(_root, HashedScript), "console.log('app');");
         File.WriteAllText(Path.Combine(_root, "favicon.ico"), "icon");
-        var dinosaurs = Path.Combine(_root, "dinosaurs");
+        var dinosaurs = Path.Combine(_root, "extinct");
         Directory.CreateDirectory(dinosaurs);
         File.WriteAllText(Path.Combine(dinosaurs, "index.html"),
             $"<!doctype html><html><body>{DinoIndexMarker}</body></html>");
@@ -36,10 +36,10 @@ public sealed class SpaHostingTests : IDisposable
         new(environment, new() { ["Spa:RootPath"] = _root });
 
     [Theory]
-    [InlineData("/dinosaurs")]
-    [InlineData("/dinosaurs/")]
-    [InlineData("/dinosaurs/12")]
-    [InlineData("/dinosaurs/12/edit")]
+    [InlineData("/extinct")]
+    [InlineData("/extinct/")]
+    [InlineData("/extinct/12")]
+    [InlineData("/extinct/12/edit")]
     public async Task Dinosaur_routes_return_the_dinosaur_index_without_caching(string path)
     {
         using var factory = Factory();
@@ -74,7 +74,7 @@ public sealed class SpaHostingTests : IDisposable
         using var factory = Factory();
         var client = factory.CreateClient();
 
-        using var response = await client.GetAsync("/dinosaurs/" + DinoHashedScript);
+        using var response = await client.GetAsync("/extinct/" + DinoHashedScript);
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -89,7 +89,7 @@ public sealed class SpaHostingTests : IDisposable
         using var factory = Factory();
         var client = factory.CreateClient();
 
-        using var response = await client.GetAsync("/dinosaurs/main-ZZZZ9999.js");
+        using var response = await client.GetAsync("/extinct/main-ZZZZ9999.js");
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -98,9 +98,9 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/api/dinosaurs")]
-    [InlineData("/api/dinosaurs/")]
-    [InlineData("/api/dinosaurs/12")]
+    [InlineData("/api/extinct")]
+    [InlineData("/api/extinct/")]
+    [InlineData("/api/extinct/12")]
     public async Task Api_dinosaur_paths_stay_json_and_are_not_the_dinosaur_site(string path)
     {
         using var factory = Factory();

@@ -41,8 +41,8 @@ repo cloned next to this one). The Dockerfile copies only `package.json`, `packa
 
 The dinosaur section is a second Angular app. Compose passes it as the `dino-src` context from
 `DINO_SOURCE` (default `../../AnimalDatabaseDinosaurSection`). The same files are copied, then
-`ng build --configuration production --base-href /dinosaurs/` puts
-`dist/AnimalDatabaseDinosaur/browser` into `/app/wwwroot/dinosaurs`.
+`ng build --configuration production --base-href /extinct/` puts
+`dist/AnimalDatabaseDinosaur/browser` into `/app/wwwroot/extinct`.
 
 Expected layout on the server:
 
@@ -357,7 +357,7 @@ D:\AnimalDatabase.Api\deploy\redeploy.ps1
 ```
 
 It archives `master` of the three repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
-runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals` and `/dinosaurs` answer 200 (it
+runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals` and `/extinct` answer 200 (it
 retries for about a minute and fails loudly if they don't; it does not roll back). Only committed changes are
 deployed. Options: `-Ref <branch>`, `-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`.
 `-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection) and the script stops if that folder is missing.

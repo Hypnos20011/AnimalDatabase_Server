@@ -50,8 +50,8 @@ public static partial class SpaHosting
         var contentTypes = new FileExtensionContentTypeProvider();
         app.MapFallback(async context =>
         {
-            var relativePath = context.Request.Path.StartsWithSegments("/dinosaurs", StringComparison.OrdinalIgnoreCase)
-                ? "dinosaurs/" + IndexFile
+            var relativePath = context.Request.Path.StartsWithSegments("/extinct", StringComparison.OrdinalIgnoreCase)
+                ? "extinct/" + IndexFile
                 : IndexFile;
             var file = files.GetFileInfo(relativePath);
             if (!file.Exists || file.PhysicalPath is null)

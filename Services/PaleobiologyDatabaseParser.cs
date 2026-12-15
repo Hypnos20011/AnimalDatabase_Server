@@ -24,7 +24,10 @@ public static class PaleobiologyDatabaseParser
         ["Berriasian"] = "Cretaceous", ["Valanginian"] = "Cretaceous", ["Hauterivian"] = "Cretaceous",
         ["Barremian"] = "Cretaceous", ["Aptian"] = "Cretaceous", ["Albian"] = "Cretaceous",
         ["Cenomanian"] = "Cretaceous", ["Turonian"] = "Cretaceous", ["Coniacian"] = "Cretaceous",
-        ["Santonian"] = "Cretaceous", ["Campanian"] = "Cretaceous", ["Maastrichtian"] = "Cretaceous"
+        ["Santonian"] = "Cretaceous",         ["Campanian"] = "Cretaceous", ["Maastrichtian"] = "Cretaceous",
+        ["Paleocene"] = "Paleogene", ["Eocene"] = "Paleogene", ["Oligocene"] = "Paleogene",
+        ["Miocene"] = "Neogene", ["Pliocene"] = "Neogene",
+        ["Pleistocene"] = "Quaternary", ["Holocene"] = "Quaternary"
     };
 
     private static readonly Dictionary<string, string> EpochOfStage = new(StringComparer.OrdinalIgnoreCase)
@@ -40,7 +43,10 @@ public static class PaleobiologyDatabaseParser
         ["Aptian"] = "Early Cretaceous", ["Albian"] = "Early Cretaceous",
         ["Cenomanian"] = "Late Cretaceous", ["Turonian"] = "Late Cretaceous",
         ["Coniacian"] = "Late Cretaceous", ["Santonian"] = "Late Cretaceous",
-        ["Campanian"] = "Late Cretaceous", ["Maastrichtian"] = "Late Cretaceous"
+        ["Campanian"] = "Late Cretaceous", ["Maastrichtian"] = "Late Cretaceous",
+        ["Paleocene"] = "Paleogene", ["Eocene"] = "Paleogene", ["Oligocene"] = "Paleogene",
+        ["Miocene"] = "Neogene", ["Pliocene"] = "Neogene",
+        ["Pleistocene"] = "Quaternary", ["Holocene"] = "Quaternary"
     };
 
     private static readonly Dictionary<string, string> CountryAreas = new(StringComparer.OrdinalIgnoreCase)
@@ -61,9 +67,9 @@ public static class PaleobiologyDatabaseParser
         ["AQ"] = "antarctica"
     };
 
-    public static DinosaurSuggestionResponse Parse(string scientificName, string taxonJson, string? occurrenceJson)
+    public static ExtinctAnimalSuggestionResponse Parse(string scientificName, string taxonJson, string? occurrenceJson)
     {
-        var response = new DinosaurSuggestionResponse { ScientificName = scientificName.Trim() };
+        var response = new ExtinctAnimalSuggestionResponse { ScientificName = scientificName.Trim() };
         using var taxonDocument = JsonDocument.Parse(taxonJson);
         var record = FirstRecord(taxonDocument.RootElement);
         if (record is null)
@@ -82,6 +88,8 @@ public static class PaleobiologyDatabaseParser
         var fields = response.Suggestions;
         fields.Family = Text(taxon, "fml", "family");
         fields.Clade = CatalogClade(Text(taxon, "odl", "order"), Text(taxon, "clade"));
+        fields.Group = GroupFromClassification(Text(taxon, "cll", "class"), Text(taxon, "odl", "order"),
+            Text(taxon, "phl", "phylum"), fields.Clade);
         var earlyInterval = Text(taxon, "oei", "early_interval");
         var lateInterval = Text(taxon, "oli", "late_interval");
         fields.Period = SharedPeriod(earlyInterval, lateInterval);
@@ -97,7 +105,7 @@ public static class PaleobiologyDatabaseParser
         }
 
         var diet = Text(taxon, "jdt", "diet")?.Trim().ToLowerInvariant();
-        if (DinosaurDietCatalog.IsAllowed(diet))
+        if (ExtinctAnimalDietCatalog.IsAllowed(diet))
         {
             fields.Diet = diet;
         }
@@ -107,7 +115,7 @@ public static class PaleobiologyDatabaseParser
         return response;
     }
 
-    private static void ApplyOccurrences(DinosaurSuggestionFields fields, string? occurrenceJson)
+    private static void ApplyOccurrences(ExtinctAnimalSuggestionFields fields, string? occurrenceJson)
     {
         if (string.IsNullOrWhiteSpace(occurrenceJson))
         {
@@ -139,7 +147,7 @@ public static class PaleobiologyDatabaseParser
         fields.FossilRegion = places.Count is > 0 and <= 3 ? string.Join("; ", places) : null;
     }
 
-    private static void AddSources(DinosaurSuggestionResponse response)
+    private static void AddSources(ExtinctAnimalSuggestionResponse response)
     {
         var fields = response.Suggestions;
         Add(response, "lived", fields.LivedMyaMin is not null || fields.LivedMyaMax is not null, "Appearance age");
@@ -148,7 +156,7 @@ public static class PaleobiologyDatabaseParser
         Add(response, "range", fields.FossilAreas.Count > 0 || fields.FossilRegion is not null, fields.FossilRegion);
     }
 
-    private static void Add(DinosaurSuggestionResponse response, string fact, bool include, string? detail)
+    private static void Add(ExtinctAnimalSuggestionResponse response, string fact, bool include, string? detail)
     {
         if (!include || response.FactSources.Any(source => source.Fact == fact))
         {
@@ -207,6 +215,44 @@ public static class PaleobiologyDatabaseParser
         return interval;
     }
 
+    private static string? GroupFromClassification(string? taxonClass, string? order, string? phylum, string? clade)
+    {
+        var names = string.Join(" ", new[] { taxonClass, order, phylum, clade }.Where(name => name is not null));
+        if (names.Contains("Pterosaur", StringComparison.OrdinalIgnoreCase))
+        {
+            return "pterosaur";
+        }
+
+        if (names.Contains("Ichthyosaur", StringComparison.OrdinalIgnoreCase) ||
+            names.Contains("Plesiosaur", StringComparison.OrdinalIgnoreCase) ||
+            names.Contains("Mosasaur", StringComparison.OrdinalIgnoreCase))
+        {
+            return "marine reptile";
+        }
+
+        if (names.Contains("Dinosauria", StringComparison.OrdinalIgnoreCase) ||
+            names.Contains("Theropod", StringComparison.OrdinalIgnoreCase) ||
+            names.Contains("Saurisch", StringComparison.OrdinalIgnoreCase) ||
+            names.Contains("Ornithisch", StringComparison.OrdinalIgnoreCase))
+        {
+            return "dinosaur";
+        }
+
+        var classGroup = taxonClass?.Trim().ToLowerInvariant() switch
+        {
+            "mammalia" => "mammal",
+            "aves" => "bird",
+            "amphibia" => "amphibian",
+            "actinopterygii" or "chondrichthyes" or "osteichthyes" => "fish",
+            "trilobita" or "insecta" or "mollusca" or "arthropoda" => "invertebrate",
+            "synapsida" => "synapsid",
+            _ => null
+        };
+        return phylum?.Equals("Trilobita", StringComparison.OrdinalIgnoreCase) == true
+            ? "invertebrate"
+            : classGroup;
+    }
+
     private static string? CatalogClade(params string?[] names)
     {
         foreach (var name in names)
@@ -216,7 +262,7 @@ public static class PaleobiologyDatabaseParser
                 continue;
             }
 
-            var match = DinosaurCladeCatalog.Allowed.FirstOrDefault(clade =>
+            var match = ExtinctAnimalCladeCatalog.Allowed.FirstOrDefault(clade =>
                 clade.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {

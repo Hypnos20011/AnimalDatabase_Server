@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace AnimalDatabase.Api.Models;
 
-public class Dinosaur
+public class ExtinctAnimal
 {
     public int Id { get; set; }
 
@@ -12,6 +12,7 @@ public class Dinosaur
     public string? NameMeaning { get; set; }
     public string? Clade { get; set; }
     public string? Family { get; set; }
+    public string? Group { get; set; }
 
     public string? Period { get; set; }
     public string? PeriodStage { get; set; }
@@ -33,6 +34,7 @@ public class Dinosaur
     public List<string> FossilAreas { get; set; } = new();
     public string? FossilRegion { get; set; }
     public int? DiscoveredYear { get; set; }
+    public int? ExtinctYear { get; set; }
     public string? NamedBy { get; set; }
 
     public List<string> UnknownFacts { get; set; } = new();

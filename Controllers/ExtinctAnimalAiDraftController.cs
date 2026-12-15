@@ -8,13 +8,13 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace AnimalDatabase.Api.Controllers;
 
 [ApiController]
-[Route("api/dinosaurs/ai/text-draft")]
+[Route("api/extinct/ai/text-draft")]
 [RequireRole(Role.Admin)]
 [EnableRateLimiting(RateLimitPolicies.AiTextDraft)]
-public sealed class DinosaurAiDraftController(IAiTextDrafts drafts) : ControllerBase
+public sealed class ExtinctAnimalAiDraftController(IAiTextDrafts drafts) : ControllerBase
 {
     [HttpPost]
-    public async Task<ActionResult<DinosaurAiTextDraftResponse>> Post([FromBody] DinosaurAiTextDraftRequest request,
+    public async Task<ActionResult<ExtinctAnimalAiTextDraftResponse>> Post([FromBody] ExtinctAnimalAiTextDraftRequest request,
         CancellationToken cancellationToken)
     {
         var validationMessage = ValidateAndTrim(request);
@@ -32,7 +32,7 @@ public sealed class DinosaurAiDraftController(IAiTextDrafts drafts) : Controller
                 ScientificName = request.ScientificName,
                 TaxonomicClass = request.Clade
             }, cancellationToken);
-            return Ok(new DinosaurAiTextDraftResponse(
+            return Ok(new ExtinctAnimalAiTextDraftResponse(
                 string.IsNullOrWhiteSpace(request.Profile) ? draft.Profile : null,
                 string.IsNullOrWhiteSpace(request.FunFact) ? draft.FunFact : null,
                 string.IsNullOrWhiteSpace(request.CommonName) ? draft.CommonName : null,
@@ -48,7 +48,7 @@ public sealed class DinosaurAiDraftController(IAiTextDrafts drafts) : Controller
         }
     }
 
-    private static string? ValidateAndTrim(DinosaurAiTextDraftRequest request)
+    private static string? ValidateAndTrim(ExtinctAnimalAiTextDraftRequest request)
     {
         if (new[] { request.Name, request.CommonName, request.ScientificName, request.Clade }
             .Any(value => value?.Any(char.IsControl) == true))
@@ -66,7 +66,7 @@ public sealed class DinosaurAiDraftController(IAiTextDrafts drafts) : Controller
         if (string.IsNullOrWhiteSpace(request.Name) && string.IsNullOrWhiteSpace(request.CommonName) &&
             string.IsNullOrWhiteSpace(request.ScientificName))
         {
-            return "Enter a dinosaur name first.";
+            return "Enter an extinct animal name first.";
         }
 
         return request.Name?.Length > 120 || request.CommonName?.Length > 120 ||

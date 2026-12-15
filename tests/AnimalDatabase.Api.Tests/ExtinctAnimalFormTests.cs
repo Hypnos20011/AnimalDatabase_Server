@@ -10,12 +10,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AnimalDatabase.Api.Tests;
 
-public class DinosaurNameMatcherTests
+public class ExtinctAnimalNameMatcherTests
 {
     [Fact]
     public void Exact_scientific_name_blocks_and_same_genus_only_warns()
     {
-        var rows = new List<DinosaurNameRow>
+        var rows = new List<ExtinctAnimalNameRow>
         {
             new()
             {
@@ -29,13 +29,13 @@ public class DinosaurNameMatcherTests
             }
         };
 
-        var exact = DinosaurNameMatcher.Match(" tyrannosaurus   rex ", null, rows, AnimalVisibility.StatusesFor(Role.Admin));
+        var exact = ExtinctAnimalNameMatcher.Match(" tyrannosaurus   rex ", null, rows, AnimalVisibility.StatusesFor(Role.Admin));
         Assert.True(exact.Blocked);
         Assert.Equal(1, exact.Exact!.Id);
         Assert.Contains("id 1", exact.Message);
         Assert.Empty(exact.NearMatches);
 
-        var genus = DinosaurNameMatcher.Match("Tyrannosaurus", null, rows, AnimalVisibility.StatusesFor(null));
+        var genus = ExtinctAnimalNameMatcher.Match("Tyrannosaurus", null, rows, AnimalVisibility.StatusesFor(null));
         Assert.False(genus.Blocked);
         Assert.Equal(1, Assert.Single(genus.NearMatches).Id);
     }
@@ -43,7 +43,7 @@ public class DinosaurNameMatcherTests
     [Fact]
     public void Hidden_exact_match_blocks_without_showing_the_row()
     {
-        var rows = new List<DinosaurNameRow>
+        var rows = new List<ExtinctAnimalNameRow>
         {
             new()
             {
@@ -52,17 +52,17 @@ public class DinosaurNameMatcherTests
             }
         };
 
-        var result = DinosaurNameMatcher.Match("Secretosaurus occultus", null, rows,
+        var result = ExtinctAnimalNameMatcher.Match("Secretosaurus occultus", null, rows,
             AnimalVisibility.StatusesFor(Role.Tester));
         Assert.True(result.Blocked);
         Assert.Null(result.Exact);
-        Assert.Equal("A dinosaur with this scientific name already exists.", result.Message);
+        Assert.Equal("An extinct animal with this scientific name already exists.", result.Message);
     }
 
     [Fact]
     public void Editing_the_same_dinosaur_is_not_a_match()
     {
-        var rows = new List<DinosaurNameRow>
+        var rows = new List<ExtinctAnimalNameRow>
         {
             new()
             {
@@ -71,18 +71,18 @@ public class DinosaurNameMatcherTests
             }
         };
 
-        var result = DinosaurNameMatcher.Match("Stegosaurus stenops", 4, rows, AnimalVisibility.StatusesFor(null));
+        var result = ExtinctAnimalNameMatcher.Match("Stegosaurus stenops", 4, rows, AnimalVisibility.StatusesFor(null));
         Assert.False(result.Blocked);
         Assert.Empty(result.NearMatches);
     }
 }
 
-public class DinosaurWikipediaDraftMapperTests
+public class ExtinctAnimalWikipediaDraftMapperTests
 {
     [Fact]
     public void Maps_import_fields_and_parses_only_the_lead_text()
     {
-        var draft = DinosaurWikipediaDraftMapper.Map(new WikipediaImportResult
+        var draft = ExtinctAnimalWikipediaDraftMapper.Map(new WikipediaImportResult
         {
             CommonName = "Tyrannosaurus rex",
             ScientificName = "Tyrannosaurus rex",
@@ -139,6 +139,7 @@ public class PaleobiologyDatabaseParserTests
         Assert.Equal("https://paleobiodb.org/classic/basicTaxonInfo?taxon_no=43615", suggestion.SourceUrl);
         Assert.Equal("Tyrannosauridae", suggestion.Suggestions.Family);
         Assert.Equal("Saurischia", suggestion.Suggestions.Clade);
+        Assert.Equal("dinosaur", suggestion.Suggestions.Group);
         Assert.Equal("Cretaceous", suggestion.Suggestions.Period);
         Assert.Equal("Late Cretaceous (Maastrichtian)", suggestion.Suggestions.PeriodStage);
         Assert.Equal(66m, suggestion.Suggestions.LivedMyaMin);
@@ -161,13 +162,13 @@ public class PaleobiologyDatabaseParserTests
     }
 }
 
-public class DinosaurFormEndpointTests
+public class ExtinctAnimalFormEndpointTests
 {
     [Fact]
     public async Task Form_options_are_public_and_check_blocks_an_exact_name()
     {
         var repository = new NameRepository();
-        repository.Names.Add(new DinosaurNameRow
+        repository.Names.Add(new ExtinctAnimalNameRow
         {
             Id = 3, CommonName = "Triceratops horridus", ScientificName = "Triceratops horridus",
             Status = AnimalStatus.Approved
@@ -175,9 +176,15 @@ public class DinosaurFormEndpointTests
         using var factory = new ApiFactory(dinosaurRepository: repository);
         var client = factory.CreateClient();
 
-        using var options = await client.GetAsync("/api/dinosaurs/form-options");
+        using var options = await client.GetAsync("/api/extinct/form-options");
         Assert.Equal(HttpStatusCode.OK, options.StatusCode);
         using var optionsDocument = JsonDocument.Parse(await options.Content.ReadAsStringAsync());
+        Assert.Contains(optionsDocument.RootElement.GetProperty("periods").EnumerateArray(),
+            item => item.GetString() == "Quaternary");
+        Assert.Contains(optionsDocument.RootElement.GetProperty("stages").EnumerateArray(),
+            item => item.GetString() == "Pleistocene");
+        Assert.Contains(optionsDocument.RootElement.GetProperty("groups").EnumerateArray(),
+            item => item.GetString() == "dinosaur");
         Assert.Contains(optionsDocument.RootElement.GetProperty("periods").EnumerateArray(),
             item => item.GetString() == "Cretaceous");
         Assert.Contains(optionsDocument.RootElement.GetProperty("diets").EnumerateArray(),
@@ -190,11 +197,11 @@ public class DinosaurFormEndpointTests
             optionsDocument.RootElement.GetProperty("fossilAreas").EnumerateArray().Single(item =>
                 item.GetProperty("id").GetString() == "north america").GetProperty("id").GetString());
 
-        using var anonymous = await client.GetAsync("/api/dinosaurs/check?scientificName=Triceratops%20horridus");
+        using var anonymous = await client.GetAsync("/api/extinct/check?scientificName=Triceratops%20horridus");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
 
         using var check = new HttpRequestMessage(HttpMethod.Get,
-            "/api/dinosaurs/check?scientificName=Triceratops%20horridus");
+            "/api/extinct/check?scientificName=Triceratops%20horridus");
         check.Headers.Add(AdminKey.HeaderName, ApiFactory.TesterKey);
         using var checkResponse = await client.SendAsync(check);
         using var checkDocument = JsonDocument.Parse(await checkResponse.Content.ReadAsStringAsync());
@@ -211,7 +218,7 @@ public class DinosaurFormEndpointTests
             builder.ConfigureTestServices(services => services.AddSingleton<IPaleobiologyDatabase>(database)));
         var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            "/api/dinosaurs/suggestions?scientificName=Tyrannosaurus%20rex");
+            "/api/extinct/suggestions?scientificName=Tyrannosaurus%20rex");
         request.Headers.Add(AdminKey.HeaderName, ApiFactory.TesterKey);
 
         using var response = await client.SendAsync(request);
@@ -229,9 +236,9 @@ public class DinosaurFormEndpointTests
     {
         var drafts = new FakeWikipediaDrafts();
         using var factory = new ApiFactory().WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services => services.AddSingleton<IDinosaurWikipediaDrafts>(drafts)));
+            builder.ConfigureTestServices(services => services.AddSingleton<IExtinctAnimalWikipediaDrafts>(drafts)));
         var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/dinosaurs/import/wikipedia?q=Tyrannosaurus");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/extinct/import/wikipedia?q=Tyrannosaurus");
         request.Headers.Add(AdminKey.HeaderName, ApiFactory.TesterKey);
 
         using var response = await client.SendAsync(request);
@@ -259,7 +266,7 @@ public class DinosaurFormEndpointTests
             funFact = ""
         };
 
-        using var tester = new HttpRequestMessage(HttpMethod.Post, "/api/dinosaurs/ai/text-draft")
+        using var tester = new HttpRequestMessage(HttpMethod.Post, "/api/extinct/ai/text-draft")
         {
             Content = JsonContent.Create(body)
         };
@@ -267,7 +274,7 @@ public class DinosaurFormEndpointTests
         using var testerResponse = await client.SendAsync(tester);
         Assert.Equal(HttpStatusCode.Forbidden, testerResponse.StatusCode);
 
-        using var admin = new HttpRequestMessage(HttpMethod.Post, "/api/dinosaurs/ai/text-draft")
+        using var admin = new HttpRequestMessage(HttpMethod.Post, "/api/extinct/ai/text-draft")
         {
             Content = JsonContent.Create(body)
         };
@@ -282,65 +289,65 @@ public class DinosaurFormEndpointTests
         Assert.False(document.RootElement.TryGetProperty("handlingOk", out _));
     }
 
-    private sealed class NameRepository : IDinosaurRepository
+    private sealed class NameRepository : IExtinctAnimalRepository
     {
-        public List<DinosaurNameRow> Names { get; } = [];
+        public List<ExtinctAnimalNameRow> Names { get; } = [];
 
-        public Task<IReadOnlyList<DinosaurNameRow>> ListNamesAsync() =>
-            Task.FromResult<IReadOnlyList<DinosaurNameRow>>(Names);
+        public Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync() =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimalNameRow>>(Names);
 
-        public Task<IReadOnlyList<Dinosaur>> GetAllAsync(Role? viewer, string? period, string? diet) =>
-            Task.FromResult<IReadOnlyList<Dinosaur>>([]);
+        public Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet, string? group) =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
 
-        public Task<Dinosaur?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<Dinosaur?>(null);
+        public Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<ExtinctAnimal?>(null);
         public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
 
-        public Task<IReadOnlyList<DinosaurImage>> GetImagesByDinosaurIdAsync(int dinosaurId, Role? viewer) =>
-            Task.FromResult<IReadOnlyList<DinosaurImage>>([]);
+        public Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer) =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimalImage>>([]);
 
-        public Task<DinosaurCreateResult> CreateAsync(CreateDinosaurRequest request, IReadOnlyList<AnimalImage> images,
+        public Task<ExtinctAnimalCreateResult> CreateAsync(CreateExtinctAnimalRequest request, IReadOnlyList<AnimalImage> images,
             Role submitter) => throw new NotSupportedException();
 
-        public Task<DinosaurWriteResult> UpdateAsync(int id, CreateDinosaurRequest request,
+        public Task<ExtinctAnimalWriteResult> UpdateAsync(int id, CreateExtinctAnimalRequest request,
             IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
 
-        public Task<DinosaurDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+        public Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyList<Dinosaur>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Dinosaur>>([]);
-        public Task<DinosaurReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
-        public Task<DinosaurReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
+        public Task<ExtinctAnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
+        public Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
     }
 
     private sealed class FakePaleobiologyDatabase : IPaleobiologyDatabase
     {
         public string? Requested { get; private set; }
 
-        public Task<DinosaurSuggestionResponse> LookupAsync(string scientificName,
+        public Task<ExtinctAnimalSuggestionResponse> LookupAsync(string scientificName,
             CancellationToken cancellationToken = default)
         {
             Requested = scientificName;
-            return Task.FromResult(new DinosaurSuggestionResponse
+            return Task.FromResult(new ExtinctAnimalSuggestionResponse
             {
                 ScientificName = scientificName,
                 Found = true,
-                Suggestions = new DinosaurSuggestionFields { Diet = "carnivore" }
+                Suggestions = new ExtinctAnimalSuggestionFields { Diet = "carnivore" }
             });
         }
     }
 
-    private sealed class FakeWikipediaDrafts : IDinosaurWikipediaDrafts
+    private sealed class FakeWikipediaDrafts : IExtinctAnimalWikipediaDrafts
     {
         public string? Query { get; private set; }
 
-        public Task<DinosaurWikipediaDraft?> ImportAsync(string query, CancellationToken cancellationToken = default)
+        public Task<ExtinctAnimalWikipediaDraft?> ImportAsync(string query, CancellationToken cancellationToken = default)
         {
             Query = query;
-            return Task.FromResult<DinosaurWikipediaDraft?>(new DinosaurWikipediaDraft
+            return Task.FromResult<ExtinctAnimalWikipediaDraft?>(new ExtinctAnimalWikipediaDraft
             {
                 CommonName = "Tyrannosaurus",
                 SourceUrl = "https://en.wikipedia.org/wiki/Tyrannosaurus",
-                Thumbnail = new DinosaurThumbnailCandidate
+                Thumbnail = new ExtinctAnimalThumbnailCandidate
                 {
                     Url = "https://upload.wikimedia.org/wikipedia/commons/rex.jpg"
                 }

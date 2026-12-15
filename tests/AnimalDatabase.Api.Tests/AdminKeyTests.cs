@@ -317,7 +317,7 @@ public class AdminKeyTests
             .Where(endpoint => endpoint.Controller != typeof(AdminController)
                 && endpoint.Controller != typeof(WikipediaController)
                 && endpoint.Controller != typeof(ReviewController)
-                && endpoint.Controller != typeof(DinosaurReviewController)
+                && endpoint.Controller != typeof(ExtinctAnimalReviewController)
                 && endpoint.Controller != typeof(AdminMediaController)
                 && endpoint.Controller != typeof(StatsController)
                 && endpoint.Controller != typeof(AdminImageLicensesController)
@@ -327,45 +327,45 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(CommonsCandidatesController)
                 && !(endpoint.Controller == typeof(FormOptionsController)
                      && endpoint.Action.Name == nameof(FormOptionsController.GetEndemicPlaces))
-                && !(endpoint.Controller == typeof(DinosaurImportsController)
-                     && endpoint.Action.Name != nameof(DinosaurImportsController.FormOptions))
+                && !(endpoint.Controller == typeof(ExtinctAnimalImportsController)
+                     && endpoint.Action.Name != nameof(ExtinctAnimalImportsController.FormOptions))
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();
 
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(SearchesController) && endpoint.Method == "POST");
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(AnimalsController) && endpoint.Method == "GET");
-        Assert.Contains(open, endpoint => endpoint.Controller == typeof(DinosaursController) && endpoint.Method == "GET");
-        Assert.Contains(open, endpoint => endpoint.Controller == typeof(DinosaurImportsController)
-                                          && endpoint.Action.Name == nameof(DinosaurImportsController.FormOptions));
+        Assert.Contains(open, endpoint => endpoint.Controller == typeof(ExtinctAnimalsController) && endpoint.Method == "GET");
+        Assert.Contains(open, endpoint => endpoint.Controller == typeof(ExtinctAnimalImportsController)
+                                          && endpoint.Action.Name == nameof(ExtinctAnimalImportsController.FormOptions));
         Assert.All(open, endpoint => Assert.False(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
     }
 
     [Fact]
-    public void Dinosaur_imports_match_the_animal_form_roles()
+    public void ExtinctAnimal_imports_match_the_animal_form_roles()
     {
-        Assert.False(IsProtected(typeof(DinosaurImportsController),
-            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.FormOptions))!));
-        Assert.True(IsProtected(typeof(DinosaurImportsController),
-            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.Check))!));
-        Assert.True(IsProtected(typeof(DinosaurImportsController),
-            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.ImportWikipedia))!));
-        Assert.True(IsProtected(typeof(DinosaurImportsController),
-            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.Suggestions))!));
-        Assert.True(IsProtected(typeof(DinosaurAiDraftController),
-            typeof(DinosaurAiDraftController).GetMethod(nameof(DinosaurAiDraftController.Post))!));
+        Assert.False(IsProtected(typeof(ExtinctAnimalImportsController),
+            typeof(ExtinctAnimalImportsController).GetMethod(nameof(ExtinctAnimalImportsController.FormOptions))!));
+        Assert.True(IsProtected(typeof(ExtinctAnimalImportsController),
+            typeof(ExtinctAnimalImportsController).GetMethod(nameof(ExtinctAnimalImportsController.Check))!));
+        Assert.True(IsProtected(typeof(ExtinctAnimalImportsController),
+            typeof(ExtinctAnimalImportsController).GetMethod(nameof(ExtinctAnimalImportsController.ImportWikipedia))!));
+        Assert.True(IsProtected(typeof(ExtinctAnimalImportsController),
+            typeof(ExtinctAnimalImportsController).GetMethod(nameof(ExtinctAnimalImportsController.Suggestions))!));
+        Assert.True(IsProtected(typeof(ExtinctAnimalAiDraftController),
+            typeof(ExtinctAnimalAiDraftController).GetMethod(nameof(ExtinctAnimalAiDraftController.Post))!));
     }
 
     [Fact]
     public void Every_dinosaur_write_and_review_needs_the_key()
     {
         var writes = Endpoints()
-            .Where(endpoint => endpoint.Controller == typeof(DinosaursController) && endpoint.Method != "GET")
+            .Where(endpoint => endpoint.Controller == typeof(ExtinctAnimalsController) && endpoint.Method != "GET")
             .ToList();
 
         Assert.Equal(new[] { "DELETE", "POST", "PUT" }, writes.Select(endpoint => endpoint.Method).OrderBy(method => method));
         Assert.All(writes, endpoint => Assert.True(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
-        Assert.True(IsProtected(typeof(DinosaurReviewController),
-            typeof(DinosaurReviewController).GetMethod(nameof(DinosaurReviewController.GetPending))!));
+        Assert.True(IsProtected(typeof(ExtinctAnimalReviewController),
+            typeof(ExtinctAnimalReviewController).GetMethod(nameof(ExtinctAnimalReviewController.GetPending))!));
     }
 
     [Fact]

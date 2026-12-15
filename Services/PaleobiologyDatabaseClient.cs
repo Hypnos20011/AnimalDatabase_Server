@@ -4,7 +4,7 @@ namespace AnimalDatabase.Api.Services;
 
 public sealed class PaleobiologyDatabaseClient(HttpClient http) : IPaleobiologyDatabase
 {
-    public async Task<DinosaurSuggestionResponse> LookupAsync(string scientificName,
+    public async Task<ExtinctAnimalSuggestionResponse> LookupAsync(string scientificName,
         CancellationToken cancellationToken = default)
     {
         var name = Uri.EscapeDataString(scientificName.Trim());

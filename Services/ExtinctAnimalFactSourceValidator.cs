@@ -2,7 +2,7 @@ using AnimalDatabase.Api.Models;
 
 namespace AnimalDatabase.Api.Services;
 
-public static class DinosaurFactSourceValidator
+public static class ExtinctAnimalFactSourceValidator
 {
     public static readonly string[] AllowedFacts =
     [
@@ -14,7 +14,7 @@ public static class DinosaurFactSourceValidator
         "wikipedia", "manual", "ai", "paleobiodb"
     };
 
-    public static string? ValidateAndNormalize(CreateDinosaurRequest request)
+    public static string? ValidateAndNormalize(CreateExtinctAnimalRequest request)
     {
         if (request.FactSources is null)
         {
@@ -48,7 +48,7 @@ public static class DinosaurFactSourceValidator
 
             if (!string.IsNullOrWhiteSpace(source.DatasetKey))
             {
-                return "Fact source datasetKey is not used for dinosaurs.";
+                return "Fact source datasetKey is not used for extinct animals.";
             }
 
             if (source.Label?.Length > 200)
@@ -89,7 +89,7 @@ public static class DinosaurFactSourceValidator
         return null;
     }
 
-    public static bool HasValue(CreateDinosaurRequest request, string fact)
+    public static bool HasValue(CreateExtinctAnimalRequest request, string fact)
     {
         return fact switch
         {

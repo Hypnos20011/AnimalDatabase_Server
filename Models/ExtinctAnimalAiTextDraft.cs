@@ -1,6 +1,6 @@
 namespace AnimalDatabase.Api.Models;
 
-public sealed class DinosaurAiTextDraftRequest
+public sealed class ExtinctAnimalAiTextDraftRequest
 {
     public string? Name { get; set; }
     public string? CommonName { get; set; }
@@ -10,7 +10,7 @@ public sealed class DinosaurAiTextDraftRequest
     public string? FunFact { get; set; }
 }
 
-public sealed record DinosaurAiTextDraftResponse(
+public sealed record ExtinctAnimalAiTextDraftResponse(
     string? Profile,
     string? FunFact,
     string? CommonName,

@@ -8,21 +8,21 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace AnimalDatabase.Api.Controllers;
 
 [ApiController]
-[Route("api/dinosaurs/review")]
+[Route("api/extinct/review")]
 [RequireRole(Role.Admin)]
-public class DinosaurReviewController : ControllerBase
+public class ExtinctAnimalReviewController : ControllerBase
 {
     private readonly IMediaQueue _mediaQueue;
-    private readonly IDinosaurRepository _repository;
+    private readonly IExtinctAnimalRepository _repository;
 
-    public DinosaurReviewController(IDinosaurRepository repository, IMediaQueue mediaQueue)
+    public ExtinctAnimalReviewController(IExtinctAnimalRepository repository, IMediaQueue mediaQueue)
     {
         _repository = repository;
         _mediaQueue = mediaQueue;
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<Dinosaur>>> GetPending()
+    public async Task<ActionResult<IReadOnlyList<ExtinctAnimal>>> GetPending()
     {
         var dinosaurs = await _repository.GetPendingAsync();
         return Ok(dinosaurs);
@@ -43,12 +43,12 @@ public class DinosaurReviewController : ControllerBase
         }
 
         var result = await _repository.ApproveAsync(id);
-        if (result.Status == DinosaurReviewStatus.NotFound)
+        if (result.Status == ExtinctAnimalReviewStatus.NotFound)
         {
             return NotFound();
         }
 
-        if (result.Status == DinosaurReviewStatus.NotPending)
+        if (result.Status == ExtinctAnimalReviewStatus.NotPending)
         {
             return Conflict();
         }
@@ -64,15 +64,15 @@ public class DinosaurReviewController : ControllerBase
         RejectAnimalRequest? request)
     {
         var result = await _repository.RejectAsync(id, request?.Note?.Trim());
-        if (result.Status == DinosaurReviewStatus.Done)
+        if (result.Status == ExtinctAnimalReviewStatus.Done)
         {
             _mediaQueue.Notify();
         }
 
         return result.Status switch
         {
-            DinosaurReviewStatus.NotFound => NotFound(),
-            DinosaurReviewStatus.NotPending => Conflict(),
+            ExtinctAnimalReviewStatus.NotFound => NotFound(),
+            ExtinctAnimalReviewStatus.NotPending => Conflict(),
             _ => NoContent()
         };
     }

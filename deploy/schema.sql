@@ -368,12 +368,13 @@ CREATE TABLE IF NOT EXISTS `range_dataset_countries`
     KEY `idx_range_dataset_name_key` (`name_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
--- Dinosaur tables and seed (Database/dinosaurs.sql, Database/dinosaur_seed.sql).
+-- Extinct animal tables and seed (Database/extinct_animals.sql, Database/extinct_animals_seed.sql).
 -- A fresh database gets these rows. An existing database does not re-run schema.sql;
 -- apply the two Database scripts by hand before starting this API.
+
 -- Run locally first. On the live database, apply only after a backup and explicit approval.
--- Creates dinosaur storage only. Does not read or change animal tables.
-CREATE TABLE IF NOT EXISTS `dinosaurs`
+-- Creates extinct-animal storage only. Does not read or change animal tables.
+CREATE TABLE IF NOT EXISTS `extinct_animals`
 (
     `id` int(11) NOT NULL AUTO_INCREMENT,
     `common_name` varchar(120) NOT NULL,
@@ -381,6 +382,7 @@ CREATE TABLE IF NOT EXISTS `dinosaurs`
     `name_meaning` varchar(200) DEFAULT NULL,
     `clade` varchar(80) DEFAULT NULL,
     `family` varchar(120) DEFAULT NULL,
+    `animal_group` varchar(40) NOT NULL,
     `period` varchar(40) DEFAULT NULL,
     `period_stage` varchar(120) DEFAULT NULL,
     `lived_mya_min` decimal(7,2) DEFAULT NULL,
@@ -397,6 +399,7 @@ CREATE TABLE IF NOT EXISTS `dinosaurs`
     `wingspan_mm_max` decimal(10,2) DEFAULT NULL,
     `fossil_region` varchar(255) DEFAULT NULL,
     `discovered_year` int(11) DEFAULT NULL,
+    `extinct_year` int(11) DEFAULT NULL,
     `named_by` varchar(200) DEFAULT NULL,
     `unknown_facts` json DEFAULT NULL,
     `profile` text DEFAULT NULL,
@@ -408,15 +411,16 @@ CREATE TABLE IF NOT EXISTS `dinosaurs`
     `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
     `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
     PRIMARY KEY (`id`),
-    KEY `idx_dinosaurs_status` (`status`),
-    KEY `idx_dinosaurs_period` (`period`),
-    KEY `idx_dinosaurs_diet` (`diet`)
+    KEY `idx_extinct_animals_status` (`status`),
+    KEY `idx_extinct_animals_period` (`period`),
+    KEY `idx_extinct_animals_diet` (`diet`),
+    KEY `idx_extinct_animals_group` (`animal_group`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
-CREATE TABLE IF NOT EXISTS `dinosaur_images`
+CREATE TABLE IF NOT EXISTS `extinct_animal_images`
 (
     `id` int(11) NOT NULL AUTO_INCREMENT,
-    `dinosaur_id` int(11) NOT NULL,
+    `extinct_animal_id` int(11) NOT NULL,
     `kind` varchar(20) NOT NULL,
     `url` varchar(500) NOT NULL,
     `caption` varchar(200) DEFAULT NULL,
@@ -430,23 +434,23 @@ CREATE TABLE IF NOT EXISTS `dinosaur_images`
     `sort_order` int(11) NOT NULL DEFAULT 0,
     `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
     PRIMARY KEY (`id`),
-    KEY `idx_dinosaur_images_dinosaur` (`dinosaur_id`),
-    CONSTRAINT `dinosaur_images_ibfk_1` FOREIGN KEY (`dinosaur_id`) REFERENCES `dinosaurs` (`id`) ON DELETE CASCADE
+    KEY `idx_extinct_animal_images_animal` (`extinct_animal_id`),
+    CONSTRAINT `extinct_animal_images_ibfk_1` FOREIGN KEY (`extinct_animal_id`) REFERENCES `extinct_animals` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
-CREATE TABLE IF NOT EXISTS `dinosaur_fossil_areas`
+CREATE TABLE IF NOT EXISTS `extinct_animal_fossil_areas`
 (
-    `dinosaur_id` int(11) NOT NULL,
+    `extinct_animal_id` int(11) NOT NULL,
     `area` varchar(30) NOT NULL,
     `sort_order` tinyint unsigned NOT NULL DEFAULT 0,
-    PRIMARY KEY (`dinosaur_id`, `area`),
-    KEY `idx_dinosaur_fossil_areas_area` (`area`),
-    CONSTRAINT `dinosaur_fossil_areas_ibfk_1` FOREIGN KEY (`dinosaur_id`) REFERENCES `dinosaurs` (`id`) ON DELETE CASCADE
+    PRIMARY KEY (`extinct_animal_id`, `area`),
+    KEY `idx_extinct_animal_fossil_areas_area` (`area`),
+    CONSTRAINT `extinct_animal_fossil_areas_ibfk_1` FOREIGN KEY (`extinct_animal_id`) REFERENCES `extinct_animals` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
-CREATE TABLE IF NOT EXISTS `dinosaur_fact_sources`
+CREATE TABLE IF NOT EXISTS `extinct_animal_fact_sources`
 (
-    `dinosaur_id` int(11) NOT NULL,
+    `extinct_animal_id` int(11) NOT NULL,
     `fact` varchar(20) NOT NULL,
     `source_kind` varchar(20) NOT NULL,
     `dataset_key` varchar(20) DEFAULT NULL,
@@ -454,13 +458,14 @@ CREATE TABLE IF NOT EXISTS `dinosaur_fact_sources`
     `source_url` varchar(500) DEFAULT NULL,
     `detail` varchar(100) DEFAULT NULL,
     `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-    PRIMARY KEY (`dinosaur_id`, `fact`),
-    CONSTRAINT `dinosaur_fact_sources_ibfk_1` FOREIGN KEY (`dinosaur_id`) REFERENCES `dinosaurs` (`id`) ON DELETE CASCADE
+    PRIMARY KEY (`extinct_animal_id`, `fact`),
+    CONSTRAINT `extinct_animal_fact_sources_ibfk_1` FOREIGN KEY (`extinct_animal_id`) REFERENCES `extinct_animals` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+
 -- Idempotent seed for three genus pages on English Wikipedia.
 -- Size, wingspan, height, weight and lived-mya columns stay NULL: those figures were not copied.
-INSERT INTO `dinosaurs` (
-    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `period`, `period_stage`,
+INSERT INTO `extinct_animals` (
+    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `animal_group`, `period`, `period_stage`,
     `diet`, `locomotion`, `fossil_region`, `discovered_year`, `named_by`, `profile`, `source_url`,
     `status`, `submitted_by`
 )
@@ -470,6 +475,7 @@ SELECT
     'tyrant lizard king',
     'Theropoda',
     'Tyrannosauridae',
+    'dinosaur',
     'Cretaceous',
     'Late Cretaceous',
     'carnivore',
@@ -482,20 +488,20 @@ SELECT
     'approved',
     'admin'
 WHERE NOT EXISTS (
-    SELECT 1 FROM `dinosaurs` WHERE `scientific_name` = 'Tyrannosaurus rex'
+    SELECT 1 FROM `extinct_animals` WHERE `scientific_name` = 'Tyrannosaurus rex'
 );
 
-INSERT INTO `dinosaur_fossil_areas` (`dinosaur_id`, `area`, `sort_order`)
+INSERT INTO `extinct_animal_fossil_areas` (`extinct_animal_id`, `area`, `sort_order`)
 SELECT d.`id`, 'north america', 0
-FROM `dinosaurs` d
+FROM `extinct_animals` d
 WHERE d.`scientific_name` = 'Tyrannosaurus rex'
   AND NOT EXISTS (
-      SELECT 1 FROM `dinosaur_fossil_areas` areas
-      WHERE areas.`dinosaur_id` = d.`id` AND areas.`area` = 'north america'
+      SELECT 1 FROM `extinct_animal_fossil_areas` areas
+      WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );
 
-INSERT INTO `dinosaurs` (
-    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `period`, `period_stage`,
+INSERT INTO `extinct_animals` (
+    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `animal_group`, `period`, `period_stage`,
     `diet`, `locomotion`, `fossil_region`, `discovered_year`, `named_by`, `profile`, `source_url`,
     `status`, `submitted_by`
 )
@@ -505,6 +511,7 @@ SELECT
     'three-horned face',
     'Ceratopsia',
     'Ceratopsidae',
+    'dinosaur',
     'Cretaceous',
     'Late Cretaceous (Maastrichtian)',
     'herbivore',
@@ -517,20 +524,20 @@ SELECT
     'approved',
     'admin'
 WHERE NOT EXISTS (
-    SELECT 1 FROM `dinosaurs` WHERE `scientific_name` = 'Triceratops horridus'
+    SELECT 1 FROM `extinct_animals` WHERE `scientific_name` = 'Triceratops horridus'
 );
 
-INSERT INTO `dinosaur_fossil_areas` (`dinosaur_id`, `area`, `sort_order`)
+INSERT INTO `extinct_animal_fossil_areas` (`extinct_animal_id`, `area`, `sort_order`)
 SELECT d.`id`, 'north america', 0
-FROM `dinosaurs` d
+FROM `extinct_animals` d
 WHERE d.`scientific_name` = 'Triceratops horridus'
   AND NOT EXISTS (
-      SELECT 1 FROM `dinosaur_fossil_areas` areas
-      WHERE areas.`dinosaur_id` = d.`id` AND areas.`area` = 'north america'
+      SELECT 1 FROM `extinct_animal_fossil_areas` areas
+      WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );
 
-INSERT INTO `dinosaurs` (
-    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `period`, `period_stage`,
+INSERT INTO `extinct_animals` (
+    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `animal_group`, `period`, `period_stage`,
     `diet`, `locomotion`, `fossil_region`, `discovered_year`, `named_by`, `profile`, `source_url`,
     `status`, `submitted_by`
 )
@@ -540,6 +547,7 @@ SELECT
     'roof lizard',
     'Stegosauria',
     'Stegosauridae',
+    'dinosaur',
     'Jurassic',
     'Late Jurassic',
     'herbivore',
@@ -552,14 +560,14 @@ SELECT
     'approved',
     'admin'
 WHERE NOT EXISTS (
-    SELECT 1 FROM `dinosaurs` WHERE `scientific_name` = 'Stegosaurus stenops'
+    SELECT 1 FROM `extinct_animals` WHERE `scientific_name` = 'Stegosaurus stenops'
 );
 
-INSERT INTO `dinosaur_fossil_areas` (`dinosaur_id`, `area`, `sort_order`)
+INSERT INTO `extinct_animal_fossil_areas` (`extinct_animal_id`, `area`, `sort_order`)
 SELECT d.`id`, 'north america', 0
-FROM `dinosaurs` d
+FROM `extinct_animals` d
 WHERE d.`scientific_name` = 'Stegosaurus stenops'
   AND NOT EXISTS (
-      SELECT 1 FROM `dinosaur_fossil_areas` areas
-      WHERE areas.`dinosaur_id` = d.`id` AND areas.`area` = 'north america'
+      SELECT 1 FROM `extinct_animal_fossil_areas` areas
+      WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );

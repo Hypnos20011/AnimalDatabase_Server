@@ -1,7 +1,7 @@
 -- Idempotent seed for three genus pages on English Wikipedia.
 -- Size, wingspan, height, weight and lived-mya columns stay NULL: those figures were not copied.
-INSERT INTO `dinosaurs` (
-    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `period`, `period_stage`,
+INSERT INTO `extinct_animals` (
+    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `animal_group`, `period`, `period_stage`,
     `diet`, `locomotion`, `fossil_region`, `discovered_year`, `named_by`, `profile`, `source_url`,
     `status`, `submitted_by`
 )
@@ -11,6 +11,7 @@ SELECT
     'tyrant lizard king',
     'Theropoda',
     'Tyrannosauridae',
+    'dinosaur',
     'Cretaceous',
     'Late Cretaceous',
     'carnivore',
@@ -23,20 +24,20 @@ SELECT
     'approved',
     'admin'
 WHERE NOT EXISTS (
-    SELECT 1 FROM `dinosaurs` WHERE `scientific_name` = 'Tyrannosaurus rex'
+    SELECT 1 FROM `extinct_animals` WHERE `scientific_name` = 'Tyrannosaurus rex'
 );
 
-INSERT INTO `dinosaur_fossil_areas` (`dinosaur_id`, `area`, `sort_order`)
+INSERT INTO `extinct_animal_fossil_areas` (`extinct_animal_id`, `area`, `sort_order`)
 SELECT d.`id`, 'north america', 0
-FROM `dinosaurs` d
+FROM `extinct_animals` d
 WHERE d.`scientific_name` = 'Tyrannosaurus rex'
   AND NOT EXISTS (
-      SELECT 1 FROM `dinosaur_fossil_areas` areas
-      WHERE areas.`dinosaur_id` = d.`id` AND areas.`area` = 'north america'
+      SELECT 1 FROM `extinct_animal_fossil_areas` areas
+      WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );
 
-INSERT INTO `dinosaurs` (
-    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `period`, `period_stage`,
+INSERT INTO `extinct_animals` (
+    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `animal_group`, `period`, `period_stage`,
     `diet`, `locomotion`, `fossil_region`, `discovered_year`, `named_by`, `profile`, `source_url`,
     `status`, `submitted_by`
 )
@@ -46,6 +47,7 @@ SELECT
     'three-horned face',
     'Ceratopsia',
     'Ceratopsidae',
+    'dinosaur',
     'Cretaceous',
     'Late Cretaceous (Maastrichtian)',
     'herbivore',
@@ -58,20 +60,20 @@ SELECT
     'approved',
     'admin'
 WHERE NOT EXISTS (
-    SELECT 1 FROM `dinosaurs` WHERE `scientific_name` = 'Triceratops horridus'
+    SELECT 1 FROM `extinct_animals` WHERE `scientific_name` = 'Triceratops horridus'
 );
 
-INSERT INTO `dinosaur_fossil_areas` (`dinosaur_id`, `area`, `sort_order`)
+INSERT INTO `extinct_animal_fossil_areas` (`extinct_animal_id`, `area`, `sort_order`)
 SELECT d.`id`, 'north america', 0
-FROM `dinosaurs` d
+FROM `extinct_animals` d
 WHERE d.`scientific_name` = 'Triceratops horridus'
   AND NOT EXISTS (
-      SELECT 1 FROM `dinosaur_fossil_areas` areas
-      WHERE areas.`dinosaur_id` = d.`id` AND areas.`area` = 'north america'
+      SELECT 1 FROM `extinct_animal_fossil_areas` areas
+      WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );
 
-INSERT INTO `dinosaurs` (
-    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `period`, `period_stage`,
+INSERT INTO `extinct_animals` (
+    `common_name`, `scientific_name`, `name_meaning`, `clade`, `family`, `animal_group`, `period`, `period_stage`,
     `diet`, `locomotion`, `fossil_region`, `discovered_year`, `named_by`, `profile`, `source_url`,
     `status`, `submitted_by`
 )
@@ -81,6 +83,7 @@ SELECT
     'roof lizard',
     'Stegosauria',
     'Stegosauridae',
+    'dinosaur',
     'Jurassic',
     'Late Jurassic',
     'herbivore',
@@ -93,14 +96,14 @@ SELECT
     'approved',
     'admin'
 WHERE NOT EXISTS (
-    SELECT 1 FROM `dinosaurs` WHERE `scientific_name` = 'Stegosaurus stenops'
+    SELECT 1 FROM `extinct_animals` WHERE `scientific_name` = 'Stegosaurus stenops'
 );
 
-INSERT INTO `dinosaur_fossil_areas` (`dinosaur_id`, `area`, `sort_order`)
+INSERT INTO `extinct_animal_fossil_areas` (`extinct_animal_id`, `area`, `sort_order`)
 SELECT d.`id`, 'north america', 0
-FROM `dinosaurs` d
+FROM `extinct_animals` d
 WHERE d.`scientific_name` = 'Stegosaurus stenops'
   AND NOT EXISTS (
-      SELECT 1 FROM `dinosaur_fossil_areas` areas
-      WHERE areas.`dinosaur_id` = d.`id` AND areas.`area` = 'north america'
+      SELECT 1 FROM `extinct_animal_fossil_areas` areas
+      WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );

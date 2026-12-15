@@ -4,7 +4,7 @@ using AnimalDatabase.Api.Models;
 
 namespace AnimalDatabase.Api.Services;
 
-public static class DinosaurWikipediaDraftMapper
+public static class ExtinctAnimalWikipediaDraftMapper
 {
     private static readonly Regex MeaningPattern = new(
         """(?:means|meaning)\s+"([^"]{1,200})"|name means\s+([^.]{1,200})""",
@@ -38,9 +38,18 @@ public static class DinosaurWikipediaDraftMapper
         ("pseudosuch", "Pseudosuchia")
     ];
 
-    public static DinosaurWikipediaDraft Map(WikipediaImportResult result)
+    private static readonly (string Word, string Group)[] Groups =
+    [
+        ("pterosaur", "pterosaur"), ("ichthyosaur", "marine reptile"), ("plesiosaur", "marine reptile"),
+        ("mosasaur", "marine reptile"), ("trilobite", "invertebrate"), ("theropod", "dinosaur"),
+        ("sauropod", "dinosaur"), ("ceratopsian", "dinosaur"), ("stegosaur", "dinosaur"),
+        ("ornithopod", "dinosaur"), ("ankylosaur", "dinosaur"), ("mammal", "mammal"),
+        ("bird", "bird"), ("amphibian", "amphibian")
+    ];
+
+    public static ExtinctAnimalWikipediaDraft Map(WikipediaImportResult result)
     {
-        var draft = new DinosaurWikipediaDraft
+        var draft = new ExtinctAnimalWikipediaDraft
         {
             CommonName = result.CommonName,
             ScientificName = result.ScientificName,
@@ -57,7 +66,7 @@ public static class DinosaurWikipediaDraftMapper
         };
         if (!string.IsNullOrWhiteSpace(result.ImageUrl))
         {
-            draft.Thumbnail = new DinosaurThumbnailCandidate
+            draft.Thumbnail = new ExtinctAnimalThumbnailCandidate
             {
                 Url = result.ImageUrl,
                 Attribution = result.Attribution,
@@ -71,7 +80,7 @@ public static class DinosaurWikipediaDraftMapper
         return draft;
     }
 
-    internal static void ApplyText(DinosaurWikipediaDraft draft, string? text)
+    internal static void ApplyText(ExtinctAnimalWikipediaDraft draft, string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -85,7 +94,7 @@ public static class DinosaurWikipediaDraftMapper
                 .Trim().TrimEnd('.');
         }
 
-        var periods = DinosaurPeriodCatalog.Allowed
+        var periods = ExtinctAnimalPeriodCatalog.Allowed
             .Where(period => text.Contains(period, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         if (periods.Length == 1)
@@ -93,7 +102,7 @@ public static class DinosaurWikipediaDraftMapper
             draft.Period = periods[0];
         }
 
-        var stages = DinosaurStageCatalog.Allowed
+        var stages = ExtinctAnimalStageCatalog.Allowed
             .Where(stage => text.Contains(stage, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(stage => stage.Length)
             .ToArray();
@@ -124,6 +133,7 @@ public static class DinosaurWikipediaDraftMapper
         draft.Diet = Single(text, Diets);
         draft.Locomotion = Single(text, Locomotion);
         draft.Clade = Single(text, Clades);
+        draft.Group = Single(text, Groups);
     }
 
     private static string? Single(string text, (string Word, string Value)[] words)

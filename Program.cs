@@ -16,8 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<AnimalRepository>();
 builder.Services.AddSingleton<IAnimalRepository>(sp => sp.GetRequiredService<AnimalRepository>());
-builder.Services.AddSingleton<IDinosaurRepository, DinosaurRepository>();
-builder.Services.AddTransient<IDinosaurWikipediaDrafts, DinosaurWikipediaDraftService>();
+builder.Services.AddSingleton<IExtinctAnimalRepository, ExtinctAnimalRepository>();
+builder.Services.AddTransient<IExtinctAnimalWikipediaDrafts, ExtinctAnimalWikipediaDraftService>();
 builder.Services.AddSingleton<IHabitatTypeReviewRepository>(sp => sp.GetRequiredService<AnimalRepository>());
 builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();

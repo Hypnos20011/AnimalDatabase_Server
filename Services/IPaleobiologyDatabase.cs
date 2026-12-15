@@ -4,5 +4,5 @@ namespace AnimalDatabase.Api.Services;
 
 public interface IPaleobiologyDatabase
 {
-    Task<DinosaurSuggestionResponse> LookupAsync(string scientificName, CancellationToken cancellationToken = default);
+    Task<ExtinctAnimalSuggestionResponse> LookupAsync(string scientificName, CancellationToken cancellationToken = default);
 }

@@ -10,7 +10,7 @@ public sealed class ImageMediaStore : IImageMediaStore
         "INSERT IGNORE INTO image_media (source_url) " +
         "SELECT DISTINCT source_url FROM (" +
         "SELECT url COLLATE utf8mb4_bin AS source_url FROM animal_images " +
-        "UNION SELECT url COLLATE utf8mb4_bin AS source_url FROM dinosaur_images" +
+        "UNION SELECT url COLLATE utf8mb4_bin AS source_url FROM extinct_animal_images" +
         ") sources";
 
     internal const string OrphanSql =
@@ -25,7 +25,7 @@ public sealed class ImageMediaStore : IImageMediaStore
                         WHERE other_media.source_url = live_image.url COLLATE utf8mb4_bin
                     )
                     OR EXISTS (
-                        SELECT 1 FROM dinosaur_images live_image
+                        SELECT 1 FROM extinct_animal_images live_image
                         WHERE other_media.source_url = live_image.url COLLATE utf8mb4_bin
                     )
                 )
@@ -33,7 +33,7 @@ public sealed class ImageMediaStore : IImageMediaStore
         FROM image_media m
         WHERE m.updated_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE
             AND NOT EXISTS (SELECT 1 FROM animal_images i WHERE m.source_url = i.url COLLATE utf8mb4_bin)
-            AND NOT EXISTS (SELECT 1 FROM dinosaur_images i WHERE m.source_url = i.url COLLATE utf8mb4_bin)
+            AND NOT EXISTS (SELECT 1 FROM extinct_animal_images i WHERE m.source_url = i.url COLLATE utf8mb4_bin)
         ORDER BY m.id
         """;
 

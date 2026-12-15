@@ -1,10 +1,11 @@
 namespace AnimalDatabase.Api.Models;
 
-public sealed class DinosaurSuggestionFields
+public sealed class ExtinctAnimalSuggestionFields
 {
     public string? NameMeaning { get; set; }
     public string? Clade { get; set; }
     public string? Family { get; set; }
+    public string? Group { get; set; }
     public string? Period { get; set; }
     public string? PeriodStage { get; set; }
     public decimal? LivedMyaMin { get; set; }
@@ -23,13 +24,13 @@ public sealed class DinosaurSuggestionFields
     public string? FossilRegion { get; set; }
 }
 
-public sealed class DinosaurSuggestionResponse
+public sealed class ExtinctAnimalSuggestionResponse
 {
     public string ScientificName { get; set; } = string.Empty;
     public string Source { get; set; } = "paleobiodb";
     public string? SourceUrl { get; set; }
     public bool Found { get; set; }
-    public DinosaurSuggestionFields Suggestions { get; set; } = new();
+    public ExtinctAnimalSuggestionFields Suggestions { get; set; } = new();
     public List<AnimalFactSource> FactSources { get; set; } = [];
     public List<string> Warnings { get; set; } = [];
 }

@@ -4,7 +4,7 @@ using AnimalDatabase.Api.Services;
 
 namespace AnimalDatabase.Api.Tests;
 
-public class DinosaurValidationTests
+public class ExtinctAnimalValidationTests
 {
     [Fact]
     public void Null_sizes_and_wingspan_are_accepted()
@@ -20,7 +20,7 @@ public class DinosaurValidationTests
             request.LengthMmMin = 100m;
             request.LengthMmMax = 50m;
         }));
-        Assert.Equal(nameof(CreateDinosaurRequest.LengthMmMin), Assert.Single(error.MemberNames));
+        Assert.Equal(nameof(CreateExtinctAnimalRequest.LengthMmMin), Assert.Single(error.MemberNames));
         Assert.Contains("minimum can't be larger than the maximum", error.ErrorMessage);
     }
 
@@ -32,14 +32,14 @@ public class DinosaurValidationTests
             request.LivedMyaMin = 80m;
             request.LivedMyaMax = 66m;
         }));
-        Assert.Equal(nameof(CreateDinosaurRequest.LivedMyaMin), Assert.Single(error.MemberNames));
+        Assert.Equal(nameof(CreateExtinctAnimalRequest.LivedMyaMin), Assert.Single(error.MemberNames));
     }
 
     [Fact]
     public void Unknown_period_is_rejected()
     {
         var error = Assert.Single(Validate(request => request.Period = "Cenozoic"));
-        Assert.Contains(nameof(CreateDinosaurRequest.Period), error.MemberNames);
+        Assert.Contains(nameof(CreateExtinctAnimalRequest.Period), error.MemberNames);
     }
 
     [Fact]
@@ -83,13 +83,13 @@ public class DinosaurValidationTests
     public void Http_source_url_is_rejected()
     {
         var error = Assert.Single(Validate(request => request.SourceUrl = "http://en.wikipedia.org/wiki/Tyrannosaurus"));
-        Assert.Contains(nameof(CreateDinosaurRequest.SourceUrl), error.MemberNames);
+        Assert.Contains(nameof(CreateExtinctAnimalRequest.SourceUrl), error.MemberNames);
     }
 
     [Fact]
     public void Fact_source_requires_a_value_and_a_dinosaur_source_kind()
     {
-        var missingValue = DinosaurFactSourceValidator.ValidateAndNormalize(Valid(request =>
+        var missingValue = ExtinctAnimalFactSourceValidator.ValidateAndNormalize(Valid(request =>
         {
             request.FactSources =
             [
@@ -98,7 +98,7 @@ public class DinosaurValidationTests
         }));
         Assert.Equal("A fact source cannot be provided when that fact has no value.", missingValue);
 
-        var dataset = DinosaurFactSourceValidator.ValidateAndNormalize(Valid(request =>
+        var dataset = ExtinctAnimalFactSourceValidator.ValidateAndNormalize(Valid(request =>
         {
             request.LengthMmMax = 1000m;
             request.FactSources =
@@ -109,24 +109,25 @@ public class DinosaurValidationTests
         Assert.Equal("A fact source sourceKind must be wikipedia, manual, ai, or paleobiodb.", dataset);
     }
 
-    private static List<ValidationResult> Validate(Action<CreateDinosaurRequest>? mutate = null)
+    private static List<ValidationResult> Validate(Action<CreateExtinctAnimalRequest>? mutate = null)
     {
         return Validate(Valid(mutate));
     }
 
-    private static List<ValidationResult> Validate(CreateDinosaurRequest request)
+    private static List<ValidationResult> Validate(CreateExtinctAnimalRequest request)
     {
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(request, new ValidationContext(request), results, true);
         return results;
     }
 
-    private static CreateDinosaurRequest Valid(Action<CreateDinosaurRequest>? mutate = null)
+    private static CreateExtinctAnimalRequest Valid(Action<CreateExtinctAnimalRequest>? mutate = null)
     {
-        var request = new CreateDinosaurRequest
+        var request = new CreateExtinctAnimalRequest
         {
             CommonName = "Tyrannosaurus rex",
             ScientificName = "Tyrannosaurus rex",
+            Group = "dinosaur",
             Period = "Cretaceous",
             Diet = "carnivore",
             Locomotion = "bipedal",

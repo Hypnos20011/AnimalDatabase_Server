@@ -9,14 +9,14 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace AnimalDatabase.Api.Controllers;
 
 [ApiController]
-[Route("api/dinosaurs")]
-public class DinosaurImportsController : ControllerBase
+[Route("api/extinct")]
+public class ExtinctAnimalImportsController : ControllerBase
 {
     private readonly IPaleobiologyDatabase _paleobiologyDatabase;
-    private readonly IDinosaurRepository _repository;
-    private readonly IDinosaurWikipediaDrafts _wikipedia;
+    private readonly IExtinctAnimalRepository _repository;
+    private readonly IExtinctAnimalWikipediaDrafts _wikipedia;
 
-    public DinosaurImportsController(IDinosaurRepository repository, IDinosaurWikipediaDrafts wikipedia,
+    public ExtinctAnimalImportsController(IExtinctAnimalRepository repository, IExtinctAnimalWikipediaDrafts wikipedia,
         IPaleobiologyDatabase paleobiologyDatabase)
     {
         _repository = repository;
@@ -26,7 +26,7 @@ public class DinosaurImportsController : ControllerBase
 
     [HttpGet("check")]
     [RequireRole(Role.Tester)]
-    public async Task<ActionResult<DinosaurNameCheckResult>> Check([FromQuery] string? scientificName,
+    public async Task<ActionResult<ExtinctAnimalNameCheckResult>> Check([FromQuery] string? scientificName,
         [FromQuery] int? excludeId)
     {
         if (string.IsNullOrWhiteSpace(scientificName) || scientificName.Trim().Length > 150)
@@ -36,7 +36,7 @@ public class DinosaurImportsController : ControllerBase
 
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var names = await _repository.ListNamesAsync();
-        return Ok(DinosaurNameMatcher.Match(scientificName, excludeId, names, AnimalVisibility.StatusesFor(role)));
+        return Ok(ExtinctAnimalNameMatcher.Match(scientificName, excludeId, names, AnimalVisibility.StatusesFor(role)));
     }
 
     [HttpGet("form-options")]
@@ -45,15 +45,16 @@ public class DinosaurImportsController : ControllerBase
         Response.Headers.CacheControl = "public, max-age=3600";
         return Ok(new
         {
-            Periods = DinosaurPeriodCatalog.Allowed,
-            Stages = DinosaurStageCatalog.Allowed,
-            Diets = DinosaurDietCatalog.Allowed,
-            Locomotion = DinosaurLocomotionCatalog.Allowed,
-            Clades = DinosaurCladeCatalog.Allowed,
+            Periods = ExtinctAnimalPeriodCatalog.Allowed,
+            Stages = ExtinctAnimalStageCatalog.Allowed,
+            Groups = ExtinctAnimalGroupCatalog.Allowed,
+            Diets = ExtinctAnimalDietCatalog.Allowed,
+            Locomotion = ExtinctAnimalLocomotionCatalog.Allowed,
+            Clades = ExtinctAnimalCladeCatalog.Allowed,
             FossilAreas = RangeAreaCatalog.Areas,
-            UnknownFacts = DinosaurUnknownFactCatalog.Keys,
+            UnknownFacts = ExtinctAnimalUnknownFactCatalog.Keys,
             Licenses = LicenseCatalog.Pickable,
-            MaxImages = CreateDinosaurRequest.MaxImagesPerDinosaur,
+            MaxImages = CreateExtinctAnimalRequest.MaxImagesPerExtinctAnimal,
             MaxFossilAreas = RangeAreaCatalog.MaxPerAnimal
         });
     }
@@ -61,12 +62,12 @@ public class DinosaurImportsController : ControllerBase
     [HttpGet("import/wikipedia")]
     [RequireRole(Role.Tester)]
     [EnableRateLimiting(RateLimitPolicies.WikipediaImport)]
-    public async Task<ActionResult<DinosaurWikipediaDraft>> ImportWikipedia([FromQuery] string? q,
+    public async Task<ActionResult<ExtinctAnimalWikipediaDraft>> ImportWikipedia([FromQuery] string? q,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(q) || q.Length > 300)
         {
-            return BadRequest("Type a dinosaur name or paste a Wikipedia link.");
+            return BadRequest("Type an extinct animal name or paste a Wikipedia link.");
         }
 
         try
@@ -101,7 +102,7 @@ public class DinosaurImportsController : ControllerBase
     [HttpGet("suggestions")]
     [RequireRole(Role.Tester)]
     [EnableRateLimiting(RateLimitPolicies.WikipediaImport)]
-    public async Task<ActionResult<DinosaurSuggestionResponse>> Suggestions([FromQuery] string? scientificName,
+    public async Task<ActionResult<ExtinctAnimalSuggestionResponse>> Suggestions([FromQuery] string? scientificName,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(scientificName) || scientificName.Trim().Length > 150)

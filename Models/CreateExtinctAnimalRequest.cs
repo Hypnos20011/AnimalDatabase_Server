@@ -3,10 +3,11 @@ using AnimalDatabase.Api.Security;
 
 namespace AnimalDatabase.Api.Models;
 
-public class CreateDinosaurRequest : IValidatableObject
+public class CreateExtinctAnimalRequest : IValidatableObject
 {
-    public const int MaxImagesPerDinosaur = 10;
+    public const int MaxImagesPerExtinctAnimal = 10;
     private string? _diet;
+    private string? _group;
     private string? _locomotion;
     private string? _period;
 
@@ -20,10 +21,16 @@ public class CreateDinosaurRequest : IValidatableObject
 
     [MaxLength(120)] public string? Family { get; set; }
 
+    public string? Group
+    {
+        get => _group;
+        set => _group = ExtinctAnimalGroupCatalog.Normalize(value);
+    }
+
     public string? Period
     {
         get => _period;
-        set => _period = DinosaurPeriodCatalog.Normalize(value);
+        set => _period = ExtinctAnimalPeriodCatalog.Normalize(value);
     }
 
     [MaxLength(120)] public string? PeriodStage { get; set; }
@@ -37,13 +44,13 @@ public class CreateDinosaurRequest : IValidatableObject
     public string? Diet
     {
         get => _diet;
-        set => _diet = DinosaurDietCatalog.Normalize(value);
+        set => _diet = ExtinctAnimalDietCatalog.Normalize(value);
     }
 
     public string? Locomotion
     {
         get => _locomotion;
-        set => _locomotion = DinosaurLocomotionCatalog.Normalize(value);
+        set => _locomotion = ExtinctAnimalLocomotionCatalog.Normalize(value);
     }
 
     [Range(typeof(decimal), "0", "9999999.99", ParseLimitsInInvariantCulture = true)]
@@ -76,6 +83,8 @@ public class CreateDinosaurRequest : IValidatableObject
 
     [Range(1, 9999)] public int? DiscoveredYear { get; set; }
 
+    [Range(1, 9999)] public int? ExtinctYear { get; set; }
+
     [MaxLength(200)] public string? NamedBy { get; set; }
 
     public List<string> UnknownFacts { get; set; } = new();
@@ -90,24 +99,31 @@ public class CreateDinosaurRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (string.IsNullOrWhiteSpace(Period) || !DinosaurPeriodCatalog.IsAllowed(Period))
+        if (string.IsNullOrWhiteSpace(Period) || !ExtinctAnimalPeriodCatalog.IsAllowed(Period))
         {
             yield return new ValidationResult(
-                $"Period must be one of: {string.Join(", ", DinosaurPeriodCatalog.Allowed)}.",
+                $"Period must be one of: {string.Join(", ", ExtinctAnimalPeriodCatalog.Allowed)}.",
                 [nameof(Period)]);
         }
 
-        if (string.IsNullOrWhiteSpace(Diet) || !DinosaurDietCatalog.IsAllowed(Diet))
+        if (string.IsNullOrWhiteSpace(Group) || !ExtinctAnimalGroupCatalog.IsAllowed(Group))
         {
             yield return new ValidationResult(
-                $"Diet must be one of: {string.Join(", ", DinosaurDietCatalog.Allowed)}.",
+                $"Group must be one of: {string.Join(", ", ExtinctAnimalGroupCatalog.Allowed)}.",
+                [nameof(Group)]);
+        }
+
+        if (string.IsNullOrWhiteSpace(Diet) || !ExtinctAnimalDietCatalog.IsAllowed(Diet))
+        {
+            yield return new ValidationResult(
+                $"Diet must be one of: {string.Join(", ", ExtinctAnimalDietCatalog.Allowed)}.",
                 [nameof(Diet)]);
         }
 
-        if (string.IsNullOrWhiteSpace(Locomotion) || !DinosaurLocomotionCatalog.IsAllowed(Locomotion))
+        if (string.IsNullOrWhiteSpace(Locomotion) || !ExtinctAnimalLocomotionCatalog.IsAllowed(Locomotion))
         {
             yield return new ValidationResult(
-                $"Locomotion must be one of: {string.Join(", ", DinosaurLocomotionCatalog.Allowed)}.",
+                $"Locomotion must be one of: {string.Join(", ", ExtinctAnimalLocomotionCatalog.Allowed)}.",
                 [nameof(Locomotion)]);
         }
 
@@ -129,9 +145,9 @@ public class CreateDinosaurRequest : IValidatableObject
         {
             yield return new ValidationResult("Photos must be provided as an array.", [nameof(Images)]);
         }
-        else if (Images.Count > MaxImagesPerDinosaur)
+        else if (Images.Count > MaxImagesPerExtinctAnimal)
         {
-            yield return new ValidationResult($"A dinosaur can have at most {MaxImagesPerDinosaur} photos.",
+            yield return new ValidationResult($"An extinct animal can have at most {MaxImagesPerExtinctAnimal} photos.",
                 [nameof(Images)]);
         }
 
@@ -177,7 +193,7 @@ public class CreateDinosaurRequest : IValidatableObject
         }
         else
         {
-            if (UnknownFacts.Any(fact => !DinosaurUnknownFactCatalog.TryGetLabel(fact, out _)))
+            if (UnknownFacts.Any(fact => !ExtinctAnimalUnknownFactCatalog.TryGetLabel(fact, out _)))
             {
                 yield return new ValidationResult("Each unknown fact must be a valid fact key.",
                     [nameof(UnknownFacts)]);
@@ -192,7 +208,7 @@ public class CreateDinosaurRequest : IValidatableObject
 
             foreach (var fact in UnknownFacts.Distinct(StringComparer.Ordinal))
             {
-                if (!DinosaurUnknownFactCatalog.TryGetLabel(fact, out var label))
+                if (!ExtinctAnimalUnknownFactCatalog.TryGetLabel(fact, out var label))
                 {
                     continue;
                 }

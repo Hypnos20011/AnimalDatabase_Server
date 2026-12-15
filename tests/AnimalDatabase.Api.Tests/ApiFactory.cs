@@ -33,7 +33,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly IAiTextDrafts? _aiTextDrafts;
     private readonly IHabitatTypeReviewRepository? _habitatTypeReviewRepository;
     private readonly IRangeSuggestionService? _rangeSuggestionService;
-    private readonly IDinosaurRepository? _dinosaurRepository;
+    private readonly IExtinctAnimalRepository? _dinosaurRepository;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
         IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
@@ -43,7 +43,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         IAiTextDrafts? aiTextDrafts = null, IPhotoCandidateProvider? inaturalistPhotoCandidates = null,
         IHabitatTypeReviewRepository? habitatTypeReviewRepository = null,
         IRangeSuggestionService? rangeSuggestionService = null,
-        IDinosaurRepository? dinosaurRepository = null)
+        IExtinctAnimalRepository? dinosaurRepository = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -79,7 +79,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
             services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
-            services.AddSingleton<IDinosaurRepository>(_dinosaurRepository ?? new EmptyDinosaurRepository());
+            services.AddSingleton<IExtinctAnimalRepository>(_dinosaurRepository ?? new EmptyExtinctAnimalRepository());
             services.RemoveAll<IRangeSuggestionService>();
             services.AddSingleton<IRangeSuggestionService>(_rangeSuggestionService ?? new FakeRangeSuggestionService());
             if (_habitatTypeReviewRepository is not null)
@@ -184,35 +184,35 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
     }
 
-    private sealed class EmptyDinosaurRepository : IDinosaurRepository
+    private sealed class EmptyExtinctAnimalRepository : IExtinctAnimalRepository
     {
-        public Task<IReadOnlyList<Dinosaur>> GetAllAsync(Role? viewer, string? period, string? diet) =>
-            Task.FromResult<IReadOnlyList<Dinosaur>>([]);
+        public Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet, string? group) =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
 
-        public Task<Dinosaur?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<Dinosaur?>(null);
+        public Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<ExtinctAnimal?>(null);
 
         public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
 
-        public Task<IReadOnlyList<DinosaurImage>> GetImagesByDinosaurIdAsync(int dinosaurId, Role? viewer) =>
-            Task.FromResult<IReadOnlyList<DinosaurImage>>([]);
+        public Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer) =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimalImage>>([]);
 
-        public Task<DinosaurCreateResult> CreateAsync(CreateDinosaurRequest request, IReadOnlyList<AnimalImage> images,
+        public Task<ExtinctAnimalCreateResult> CreateAsync(CreateExtinctAnimalRequest request, IReadOnlyList<AnimalImage> images,
             Role submitter) => throw new NotSupportedException();
 
-        public Task<DinosaurWriteResult> UpdateAsync(int id, CreateDinosaurRequest request,
+        public Task<ExtinctAnimalWriteResult> UpdateAsync(int id, CreateExtinctAnimalRequest request,
             IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
 
-        public Task<DinosaurDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+        public Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyList<Dinosaur>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Dinosaur>>([]);
+        public Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
 
-        public Task<IReadOnlyList<DinosaurNameRow>> ListNamesAsync() =>
-            Task.FromResult<IReadOnlyList<DinosaurNameRow>>([]);
+        public Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync() =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimalNameRow>>([]);
 
-        public Task<DinosaurReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
+        public Task<ExtinctAnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
 
-        public Task<DinosaurReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+        public Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
     }
 
     private sealed class EmptyCommonsPhotoCandidates : ICommonsPhotoCandidates

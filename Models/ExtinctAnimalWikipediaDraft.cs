@@ -1,6 +1,6 @@
 namespace AnimalDatabase.Api.Models;
 
-public sealed class DinosaurThumbnailCandidate
+public sealed class ExtinctAnimalThumbnailCandidate
 {
     public string? Url { get; set; }
     public string? Attribution { get; set; }
@@ -9,13 +9,14 @@ public sealed class DinosaurThumbnailCandidate
     public string? LicenseUrl { get; set; }
 }
 
-public sealed class DinosaurWikipediaDraft
+public sealed class ExtinctAnimalWikipediaDraft
 {
     public string? CommonName { get; set; }
     public string? ScientificName { get; set; }
     public string? NameMeaning { get; set; }
     public string? Clade { get; set; }
     public string? Family { get; set; }
+    public string? Group { get; set; }
     public string? Period { get; set; }
     public string? PeriodStage { get; set; }
     public decimal? LivedMyaMin { get; set; }
@@ -32,6 +33,6 @@ public sealed class DinosaurWikipediaDraft
     public decimal? WingspanMmMax { get; set; }
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }
-    public DinosaurThumbnailCandidate? Thumbnail { get; set; }
+    public ExtinctAnimalThumbnailCandidate? Thumbnail { get; set; }
     public List<string> Warnings { get; set; } = [];
 }

@@ -8,14 +8,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace AnimalDatabase.Api.Controllers;
 
 [ApiController]
-[Route("api/dinosaurs")]
-public class DinosaursController : ControllerBase
+[Route("api/extinct")]
+public class ExtinctAnimalsController : ControllerBase
 {
     private readonly IImageCreditLookup _imageCreditLookup;
     private readonly IMediaQueue _mediaQueue;
-    private readonly IDinosaurRepository _repository;
+    private readonly IExtinctAnimalRepository _repository;
 
-    public DinosaursController(IDinosaurRepository repository, IMediaQueue mediaQueue,
+    public ExtinctAnimalsController(IExtinctAnimalRepository repository, IMediaQueue mediaQueue,
         IImageCreditLookup imageCreditLookup)
     {
         _repository = repository;
@@ -24,25 +24,31 @@ public class DinosaursController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<Dinosaur>>> GetAll([FromQuery] string? period,
-        [FromQuery] string? diet)
+    public async Task<ActionResult<IReadOnlyList<ExtinctAnimal>>> GetAll([FromQuery] string? period,
+        [FromQuery] string? diet, [FromQuery] string? group)
     {
-        if (!DinosaurPeriodCatalog.TryNormalizeFilter(period, out var normalizedPeriod, out var periodError))
+        if (!ExtinctAnimalPeriodCatalog.TryNormalizeFilter(period, out var normalizedPeriod, out var periodError))
         {
             return BadRequest(periodError);
         }
 
-        if (!DinosaurDietCatalog.TryNormalizeFilter(diet, out var normalizedDiet, out var dietError))
+        if (!ExtinctAnimalDietCatalog.TryNormalizeFilter(diet, out var normalizedDiet, out var dietError))
         {
             return BadRequest(dietError);
         }
 
-        var dinosaurs = await _repository.GetAllAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet);
+        if (!ExtinctAnimalGroupCatalog.TryNormalizeFilter(group, out var normalizedGroup, out var groupError))
+        {
+            return BadRequest(groupError);
+        }
+
+        var dinosaurs = await _repository.GetAllAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet,
+            normalizedGroup);
         return Ok(dinosaurs);
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<Dinosaur>> GetById(int id)
+    public async Task<ActionResult<ExtinctAnimal>> GetById(int id)
     {
         var dinosaur = await _repository.GetByIdAsync(id, HttpContext.GetViewerRole());
         if (dinosaur is null)
@@ -54,7 +60,7 @@ public class DinosaursController : ControllerBase
     }
 
     [HttpGet("{id:int}/images")]
-    public async Task<ActionResult<IReadOnlyList<DinosaurImage>>> GetImages(int id)
+    public async Task<ActionResult<IReadOnlyList<ExtinctAnimalImage>>> GetImages(int id)
     {
         var viewer = HttpContext.GetViewerRole();
         if (!await _repository.IsVisibleAsync(id, viewer))
@@ -62,13 +68,13 @@ public class DinosaursController : ControllerBase
             return NotFound();
         }
 
-        var images = await _repository.GetImagesByDinosaurIdAsync(id, viewer);
+        var images = await _repository.GetImagesByExtinctAnimalIdAsync(id, viewer);
         return Ok(images);
     }
 
     [HttpPost]
     [RequireRole(Role.Tester)]
-    public async Task<ActionResult<Dinosaur>> Create(CreateDinosaurRequest request)
+    public async Task<ActionResult<ExtinctAnimal>> Create(CreateExtinctAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         if (role == Role.Tester)
@@ -76,7 +82,7 @@ public class DinosaursController : ControllerBase
             request.FossilAreas = [];
         }
 
-        var factSourceError = DinosaurFactSourceValidator.ValidateAndNormalize(request);
+        var factSourceError = ExtinctAnimalFactSourceValidator.ValidateAndNormalize(request);
         if (factSourceError is not null)
         {
             return BadRequest(factSourceError);
@@ -109,12 +115,12 @@ public class DinosaursController : ControllerBase
             }
 
             var result = await _repository.CreateAsync(request, images, role);
-            if (result.Status == DinosaurCreateStatus.DuplicateScientificName)
+            if (result.Status == ExtinctAnimalCreateStatus.DuplicateScientificName)
             {
                 return Conflict(CreateScientificNameDuplicateMessage(result.Duplicate!, role));
             }
 
-            var dinosaur = result.Dinosaur!;
+            var dinosaur = result.ExtinctAnimal!;
             _mediaQueue.Notify();
             return CreatedAtAction(nameof(GetById), new { id = dinosaur.Id }, dinosaur);
         }
@@ -126,27 +132,27 @@ public class DinosaursController : ControllerBase
 
     [HttpPut("{id:int}")]
     [RequireRole(Role.Tester)]
-    public async Task<ActionResult<Dinosaur>> Update(int id, CreateDinosaurRequest request)
+    public async Task<ActionResult<ExtinctAnimal>> Update(int id, CreateExtinctAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
-        var existingDinosaur = await _repository.GetByIdAsync(id, Role.Admin);
-        if (existingDinosaur is null)
+        var existingExtinctAnimal = await _repository.GetByIdAsync(id, Role.Admin);
+        if (existingExtinctAnimal is null)
         {
             return NotFound();
         }
 
         if (role == Role.Tester)
         {
-            request.FossilAreas = existingDinosaur.FossilAreas;
+            request.FossilAreas = existingExtinctAnimal.FossilAreas;
         }
 
-        var factSourceError = DinosaurFactSourceValidator.ValidateAndNormalize(request);
+        var factSourceError = ExtinctAnimalFactSourceValidator.ValidateAndNormalize(request);
         if (factSourceError is not null)
         {
             return BadRequest(factSourceError);
         }
 
-        var existingImages = await _repository.GetImagesByDinosaurIdAsync(id, Role.Admin);
+        var existingImages = await _repository.GetImagesByExtinctAnimalIdAsync(id, Role.Admin);
         if (request.Images.Any(image =>
                 AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
                 && (image.FocusX is null || image.FocusY is null)))
@@ -171,29 +177,29 @@ public class DinosaursController : ControllerBase
             }
 
             var result = await _repository.UpdateAsync(id, request, images, role);
-            if (result.Status == DinosaurWriteStatus.NotFound)
+            if (result.Status == ExtinctAnimalWriteStatus.NotFound)
             {
                 return NotFound();
             }
 
-            if (result.Status == DinosaurWriteStatus.Forbidden)
+            if (result.Status == ExtinctAnimalWriteStatus.Forbidden)
             {
                 return StatusCode(StatusCodes.Status403Forbidden,
-                    "Editing an approved dinosaur needs admin approval.");
+                    "Editing an approved extinct animal needs admin approval.");
             }
 
-            if (result.Status == DinosaurWriteStatus.PhotosChanged)
+            if (result.Status == ExtinctAnimalWriteStatus.PhotosChanged)
             {
                 return Conflict("The photos changed while you were editing. Reload and try again.");
             }
 
-            if (result.Status == DinosaurWriteStatus.DuplicateScientificName)
+            if (result.Status == ExtinctAnimalWriteStatus.DuplicateScientificName)
             {
                 return Conflict(CreateScientificNameDuplicateMessage(result.Duplicate!, role));
             }
 
             _mediaQueue.Notify();
-            return Ok(result.Dinosaur);
+            return Ok(result.ExtinctAnimal);
         }
         catch (ImageCreditLookupException exception)
         {
@@ -207,12 +213,12 @@ public class DinosaursController : ControllerBase
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
         var result = await _repository.DeleteAsync(id, role == Role.Tester);
-        if (result.Status == DinosaurDeleteStatus.NotFound)
+        if (result.Status == ExtinctAnimalDeleteStatus.NotFound)
         {
             return NotFound();
         }
 
-        if (result.Status == DinosaurDeleteStatus.Forbidden)
+        if (result.Status == ExtinctAnimalDeleteStatus.Forbidden)
         {
             return StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -221,12 +227,12 @@ public class DinosaursController : ControllerBase
         return NoContent();
     }
 
-    private static AnimalImage ToStoredAnimalImage(DinosaurImage image)
+    private static AnimalImage ToStoredAnimalImage(ExtinctAnimalImage image)
     {
         return new AnimalImage
         {
             Id = image.Id,
-            AnimalId = image.DinosaurId,
+            AnimalId = image.ExtinctAnimalId,
             Kind = image.Kind,
             Url = image.Url,
             Caption = image.Caption,
@@ -267,7 +273,7 @@ public class DinosaursController : ControllerBase
     {
         if (role == Role.Tester && !AnimalVisibility.StatusesFor(role).Contains(duplicate.Status))
         {
-            return "A dinosaur with this scientific name already exists.";
+            return "An extinct animal with this scientific name already exists.";
         }
 
         var status = duplicate.Status switch
@@ -277,6 +283,6 @@ public class DinosaursController : ControllerBase
             _ => ""
         };
         return
-            $"A dinosaur with this scientific name already exists: {duplicate.CommonName} (id {duplicate.Id}{status}).";
+            $"An extinct animal with this scientific name already exists: {duplicate.CommonName} (id {duplicate.Id}{status}).";
     }
 }

@@ -3,18 +3,18 @@ using AnimalDatabase.Api.Models;
 
 namespace AnimalDatabase.Api.Services;
 
-public static class DinosaurNameMatcher
+public static class ExtinctAnimalNameMatcher
 {
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.CultureInvariant);
 
-    public static DinosaurNameCheckResult Match(string scientificName, int? excludeId,
-        IReadOnlyList<DinosaurNameRow> rows, IReadOnlyCollection<string> visibleStatuses)
+    public static ExtinctAnimalNameCheckResult Match(string scientificName, int? excludeId,
+        IReadOnlyList<ExtinctAnimalNameRow> rows, IReadOnlyCollection<string> visibleStatuses)
     {
         var normalized = Normalize(scientificName);
         var genus = Genus(normalized);
-        var result = new DinosaurNameCheckResult { ScientificName = scientificName.Trim() };
-        DinosaurNameRow? exact = null;
-        var near = new List<DinosaurNameRow>();
+        var result = new ExtinctAnimalNameCheckResult { ScientificName = scientificName.Trim() };
+        ExtinctAnimalNameRow? exact = null;
+        var near = new List<ExtinctAnimalNameRow>();
         foreach (var row in rows)
         {
             if (excludeId is not null && row.Id == excludeId)
@@ -54,11 +54,11 @@ public static class DinosaurNameMatcher
                     _ => ""
                 };
                 result.Message =
-                    $"A dinosaur with this scientific name already exists: {exact.CommonName} (id {exact.Id}{status}).";
+                    $"An extinct animal with this scientific name already exists: {exact.CommonName} (id {exact.Id}{status}).";
             }
             else
             {
-                result.Message = "A dinosaur with this scientific name already exists.";
+                result.Message = "An extinct animal with this scientific name already exists.";
             }
         }
 
@@ -72,9 +72,9 @@ public static class DinosaurNameMatcher
         return result;
     }
 
-    private static DinosaurNameMatch ToMatch(DinosaurNameRow row)
+    private static ExtinctAnimalNameMatch ToMatch(ExtinctAnimalNameRow row)
     {
-        return new DinosaurNameMatch
+        return new ExtinctAnimalNameMatch
         {
             Id = row.Id,
             CommonName = row.CommonName,

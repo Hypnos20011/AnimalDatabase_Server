@@ -1,6 +1,6 @@
 namespace AnimalDatabase.Api.Models;
 
-public sealed class DinosaurNameRow
+public sealed class ExtinctAnimalNameRow
 {
     public int Id { get; set; }
     public string CommonName { get; set; } = string.Empty;
@@ -8,7 +8,7 @@ public sealed class DinosaurNameRow
     public string Status { get; set; } = string.Empty;
 }
 
-public sealed class DinosaurNameMatch
+public sealed class ExtinctAnimalNameMatch
 {
     public int Id { get; set; }
     public string CommonName { get; set; } = string.Empty;
@@ -16,11 +16,11 @@ public sealed class DinosaurNameMatch
     public string Status { get; set; } = string.Empty;
 }
 
-public sealed class DinosaurNameCheckResult
+public sealed class ExtinctAnimalNameCheckResult
 {
     public string ScientificName { get; set; } = string.Empty;
     public bool Blocked { get; set; }
     public string? Message { get; set; }
-    public DinosaurNameMatch? Exact { get; set; }
-    public List<DinosaurNameMatch> NearMatches { get; set; } = [];
+    public ExtinctAnimalNameMatch? Exact { get; set; }
+    public List<ExtinctAnimalNameMatch> NearMatches { get; set; } = [];
 }

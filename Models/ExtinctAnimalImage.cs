@@ -2,10 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace AnimalDatabase.Api.Models;
 
-public class DinosaurImage
+public class ExtinctAnimalImage
 {
     public int Id { get; set; }
-    public int DinosaurId { get; set; }
+    public int ExtinctAnimalId { get; set; }
     public string Kind { get; set; } = string.Empty;
     public string Url { get; set; } = string.Empty;
     public string? Caption { get; set; }

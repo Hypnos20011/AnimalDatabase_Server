@@ -388,8 +388,8 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/range_datasets.sql`         | Creates imported-source country lookup rows                           |
 | `Database/drop_is_domesticated.sql`   | Removes `animals.is_domesticated` after the API update and pre-check  |
 | `Database/drop_range_countries.sql`   | Removes the legacy `animal_range_countries` table if it remains       |
-| `Database/dinosaurs.sql`              | Creates `dinosaurs`, `dinosaur_images`, `dinosaur_fossil_areas`, `dinosaur_fact_sources` |
-| `Database/dinosaur_seed.sql`          | Inserts Tyrannosaurus rex, Triceratops horridus and Stegosaurus stenops when missing |
+| `Database/extinct_animals.sql`              | Creates `extinct_animals`, `extinct_animal_images`, `extinct_animal_fossil_areas`, `extinct_animal_fact_sources` |
+| `Database/extinct_animals_seed.sql`          | Inserts Tyrannosaurus rex, Triceratops horridus and Stegosaurus stenops when missing |
 
 Run `Database/animal_fact_sources.sql` locally first and confirm that it creates only the child table, with a cascading
 foreign key to `animals` and no changes to existing columns. The trusted dataset tables from
@@ -475,34 +475,34 @@ API update: an older API version still selects the column and will fail after it
 requires restoring the column before redeploying the previous API:
 `ALTER TABLE animals ADD COLUMN IF NOT EXISTS is_domesticated TINYINT(1) NOT NULL DEFAULT 0;`.
 
-### Dinosaurs
+### Extinct animals
 
-Dinosaurs are stored apart from animals. `Database/dinosaurs.sql` creates `dinosaurs`, `dinosaur_images`,
-`dinosaur_fossil_areas` and `dinosaur_fact_sources`. It does not alter `animals` or `animal_images`.
-`Database/dinosaur_seed.sql` inserts Tyrannosaurus rex, Triceratops horridus and Stegosaurus stenops when those
+Extinct animals are stored apart from animals. `Database/extinct_animals.sql` creates `extinct_animals`, `extinct_animal_images`,
+`extinct_animal_fossil_areas` and `extinct_animal_fact_sources`. It does not alter `animals` or `animal_images`.
+`Database/extinct_animals_seed.sql` inserts Tyrannosaurus rex, Triceratops horridus and Stegosaurus stenops when those
 scientific names are absent. Size and age numbers on those rows are left null. Their `source_url` values point at the
 English Wikipedia genus articles.
 
-Run both scripts on a throwaway database first and confirm `SHOW TABLES LIKE 'dinosaur%';` lists the four tables and
-`SELECT scientific_name, source_url FROM dinosaurs;` returns the three seed rows. On the live server, take a backup and
-get Leo's explicit approval, then apply `dinosaurs.sql` and `dinosaur_seed.sql` **before** this API starts. Animal
-routes do not read the new tables. The photo worker does: it syncs `dinosaur_images` into `image_media`, so a missing
-`dinosaur_images` table makes that worker's pass fail until the script has been applied. A brand-new database loaded
+Run both scripts on a throwaway database first and confirm `SHOW TABLES LIKE 'extinct_animal%';` lists the four tables and
+`SELECT scientific_name, source_url FROM extinct_animals;` returns the three seed rows. On the live server, take a backup and
+get Leo's explicit approval, then apply `extinct_animals.sql` and `extinct_animals_seed.sql` **before** this API starts. Animal
+routes do not read the new tables. The photo worker does: it syncs `extinct_animal_images` into `image_media`, so a missing
+`extinct_animal_images` table makes that worker's pass fail until the script has been applied. A brand-new database loaded
 from `deploy/schema.sql` already contains the tables and the three rows; the seed skips scientific names that exist.
 
 ```powershell
-scp D:\AnimalDatabase.Api\Database\dinosaurs.sql deploy@49.12.226.169:/tmp/
-scp D:\AnimalDatabase.Api\Database\dinosaur_seed.sql deploy@49.12.226.169:/tmp/
+scp D:\AnimalDatabase.Api\Database\extinct_animals.sql deploy@49.12.226.169:/tmp/
+scp D:\AnimalDatabase.Api\Database\extinct_animals_seed.sql deploy@49.12.226.169:/tmp/
 ```
 
 ```bash
 cd /opt/animaldatabase/AnimalDatabase_Server/deploy
-docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' < /tmp/dinosaurs.sql
-docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' < /tmp/dinosaur_seed.sql
-rm /tmp/dinosaurs.sql /tmp/dinosaur_seed.sql
+docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' < /tmp/extinct_animals.sql
+docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' < /tmp/extinct_animals_seed.sql
+rm /tmp/extinct_animals.sql /tmp/extinct_animals_seed.sql
 ```
 
-After deploy, `GET /api/dinosaurs` should return the three approved rows and `GET /api/animals` should be unchanged.
+After deploy, `GET /api/extinct` should return the three approved rows (each `group` is `dinosaur`) and `GET /api/animals` should be unchanged.
 `/api/stats` stays animal-only.
 
 No animal-column schema change is needed for range suggestions; apply `Database/range_datasets.sql` before this API

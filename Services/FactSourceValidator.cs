@@ -7,11 +7,19 @@ public static class FactSourceValidator
 {
     private static readonly HashSet<string> AllowedFacts = new(StringComparer.OrdinalIgnoreCase)
     {
-        "length", "height", "weight", "lifespan", "wingspan", "leg_span"
+        "length", "height", "weight", "lifespan", "wingspan", "leg_span", "range"
     };
     private static readonly HashSet<string> AllowedSourceKinds = new(StringComparer.OrdinalIgnoreCase)
     {
         "dataset", "wikipedia", "eol", "ai", "manual"
+    };
+    private static readonly HashSet<string> AllowedRangeSourceKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dataset", "iucn", "gbif", "wikipedia", "manual"
+    };
+    private static readonly HashSet<string> AllowedRangeDatasetKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mdd", "fishbase_range", "sealifebase_range"
     };
 
     public static async Task<string?> ValidateAndNormalizeAsync(CreateAnimalRequest request,
@@ -32,7 +40,7 @@ public static class FactSourceValidator
 
             if (!AllowedFacts.Contains(source.Fact))
             {
-                return "Fact source fact must be one of length, height, weight, lifespan, wingspan, or leg_span.";
+                return "Fact source fact must be one of length, height, weight, lifespan, wingspan, leg_span, or range.";
             }
 
             var fact = source.Fact.Trim().ToLowerInvariant();
@@ -41,9 +49,12 @@ public static class FactSourceValidator
                 return "A fact source can be provided only once per fact.";
             }
 
-            if (!AllowedSourceKinds.Contains(source.SourceKind))
+            var allowedSourceKinds = fact == "range" ? AllowedRangeSourceKinds : AllowedSourceKinds;
+            if (!allowedSourceKinds.Contains(source.SourceKind))
             {
-                return "Fact source sourceKind must be dataset, wikipedia, eol, ai, or manual.";
+                return fact == "range"
+                    ? "A range fact source sourceKind must be dataset, iucn, gbif, wikipedia, or manual."
+                    : "A measurement fact source sourceKind must be dataset, wikipedia, eol, ai, or manual.";
             }
 
             var sourceKind = source.SourceKind.Trim().ToLowerInvariant();
@@ -74,6 +85,11 @@ public static class FactSourceValidator
                 if (datasetKey is null || datasetKey.Length > 20)
                 {
                     return "Fact source datasetKey is required for dataset sources.";
+                }
+
+                if (fact == "range" && !AllowedRangeDatasetKeys.Contains(datasetKey))
+                {
+                    return "A range datasetKey must be mdd, fishbase_range, or sealifebase_range.";
                 }
 
                 if (!await traitDatasetStore.ContainsDatasetAsync(datasetKey, cancellationToken))
@@ -113,8 +129,12 @@ public static class FactSourceValidator
             "lifespan" => (request.LifespanMonthsMin, request.LifespanMonthsMax),
             "wingspan" => (request.WingspanMmMin, request.WingspanMmMax),
             "leg_span" => (request.LegSpanMmMin, request.LegSpanMmMax),
+            "range" => (HasRangeValue(request) ? 1m : null, null),
             _ => ((decimal?)null, null)
         };
         return min is null && max is null;
     }
+
+    private static bool HasRangeValue(CreateAnimalRequest request) =>
+        !string.IsNullOrWhiteSpace(request.RangeRegion) || request.RangeAreas is { Count: > 0 };
 }

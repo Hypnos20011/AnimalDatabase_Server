@@ -9,6 +9,9 @@ public interface IIucnRedListClient
 
     Task<IucnApiResult<IucnTaxonData>> FindTaxonByScientificNameAsync(string scientificName,
         CancellationToken cancellationToken = default);
+
+    Task<IucnApiResult<IucnAssessmentRangeData>> GetAssessmentAsync(int assessmentId,
+        CancellationToken cancellationToken = default);
 }
 
 public enum IucnApiOutcome
@@ -36,3 +39,19 @@ public sealed record IucnAssessmentData(
     string? CategoryCode,
     DateTimeOffset? AssessmentDate,
     IReadOnlyList<string> ScopeCodes);
+
+public sealed record IucnAssessmentRangeData(
+    int? AssessmentId,
+    int? YearPublished,
+    string? Url,
+    IReadOnlyList<IucnAssessmentLocation> Locations,
+    IReadOnlyList<IucnFaoArea> Faos);
+
+public sealed record IucnAssessmentLocation(
+    bool? IsEndemic,
+    string? Origin,
+    string? Presence,
+    string? Code,
+    string? Description);
+
+public sealed record IucnFaoArea(string? Code, string? Description);

@@ -36,6 +36,74 @@ public class AnimalFactSourceUpdateSemanticsTests
         Assert.Equal(new[] { "length", "weight" }, invalidated);
     }
 
+    [Fact]
+    public void Unchanged_range_text_kind_and_area_set_keep_the_range_source_when_it_is_omitted()
+    {
+        var existing = new Animal
+        {
+            RangeRegion = "Kenya and Tanzania",
+            RangeKind = RangeKindCatalog.FoundIn,
+            RangeAreas = ["africa", "oceania"]
+        };
+        var request = new CreateAnimalRequest
+        {
+            RangeRegion = " Kenya and Tanzania ",
+            RangeKind = RangeKindCatalog.FoundIn,
+            RangeAreas = ["oceania", "africa"]
+        };
+
+        var invalidated = AnimalFactSourceUpdateSemantics.FindInvalidatedFacts(["range"], existing, request);
+
+        Assert.Empty(invalidated);
+    }
+
+    [Fact]
+    public void Changed_range_region_kind_or_areas_remove_the_range_source()
+    {
+        var existing = new Animal
+        {
+            RangeRegion = "Kenya",
+            RangeKind = RangeKindCatalog.FoundIn,
+            RangeAreas = ["africa"]
+        };
+        var requests = new[]
+        {
+            new CreateAnimalRequest
+            {
+                RangeRegion = "Tanzania", RangeKind = RangeKindCatalog.FoundIn, RangeAreas = ["africa"]
+            },
+            new CreateAnimalRequest
+            {
+                RangeRegion = "Kenya", RangeKind = RangeKindCatalog.EndemicTo, RangeAreas = ["africa"]
+            },
+            new CreateAnimalRequest
+            {
+                RangeRegion = "Kenya", RangeKind = RangeKindCatalog.FoundIn, RangeAreas = ["asia"]
+            },
+            new CreateAnimalRequest()
+        };
+
+        foreach (var request in requests)
+        {
+            Assert.Equal("range", Assert.Single(AnimalFactSourceUpdateSemantics.FindInvalidatedFacts(
+                ["range"], existing, request)));
+        }
+    }
+
+    [Fact]
+    public void A_range_source_in_the_request_replaces_instead_of_invalidating_the_existing_one()
+    {
+        var existing = new Animal { RangeRegion = "Kenya", RangeKind = RangeKindCatalog.FoundIn };
+        var request = new CreateAnimalRequest
+        {
+            RangeRegion = "Tanzania",
+            RangeKind = RangeKindCatalog.FoundIn,
+            FactSources = [new AnimalFactSource { Fact = "range", SourceKind = "manual" }]
+        };
+
+        Assert.Empty(AnimalFactSourceUpdateSemantics.FindInvalidatedFacts(["range"], existing, request));
+    }
+
     private static void SetFact(Animal animal, string fact, decimal? min, decimal? max)
     {
         switch (fact)

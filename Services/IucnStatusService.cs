@@ -120,8 +120,14 @@ public sealed class IucnStatusService : IIucnStatusService
             }
 
             var assessment = IucnAssessmentPicker.Pick(taxon.Assessments);
-            if (assessment?.AssessmentId is not { } assessmentId ||
-                !IucnStatusMapper.TryMap(assessment.CategoryCode, out var status))
+            if (assessment?.AssessmentId is not { } assessmentId)
+            {
+                return;
+            }
+
+            result.IucnAssessmentId = assessmentId;
+            result.IucnRedListVersion = _cachedVersion;
+            if (!IucnStatusMapper.TryMap(assessment.CategoryCode, out var status))
             {
                 return;
             }

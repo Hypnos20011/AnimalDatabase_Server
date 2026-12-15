@@ -80,19 +80,72 @@ public class AnimalWorkflowEndpointTests
                 Fact = "length", SourceKind = "dataset", DatasetKey = "combine", Label = "COMBINE",
                 LicenceName = "CC BY 4.0", LicenceUrl = "https://example.test/licence",
                 Citation = "Example citation", NonCommercialOnly = true
+            },
+            new AnimalFactSource
+            {
+                Fact = "range", SourceKind = "dataset", DatasetKey = "mdd", Label = "MDD",
+                SourceUrl = "https://example.test/mdd", Detail = "Native distribution",
+                LicenceName = "CC BY 4.0", LicenceUrl = "https://creativecommons.org/licenses/by/4.0/",
+                Citation = "MDD citation"
             }
         ];
         using var detailResponse = await client.GetAsync("/api/animals/17");
         using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
         Assert.False(detailDocument.RootElement.TryGetProperty("rangeCountries", out _));
-        var source = Assert.Single(detailDocument.RootElement.GetProperty("factSources").EnumerateArray());
+        var sources = detailDocument.RootElement.GetProperty("factSources").EnumerateArray().ToArray();
+        Assert.Equal(2, sources.Length);
+        var source = sources.Single(item => item.GetProperty("fact").GetString() == "length");
         Assert.Equal("length", source.GetProperty("fact").GetString());
         Assert.Equal("dataset", source.GetProperty("sourceKind").GetString());
         Assert.Equal("CC BY 4.0", source.GetProperty("licenceName").GetString());
         Assert.Equal("https://example.test/licence", source.GetProperty("licenceUrl").GetString());
         Assert.Equal("Example citation", source.GetProperty("citation").GetString());
         Assert.True(source.GetProperty("nonCommercialOnly").GetBoolean());
+
+        var rangeSource = sources.Single(item => item.GetProperty("fact").GetString() == "range");
+        Assert.Equal("dataset", rangeSource.GetProperty("sourceKind").GetString());
+        Assert.Equal("mdd", rangeSource.GetProperty("datasetKey").GetString());
+        Assert.Equal("MDD", rangeSource.GetProperty("label").GetString());
+        Assert.Equal("https://example.test/mdd", rangeSource.GetProperty("sourceUrl").GetString());
+        Assert.Equal("Native distribution", rangeSource.GetProperty("detail").GetString());
+        Assert.Equal("CC BY 4.0", rangeSource.GetProperty("licenceName").GetString());
+
+        sourceAnimal.FactSources =
+        [
+            new AnimalFactSource
+            {
+                Fact = "range", SourceKind = "iucn", Label = "IUCN Red List",
+                SourceUrl = "https://example.test/iucn", Detail = "Native, Extant; 4 locations"
+            }
+        ];
+        using var iucnResponse = await client.GetAsync("/api/animals/17");
+        using var iucnDocument = JsonDocument.Parse(await iucnResponse.Content.ReadAsStringAsync());
+        var iucnSource = Assert.Single(iucnDocument.RootElement.GetProperty("factSources").EnumerateArray());
+        Assert.Equal("iucn", iucnSource.GetProperty("sourceKind").GetString());
+        Assert.Equal("IUCN Red List", iucnSource.GetProperty("label").GetString());
+        Assert.Equal("https://example.test/iucn", iucnSource.GetProperty("sourceUrl").GetString());
+        Assert.Equal("Native, Extant; 4 locations", iucnSource.GetProperty("detail").GetString());
+        Assert.Null(iucnSource.GetProperty("datasetKey").GetString());
+        Assert.Null(iucnSource.GetProperty("licenceName").GetString());
+
+        sourceAnimal.FactSources =
+        [
+            new AnimalFactSource
+            {
+                Fact = "range", SourceKind = "gbif", Label = "GBIF",
+                SourceUrl = "https://www.gbif.org/species/42", Detail = "GBIF checklist distributions"
+            }
+        ];
+        using var gbifResponse = await client.GetAsync("/api/animals/17");
+        using var gbifDocument = JsonDocument.Parse(await gbifResponse.Content.ReadAsStringAsync());
+        var gbifSource = Assert.Single(gbifDocument.RootElement.GetProperty("factSources").EnumerateArray());
+        Assert.Equal("gbif", gbifSource.GetProperty("sourceKind").GetString());
+        Assert.Equal("GBIF", gbifSource.GetProperty("label").GetString());
+        Assert.Equal("https://www.gbif.org/species/42", gbifSource.GetProperty("sourceUrl").GetString());
+        Assert.Equal("GBIF checklist distributions", gbifSource.GetProperty("detail").GetString());
+        Assert.Null(gbifSource.GetProperty("datasetKey").GetString());
+        Assert.Null(gbifSource.GetProperty("licenceName").GetString());
     }
 
     [Fact]
@@ -197,6 +250,10 @@ public class AnimalWorkflowEndpointTests
     [InlineData("malformed-url")]
     [InlineData("long-url")]
     [InlineData("empty-value")]
+    [InlineData("invalid-range-kind")]
+    [InlineData("invalid-range-dataset")]
+    [InlineData("range-extraneous-dataset")]
+    [InlineData("range-empty-value")]
     [InlineData("null-source")]
     public async Task Invalid_fact_sources_are_rejected_by_post_and_put(string scenario)
     {
@@ -207,19 +264,49 @@ public class AnimalWorkflowEndpointTests
         var client = host.CreateClient();
         var sources = InvalidFactSources(scenario);
         var lengthMax = scenario == "empty-value" ? (decimal?)null : 100m;
+        var includeRange = scenario != "range-empty-value";
 
         using var postRequest = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
-            FactSourceAnimalRequest(sources, lengthMax: lengthMax));
+            FactSourceAnimalRequest(sources, lengthMax: lengthMax, includeRangeValue: includeRange));
         using var postResponse = await client.SendAsync(postRequest);
         Assert.Equal(HttpStatusCode.BadRequest, postResponse.StatusCode);
         Assert.False(string.IsNullOrWhiteSpace(await ReadResponseString(postResponse)));
 
         using var putRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
-            FactSourceAnimalRequest(sources, lengthMax: lengthMax));
+            FactSourceAnimalRequest(sources, lengthMax: lengthMax, includeRangeValue: includeRange));
         using var putResponse = await client.SendAsync(putRequest);
         Assert.Equal(HttpStatusCode.BadRequest, putResponse.StatusCode);
         Assert.Empty(repository.CreateRequests);
         Assert.Empty(repository.UpdateRequests);
+    }
+
+    [Theory]
+    [InlineData("iucn")]
+    [InlineData("gbif")]
+    [InlineData("wikipedia")]
+    [InlineData("manual")]
+    [InlineData("dataset")]
+    public async Task Valid_range_fact_source_kinds_are_accepted(string sourceKind)
+    {
+        var repository = new FakeAnimalRepository();
+        var traitDatasetStore = new FakeTraitDatasetStore();
+        traitDatasetStore.ExistingDatasetKeys.Add("mdd");
+        using var host = new TestHost(repository, traitDatasetStore: traitDatasetStore);
+        var client = host.CreateClient();
+        var source = new AnimalFactSource
+        {
+            Fact = "range",
+            SourceKind = sourceKind,
+            DatasetKey = sourceKind == "dataset" ? "mdd" : null
+        };
+
+        using var request = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TesterKey,
+            FactSourceAnimalRequest([source], lengthMax: null));
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("range", repository.CreateRequests.Single().FactSources!.Single().Fact);
+        Assert.Equal(sourceKind, repository.CreateRequests.Single().FactSources!.Single().SourceKind);
     }
 
     [Fact]
@@ -251,6 +338,40 @@ public class AnimalWorkflowEndpointTests
         using var emptyResponse = await client.SendAsync(emptyRequest);
         Assert.Equal(HttpStatusCode.OK, emptyResponse.StatusCode);
         Assert.Empty(animal.FactSources!);
+    }
+
+    [Fact]
+    public async Task Partial_fact_source_update_preserves_only_an_unchanged_range_source()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        var animal = repository.Animals[1];
+        animal.RangeRegion = "Africa";
+        animal.RangeKind = RangeKindCatalog.FoundIn;
+        animal.RangeAreas = ["africa"];
+        animal.LengthMmMax = 100m;
+        animal.FactSources =
+        [
+            new AnimalFactSource { Fact = "length", SourceKind = "manual" },
+            new AnimalFactSource { Fact = "range", SourceKind = "dataset", DatasetKey = "mdd" }
+        ];
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var unchangedRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            FactSourceAnimalRequest([new AnimalFactSource { Fact = "length", SourceKind = "manual" }], 100m,
+                rangeRegion: " Africa ", rangeKind: RangeKindCatalog.FoundIn));
+        using var unchangedResponse = await client.SendAsync(unchangedRequest);
+        Assert.Equal(HttpStatusCode.OK, unchangedResponse.StatusCode);
+        Assert.Contains(animal.FactSources!, source => source.Fact == "range" && source.DatasetKey == "mdd");
+
+        using var changedRequest = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            FactSourceAnimalRequest([new AnimalFactSource { Fact = "length", SourceKind = "manual" }], 100m,
+                rangeRegion: "Asia", rangeKind: RangeKindCatalog.FoundIn, rangeAreas: ["asia"]));
+        using var changedResponse = await client.SendAsync(changedRequest);
+        Assert.Equal(HttpStatusCode.OK, changedResponse.StatusCode);
+        Assert.DoesNotContain(animal.FactSources!, source => source.Fact == "range");
+        Assert.Contains(animal.FactSources!, source => source.Fact == "length");
     }
 
     [Fact]
@@ -2668,7 +2789,8 @@ public class AnimalWorkflowEndpointTests
     }
 
     private static HttpContent FactSourceAnimalRequest(IEnumerable<AnimalFactSource>? factSources,
-        decimal? lengthMax, bool includeFactSources = true)
+        decimal? lengthMax, bool includeFactSources = true, bool includeRangeValue = true,
+        string? rangeRegion = "Africa", string? rangeKind = null, string[]? rangeAreas = null)
     {
         var body = new Dictionary<string, object?>
         {
@@ -2677,8 +2799,9 @@ public class AnimalWorkflowEndpointTests
             ["iucnStatus"] = IucnStatusCatalog.LeastConcern,
             ["habitat"] = "Forest",
             ["habitatTypes"] = new[] { "forest" },
-            ["rangeRegion"] = "Africa",
-            ["rangeAreas"] = new[] { "africa" },
+            ["rangeRegion"] = includeRangeValue ? rangeRegion : null,
+            ["rangeAreas"] = includeRangeValue ? rangeAreas ?? ["africa"] : [],
+            ["rangeKind"] = rangeKind,
             ["lengthMmMin"] = null,
             ["lengthMmMax"] = lengthMax
         };
@@ -2696,6 +2819,12 @@ public class AnimalWorkflowEndpointTests
         return scenario switch
         {
             "unknown-fact" => [new AnimalFactSource { Fact = "tail", SourceKind = "manual" }],
+            "invalid-range-kind" => [new AnimalFactSource { Fact = "range", SourceKind = "eol" }],
+            "invalid-range-dataset" =>
+                [new AnimalFactSource { Fact = "range", SourceKind = "dataset", DatasetKey = "fishbase" }],
+            "range-extraneous-dataset" =>
+                [new AnimalFactSource { Fact = "range", SourceKind = "gbif", DatasetKey = "mdd" }],
+            "range-empty-value" => [new AnimalFactSource { Fact = "range", SourceKind = "iucn" }],
             "unknown-kind" => [new AnimalFactSource { Fact = "length", SourceKind = "unknown" }],
             "duplicate-fact" => [source, new AnimalFactSource { Fact = "length", SourceKind = "wikipedia" }],
             "missing-dataset" => [new AnimalFactSource { Fact = "length", SourceKind = "dataset" }],
@@ -3125,7 +3254,19 @@ public class AnimalWorkflowEndpointTests
 
             if (request.FactSources is not null)
             {
-                animal.FactSources = request.FactSources.ToList();
+                var factSources = request.FactSources.ToList();
+                var rangeSourceProvided = factSources.Any(source =>
+                    source.Fact.Equals("range", StringComparison.OrdinalIgnoreCase));
+                var rangeWasInvalidated = AnimalFactSourceUpdateSemantics.FindInvalidatedFacts(["range"], animal,
+                    request).Contains("range", StringComparer.OrdinalIgnoreCase);
+                if (!rangeSourceProvided && !rangeWasInvalidated && animal.FactSources is not null &&
+                    animal.FactSources.FirstOrDefault(source =>
+                        source.Fact.Equals("range", StringComparison.OrdinalIgnoreCase)) is { } existingRangeSource)
+                {
+                    factSources.Add(existingRangeSource);
+                }
+
+                animal.FactSources = factSources;
             }
             else if (animal.FactSources is not null)
             {

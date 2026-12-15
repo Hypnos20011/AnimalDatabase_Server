@@ -36,6 +36,10 @@ public sealed class IucnRedListClient : IIucnRedListClient
         CancellationToken cancellationToken = default) =>
         SendAsync($"api/v4/taxa/sis/{sisId}", ParseTaxon, cancellationToken);
 
+    public Task<IucnApiResult<IucnAssessmentRangeData>> GetAssessmentAsync(int assessmentId,
+        CancellationToken cancellationToken = default) =>
+        SendAsync($"api/v4/assessment/{assessmentId}", ParseAssessmentRange, cancellationToken);
+
     public Task<IucnApiResult<IucnTaxonData>> FindTaxonByScientificNameAsync(string scientificName,
         CancellationToken cancellationToken = default)
     {
@@ -250,6 +254,79 @@ public sealed class IucnRedListClient : IIucnRedListClient
         return new IucnAssessmentData(assessmentId, yearPublished, latest, possiblyExtinct, category,
             assessmentDate, scopes);
     }
+
+    private static IucnAssessmentRangeData? ParseAssessmentRange(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var assessmentId = GetInt32(root, "assessment_id");
+        var yearPublished = GetInt32(root, "year_published");
+        if (yearPublished is null && GetString(root, "year_published") is { } yearText &&
+            int.TryParse(yearText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedYear))
+        {
+            yearPublished = parsedYear;
+        }
+        var url = GetString(root, "url");
+        var locations = new List<IucnAssessmentLocation>();
+        if (root.TryGetProperty("locations", out var locationsElement) &&
+            locationsElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var location in locationsElement.EnumerateArray())
+            {
+                if (location.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var description = location.TryGetProperty("description", out var descriptionElement) &&
+                                  descriptionElement.ValueKind == JsonValueKind.Object
+                    ? GetString(descriptionElement, "en")
+                    : null;
+                locations.Add(new IucnAssessmentLocation(GetBoolean(location, "is_endemic"),
+                    GetString(location, "origin"), GetString(location, "presence"), GetString(location, "code"),
+                    description));
+            }
+        }
+
+        var faos = new List<IucnFaoArea>();
+        if (root.TryGetProperty("faos", out var faosElement) && faosElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var fao in faosElement.EnumerateArray())
+            {
+                if (fao.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var description = fao.TryGetProperty("description", out var descriptionElement) &&
+                                  descriptionElement.ValueKind == JsonValueKind.Object
+                    ? GetString(descriptionElement, "en")
+                    : null;
+                faos.Add(new IucnFaoArea(GetString(fao, "code"), description));
+            }
+        }
+
+        return new IucnAssessmentRangeData(assessmentId, yearPublished, url, locations, faos);
+    }
+
+    private static int? GetInt32(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed)
+            ? parsed
+            : null;
+
+    private static bool? GetBoolean(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+            ? value.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => null
+            }
+            : null;
 
     private static string? GetString(JsonElement element, string property) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)

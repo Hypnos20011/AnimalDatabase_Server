@@ -20,10 +20,12 @@ builder.Services.AddSingleton<IHabitatTypeReviewRepository>(sp => sp.GetRequired
 builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();
 builder.Services.AddSingleton<ITraitDatasetStore, TraitDatasetStore>();
+builder.Services.AddSingleton<IRangeDatasetStore, RangeDatasetStore>();
 builder.Services.AddSingleton<IImageMediaStore, ImageMediaStore>();
 builder.Services.AddSingleton<IImageLicenseBackfillStore, ImageLicenseBackfillStore>();
 builder.Services.AddOptions<IucnSettings>().Bind(builder.Configuration.GetSection(IucnSettings.SectionName));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<IucnSettings>>().Value);
+builder.Services.AddOptions<RangeSettings>().Bind(builder.Configuration.GetSection(RangeSettings.SectionName));
 builder.Services.AddOptions<AnthropicSettings>().Bind(builder.Configuration.GetSection(AnthropicSettings.SectionName));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<AnthropicSettings>>().Value);
 builder.Services.AddHostedService<AnthropicKeyWarningHostedService>();
@@ -49,6 +51,21 @@ builder.Services.AddHttpClient<IIucnRedListClient, IucnRedListClient>((sp, clien
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<GbifClient>(client =>
+{
+    client.BaseAddress = new Uri("https://api.gbif.org/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+    client.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<WormsClient>(client =>
+{
+    client.BaseAddress = new Uri("https://www.marinespecies.org/rest/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+    client.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<IRangeSuggestionService, RangeSuggestionService>();
 var mediaWorkerEnabled = builder.Configuration.GetValue<bool>("Media:WorkerEnabled") &&
                          !builder.Environment.IsEnvironment("Testing");
 builder.Services.AddSingleton(new MediaWorkQueue(mediaWorkerEnabled));

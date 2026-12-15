@@ -91,7 +91,7 @@ public static class ExtinctAnimalWikipediaDraftMapper
         if (meaning.Success)
         {
             draft.NameMeaning = (meaning.Groups[1].Success ? meaning.Groups[1].Value : meaning.Groups[2].Value)
-                .Trim().TrimEnd('.');
+                .Trim().Trim('"', '“', '”').TrimEnd('.').Trim();
         }
 
         var periods = ExtinctAnimalPeriodCatalog.Allowed

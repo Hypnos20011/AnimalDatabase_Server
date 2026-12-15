@@ -388,6 +388,7 @@ public class WikipediaImporter
         {
             result.ScientificName = Truncate(wikidataName, 150);
         }
+
         var taxonId = GetStringClaims(claims, "P627").FirstOrDefault();
         if (int.TryParse(taxonId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedTaxonId)
             && parsedTaxonId > 0)

@@ -9,6 +9,7 @@ public class StatsRepository : IStatsRepository
     internal const string AnimalsMissingRangeAreasSql =
         "SELECT COUNT(*) FROM animals a WHERE a.status = 'approved' " +
         "AND NOT EXISTS (SELECT 1 FROM animal_range_areas r WHERE r.animal_id = a.id)";
+
     internal const string IucnStatusCountsSql =
         "SELECT COALESCE(iucn_status, 'not set'), COUNT(*) FROM animals WHERE status = 'approved' GROUP BY 1";
 

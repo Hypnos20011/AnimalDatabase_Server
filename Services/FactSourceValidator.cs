@@ -9,14 +9,17 @@ public static class FactSourceValidator
     {
         "length", "height", "weight", "lifespan", "wingspan", "leg_span", "range"
     };
+
     private static readonly HashSet<string> AllowedSourceKinds = new(StringComparer.OrdinalIgnoreCase)
     {
         "dataset", "wikipedia", "eol", "ai", "manual"
     };
+
     private static readonly HashSet<string> AllowedRangeSourceKinds = new(StringComparer.OrdinalIgnoreCase)
     {
         "dataset", "iucn", "gbif", "wikipedia", "manual"
     };
+
     private static readonly HashSet<string> AllowedRangeDatasetKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "mdd", "fishbase_range", "sealifebase_range"
@@ -40,7 +43,8 @@ public static class FactSourceValidator
 
             if (!AllowedFacts.Contains(source.Fact))
             {
-                return "Fact source fact must be one of length, height, weight, lifespan, wingspan, leg_span, or range.";
+                return
+                    "Fact source fact must be one of length, height, weight, lifespan, wingspan, leg_span, or range.";
             }
 
             var fact = source.Fact.Trim().ToLowerInvariant();
@@ -74,8 +78,8 @@ public static class FactSourceValidator
                     || !Uri.TryCreate(source.SourceUrl, UriKind.Absolute, out var sourceUri)
                     || !sourceUri.IsWellFormedOriginalString()
                     || string.IsNullOrEmpty(sourceUri.Host)
-                    || !sourceUri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                    && !sourceUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+                    || (!sourceUri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                        && !sourceUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))))
             {
                 return "Fact source sourceUrl must be an http or https link no longer than 500 characters.";
             }
@@ -130,11 +134,13 @@ public static class FactSourceValidator
             "wingspan" => (request.WingspanMmMin, request.WingspanMmMax),
             "leg_span" => (request.LegSpanMmMin, request.LegSpanMmMax),
             "range" => (HasRangeValue(request) ? 1m : null, null),
-            _ => ((decimal?)null, null)
+            _ => (null, null)
         };
         return min is null && max is null;
     }
 
-    private static bool HasRangeValue(CreateAnimalRequest request) =>
-        !string.IsNullOrWhiteSpace(request.RangeRegion) || request.RangeAreas is { Count: > 0 };
+    private static bool HasRangeValue(CreateAnimalRequest request)
+    {
+        return !string.IsNullOrWhiteSpace(request.RangeRegion) || request.RangeAreas is { Count: > 0 };
+    }
 }

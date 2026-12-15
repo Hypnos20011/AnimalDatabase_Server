@@ -33,12 +33,15 @@ public static class AnimalFactSourceUpdateSemantics
 
             var oldValues = GetFactValues(existingAnimal, fact);
             var newValues = GetFactValues(request, fact);
-            return newValues.Min is null && newValues.Max is null || oldValues != newValues;
+            return (newValues.Min is null && newValues.Max is null) || oldValues != newValues;
         }).ToArray();
     }
 
-    private static string[] GetRangeAreas(IEnumerable<string>? rangeAreas) =>
-        (rangeAreas ?? []).Distinct(StringComparer.Ordinal).OrderBy(area => area, StringComparer.Ordinal).ToArray();
+    private static string[] GetRangeAreas(IEnumerable<string>? rangeAreas)
+    {
+        return (rangeAreas ?? []).Distinct(StringComparer.Ordinal).OrderBy(area => area, StringComparer.Ordinal)
+            .ToArray();
+    }
 
     private static (decimal? Min, decimal? Max) GetFactValues(Animal animal, string fact)
     {

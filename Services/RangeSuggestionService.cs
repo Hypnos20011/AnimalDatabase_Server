@@ -11,8 +11,10 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
     private const int WorldwideContinentThreshold = 4;
     private const int MaximumSuggestedTextCountries = 8;
     private const int MaximumWarningNames = 5;
+
     private const string GbifCaution =
         "GBIF records come from observations and are only a rough guide to where the animal lives.";
+
     private static readonly IReadOnlyDictionary<int, string> FaoOceanAreas = new Dictionary<int, string>
     {
         [18] = "arctic ocean",
@@ -36,11 +38,12 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
         [88] = "southern ocean"
     };
 
-    private readonly IMemoryCache _memoryCache;
-    private readonly IRangeDatasetStore _rangeDatasetStore;
     private readonly GbifClient _gbifClient;
     private readonly IIucnRedListClient _iucnClient;
     private readonly ILogger<RangeSuggestionService> _logger;
+
+    private readonly IMemoryCache _memoryCache;
+    private readonly IRangeDatasetStore _rangeDatasetStore;
     private readonly RangeSettings _settings;
     private readonly WormsClient _wormsClient;
 
@@ -244,7 +247,8 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
 
             var warnings = new List<string>();
             AddUnresolvedWarning(warnings, unresolvedCount);
-            warnings.Add("IUCN Red List terms prohibit commercial use and redistribution; review terms before publication.");
+            warnings.Add(
+                "IUCN Red List terms prohibit commercial use and redistribution; review terms before publication.");
             if (belowCountryCount > 0)
             {
                 warnings.Add($"{belowCountryCount} IUCN locations below country level were not used");
@@ -708,7 +712,7 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
             .OrderBy(country => country, StringComparer.OrdinalIgnoreCase)
             .ThenBy(country => country, StringComparer.Ordinal)
             .ToList();
-        var endemicHint = countryNames.Count is >= 1 and <= 3 || allIucnLocationsEndemic && countryNames.Count <= 6;
+        var endemicHint = countryNames.Count is >= 1 and <= 3 || (allIucnLocationsEndemic && countryNames.Count <= 6);
         var suggestedKind = endemicHint ? RangeKindCatalog.EndemicTo : RangeKindCatalog.FoundIn;
         var suggestedRegion = BuildSuggestedRegion(countryNames, suggestedKind);
 
@@ -815,8 +819,10 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
         return [];
     }
 
-    private static bool IsClass(string? actual, string expected) =>
-        string.Equals(actual?.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+    private static bool IsClass(string? actual, string expected)
+    {
+        return string.Equals(actual?.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+    }
 
     private sealed record RangeSuggestionCountry(string Name, string? Continent, bool? IsEndemic, string? Code);
 }

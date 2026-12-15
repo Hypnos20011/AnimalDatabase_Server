@@ -12,6 +12,8 @@ public static class IucnStatusCatalog
     public const string DataDeficient = "data deficient";
     public const string NotEvaluated = "not evaluated";
 
+    private static readonly HashSet<string> AllowedStatuses = new(Allowed, StringComparer.OrdinalIgnoreCase);
+
     public static IReadOnlyList<string> Allowed { get; } = Array.AsReadOnly(
     [
         LeastConcern,
@@ -25,9 +27,10 @@ public static class IucnStatusCatalog
         NotEvaluated
     ]);
 
-    private static readonly HashSet<string> AllowedStatuses = new(Allowed, StringComparer.OrdinalIgnoreCase);
-
-    public static bool IsAllowed(string status) => AllowedStatuses.Contains(status.Trim());
+    public static bool IsAllowed(string status)
+    {
+        return AllowedStatuses.Contains(status.Trim());
+    }
 
     public static string? Normalize(string? status)
     {

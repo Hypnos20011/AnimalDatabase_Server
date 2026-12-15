@@ -67,14 +67,14 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `ForwardedHeaders__KnownProxies__0`          | none (loopback is always trusted)           | Proxy IPs whose `X-Forwarded-For` is trusted                        |
 | `ForwardedHeaders__KnownNetworks__0`         | none                                        | Same, as CIDR ranges                                                |
 | `RateLimiting__*`                            | see appsettings                             | Per-IP limits                                                       |
-| `Iucn__ApiToken` / `IUCN_API_TOKEN`           | empty                                       | Optional IUCN Red List API token; blank disables lookups            |
-| `Iucn__AuthScheme` / `IUCN_AUTH_SCHEME`       | empty                                       | Set to `Bearer` only if the IUCN token check requires it             |
-| `Range__Enabled`                              | `true`                                      | Enables optional range suggestions in the Wikipedia import           |
-| `Range__GbifMinRecordsPerCountry`             | `5`                                         | Minimum GBIF observations for an occurrence-based country             |
-| `Range__GbifMinShare`                         | `0.005`                                     | Minimum share of all counted GBIF records                              |
-| `Range__*TimeoutSeconds`                      | `8` / `8` / `6`                             | GBIF / IUCN / WoRMS lookup budgets                                     |
-| `Range__CacheHours`                           | `12`                                        | In-memory cache duration for live range-source data                   |
-| `Anthropic__ApiKey` / `ANTHROPIC_API_KEY`     | empty                                       | Optional Claude API key; blank disables AI text drafts               |
+| `Iucn__ApiToken` / `IUCN_API_TOKEN`          | empty                                       | Optional IUCN Red List API token; blank disables lookups            |
+| `Iucn__AuthScheme` / `IUCN_AUTH_SCHEME`      | empty                                       | Set to `Bearer` only if the IUCN token check requires it            |
+| `Range__Enabled`                             | `true`                                      | Enables optional range suggestions in the Wikipedia import          |
+| `Range__GbifMinRecordsPerCountry`            | `5`                                         | Minimum GBIF observations for an occurrence-based country           |
+| `Range__GbifMinShare`                        | `0.005`                                     | Minimum share of all counted GBIF records                           |
+| `Range__*TimeoutSeconds`                     | `8` / `8` / `6`                             | GBIF / IUCN / WoRMS lookup budgets                                  |
+| `Range__CacheHours`                          | `12`                                        | In-memory cache duration for live range-source data                 |
+| `Anthropic__ApiKey` / `ANTHROPIC_API_KEY`    | empty                                       | Optional Claude API key; blank disables AI text drafts              |
 | `Media__WorkerEnabled`                       | `false`                                     | Compose enables the single background conversion worker             |
 | `Media__Provider`                            | `Local`                                     | `Local` files or S3-compatible object storage                       |
 | `Media__PublicBaseUrl`                       | `/media/`                                   | Prefix used to build every returned media URL                       |
@@ -94,7 +94,10 @@ so the rate limiter sees the real visitor IP and cannot be fooled by a forged he
 
 ## AI text drafts
 
-The admin-only `POST /api/ai/text-draft` endpoint uses Claude and web search to return a draft profile, a fun fact, and cited sources. It never saves the draft or changes animal records. Set a monthly spend limit in the Claude Console before configuring `ANTHROPIC_API_KEY`; a draft typically costs a few cents. The API key is optional and is supplied to the container through `ANTHROPIC_API_KEY` in the server `.env`.
+The admin-only `POST /api/ai/text-draft` endpoint uses Claude and web search to return a draft profile, a fun fact, and
+cited sources. It never saves the draft or changes animal records. Set a monthly spend limit in the Claude Console
+before configuring `ANTHROPIC_API_KEY`; a draft typically costs a few cents. The API key is optional and is supplied to
+the container through `ANTHROPIC_API_KEY` in the server `.env`.
 
 Cache headers for the site: `index.html` is `no-cache`; hashed Angular files (`main-XXXXXXXX.js`,
 `styles-XXXXXXXX.css`, `chunk-...`) are `public, max-age=31536000, immutable`; anything else gets one hour.
@@ -359,32 +362,32 @@ The API needs the prerequisite scripts on the live database **before** the new c
 Run each prerequisite once, in this order. The domestication drop is a separate final step after the new API is healthy.
 Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is already there:
 
-| Script                                  | What it does                                                          |
-|-----------------------------------------|-----------------------------------------------------------------------|
-| `Database/habitat_type.sql`             | Adds `animals.habitat_type`                                           |
-| `Database/animal_habitat_types.sql`     | Adds `animal_habitat_types` and copies `animals.habitat_type` into it |
-| `Database/animal_translations.sql`      | Adds the `animal_translations` table                                  |
-| `Database/animal_translations_de.sql`   | Loads the German texts                                                |
-| `Database/animal_units.sql`             | Converts animal measurements to canonical base units                  |
-| `Database/weight_range.sql`             | Raises the weight limit to 9,999,999.99 kg                            |
-| `Database/source_url.sql`               | Adds `animals.source_url`                                             |
-| `Database/animal_status.sql`            | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`   |
-| `Database/iucn_taxon_id.sql`            | Adds `animals.iucn_taxon_id`                                          |
-| `Database/iucn_red_list.sql`            | Adds IUCN status source, assessment and version columns               |
-| `Database/animal_wingspan.sql`          | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                  |
-| `Database/animal_leg_span.sql`          | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
-| `Database/game_fields.sql`              | Adds nullable game facts and the public range kind                    |
-| `Database/image_media.sql`              | Adds the URL-keyed image conversion and storage metadata table        |
-| `Database/image_licenses.sql`           | Adds `animal_images.license_name` and `license_url`                   |
-| `Database/image_openverse_id.sql`       | Adds `animal_images.openverse_id`                                     |
-| `Database/animal_range.sql`             | Adds ordered range areas; animal country storage is not used          |
-| `Database/image_focus.sql`              | Adds `animal_images.focus_x` and `focus_y`                             |
-| `Database/animal_unknown_facts.sql`     | Adds `animals.unknown_facts` JSON                                     |
-| `Database/trusted_datasets.sql`         | Creates trusted trait dataset and species tables                      |
-| `Database/animal_fact_sources.sql`      | Creates per-animal, per-fact source attribution rows                   |
-| `Database/range_datasets.sql`           | Creates imported-source country lookup rows                           |
-| `Database/drop_is_domesticated.sql`     | Removes `animals.is_domesticated` after the API update and pre-check  |
-| `Database/drop_range_countries.sql`     | Removes the legacy `animal_range_countries` table if it remains        |
+| Script                                | What it does                                                          |
+|---------------------------------------|-----------------------------------------------------------------------|
+| `Database/habitat_type.sql`           | Adds `animals.habitat_type`                                           |
+| `Database/animal_habitat_types.sql`   | Adds `animal_habitat_types` and copies `animals.habitat_type` into it |
+| `Database/animal_translations.sql`    | Adds the `animal_translations` table                                  |
+| `Database/animal_translations_de.sql` | Loads the German texts                                                |
+| `Database/animal_units.sql`           | Converts animal measurements to canonical base units                  |
+| `Database/weight_range.sql`           | Raises the weight limit to 9,999,999.99 kg                            |
+| `Database/source_url.sql`             | Adds `animals.source_url`                                             |
+| `Database/animal_status.sql`          | Adds `animals.status`, `submitted_by`, `reviewed_at`, `review_note`   |
+| `Database/iucn_taxon_id.sql`          | Adds `animals.iucn_taxon_id`                                          |
+| `Database/iucn_red_list.sql`          | Adds IUCN status source, assessment and version columns               |
+| `Database/animal_wingspan.sql`        | Adds `animals.wingspan_mm_min` and `wingspan_mm_max`                  |
+| `Database/animal_leg_span.sql`        | Adds `animals.leg_span_mm_min` and `leg_span_mm_max`                  |
+| `Database/game_fields.sql`            | Adds nullable game facts and the public range kind                    |
+| `Database/image_media.sql`            | Adds the URL-keyed image conversion and storage metadata table        |
+| `Database/image_licenses.sql`         | Adds `animal_images.license_name` and `license_url`                   |
+| `Database/image_openverse_id.sql`     | Adds `animal_images.openverse_id`                                     |
+| `Database/animal_range.sql`           | Adds ordered range areas; animal country storage is not used          |
+| `Database/image_focus.sql`            | Adds `animal_images.focus_x` and `focus_y`                            |
+| `Database/animal_unknown_facts.sql`   | Adds `animals.unknown_facts` JSON                                     |
+| `Database/trusted_datasets.sql`       | Creates trusted trait dataset and species tables                      |
+| `Database/animal_fact_sources.sql`    | Creates per-animal, per-fact source attribution rows                  |
+| `Database/range_datasets.sql`         | Creates imported-source country lookup rows                           |
+| `Database/drop_is_domesticated.sql`   | Removes `animals.is_domesticated` after the API update and pre-check  |
+| `Database/drop_range_countries.sql`   | Removes the legacy `animal_range_countries` table if it remains       |
 
 Run `Database/animal_fact_sources.sql` locally first and confirm that it creates only the child table, with a cascading
 foreign key to `animals` and no changes to existing columns. The trusted dataset tables from
@@ -412,7 +415,8 @@ Run `Database/image_focus.sql` locally first and confirm both nullable `TINYINT 
 `animal_images`. After a live backup and Leo's explicit approval, run it on the live database before this API starts.
 Run `Database/animal_unknown_facts.sql` locally first and confirm the nullable `animals.unknown_facts` JSON column.
 After a live backup and Leo's explicit approval, run it on the live database before this API starts.
-Run the four new scripts on a throwaway database first. For the live rollout, read every status before any schema change:
+Run the four new scripts on a throwaway database first. For the live rollout, read every status before any schema
+change:
 
 ```sh
 cd /opt/animaldatabase/AnimalDatabase_Server/deploy && docker compose exec mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE" -e "SELECT id, common_name, status FROM animals WHERE is_domesticated = 1; SELECT status, COUNT(*) AS animals, SUM(is_domesticated) AS domesticated FROM animals GROUP BY status;"'
@@ -435,10 +439,11 @@ the API starts; the old API ignores the added columns. Deploy this API with `red
 `/api/animals/14` returns both fields as null and the old UI still works. Cached old UI edits after values are entered
 clear them, so hard-refresh after the UI deploy. Rollback: before the UI, redeploy the previous API and leave the
 columns; after the UI, roll back the UI then the API. Dropping columns is optional only after a fresh backup and Leo's
-explicit approval, never as rollback.
-**Game fields:** Run `Database/game_fields.sql` locally first. Apply it to the live database only after a backup and
+explicit approval, never as rollback. **Game fields:** Run `Database/game_fields.sql` locally first. Apply it to the
+live database only after a backup and
 Leo's explicit approval, and before the new API starts. Verify that `SHOW COLUMNS FROM animals LIKE 'danger_level'` and
-the equivalent checks for `activity_pattern`, `skittishness`, `handling_ok` and `range_kind` show five nullable columns. Verify
+the equivalent checks for `activity_pattern`, `skittishness`, `handling_ok` and `range_kind` show five nullable columns.
+Verify
 `SELECT range_kind, COUNT(*) FROM animals GROUP BY range_kind`; animals with a range should be `found_in`, animals
 without a range should remain `NULL`, and there should not yet be any `endemic_to` rows. The migration leaves the four
 game facts `NULL` and does not change range text. After deploying this API, confirm `/api/animals/{id}` returns the four
@@ -484,10 +489,12 @@ Animal create and update requests require at least one `habitatTypes` entry, non
 keep or clear the list. Tester submissions cannot set range areas; those values are ignored. Existing animals without
 range areas remain valid and are counted by `/api/stats` as `animalsMissingRangeAreas`.
 
-`GET /api/form-options` is public and cached for one hour. It returns pickable photo licences, range areas, habitat types,
+`GET /api/form-options` is public and cached for one hour. It returns pickable photo licences, range areas, habitat
+types,
 and the maximum counts for each list, including the 10-photo limit. The photo licence allowlist is CC0,
 public domain, CC BY and CC BY-SA; ND, NC, GFDL, fair-use and unlisted licences are rejected. New photos must come from
-Wikimedia Commons, a language-local Wikipedia, or a verified Openverse page/UUID; the API verifies and stores the licence
+Wikimedia Commons, a language-local Wikipedia, or a verified Openverse page/UUID; the API verifies and stores the
+licence
 itself. The image form must retain the focus coordinates and stored licence for unchanged photos. The UI reads and uses
 the selected range areas in its range editor.
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace AnimalDatabase.Api.Models;
@@ -32,10 +33,12 @@ public class Animal
     public string? IucnStatusSource { get; set; }
     public int? IucnAssessmentYear { get; set; }
     public string? IucnRedListVersion { get; set; }
+
     public string? IucnAssessmentUrl => IucnStatusSource == "iucn-red-list" && IucnTaxonId is not null
-                                        && IucnAssessmentId is not null
+                                                                            && IucnAssessmentId is not null
         ? $"https://www.iucnredlist.org/species/{IucnTaxonId}/{IucnAssessmentId}"
         : null;
+
     public string? Habitat { get; set; }
     public List<string> HabitatTypes { get; set; } = new();
     public List<string> RangeAreas { get; set; } = new();
@@ -45,6 +48,7 @@ public class Animal
     public string? Skittishness { get; set; }
     public bool? HandlingOk { get; set; }
     public string? RangeKind { get; set; }
+
     [JsonIgnore]
     public string? RangeKindStorage
     {
@@ -57,8 +61,10 @@ public class Animal
     public List<string> UnknownFacts { get; set; } = new();
     public string? Profile { get; set; }
     public string? SourceUrl { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<AnimalFactSource>? FactSources { get; set; }
+
     public string? ThumbnailUrl { get; set; }
     public MediaPresentation? Thumbnail { get; set; }
     public int? ThumbnailFocusX { get; set; }
@@ -70,7 +76,7 @@ public class Animal
         get => null;
         set => UnknownFacts = string.IsNullOrWhiteSpace(value)
             ? []
-            : System.Text.Json.JsonSerializer.Deserialize<List<string>>(value) ?? [];
+            : JsonSerializer.Deserialize<List<string>>(value) ?? [];
     }
 
     [JsonIgnore] public string? ThumbnailContentHash { get; set; }

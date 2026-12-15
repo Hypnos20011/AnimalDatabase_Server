@@ -28,8 +28,10 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 {
     public const string NoDerivativesMessage =
         "This image does not allow changes (ND licence). The site crops photos and adds text, so it cannot be used.";
+
     public const string UnsupportedSourceMessage =
         "Only Wikimedia Commons, Wikipedia, Openverse or iNaturalist photo picker images can be added. For other sites, find the image on openverse.org and paste that link.";
+
     public const string LicenseCheckUnavailableMessage =
         "Couldn't check the photo licence right now. Try again in a minute.";
 
@@ -648,7 +650,7 @@ public sealed partial class ImageCreditLookup : IImageCreditLookup
 
         var attribution = INaturalistPhotoMetadata.PhotographerAttribution(GetString(photo, "attribution"));
         if (attribution is null && observation.TryGetProperty("user", out var user)
-            && user.ValueKind == JsonValueKind.Object)
+                                && user.ValueKind == JsonValueKind.Object)
         {
             attribution = GetString(user, "name") ?? GetString(user, "login");
         }

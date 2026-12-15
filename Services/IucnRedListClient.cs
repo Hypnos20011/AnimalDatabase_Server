@@ -13,10 +13,10 @@ public sealed class IucnRedListClient : IIucnRedListClient
     private static readonly TimeSpan MaximumRetryAfter = TimeSpan.FromMinutes(5);
     private readonly IucnUnauthorizedBreaker _breaker;
     private readonly IIucnDelay _delay;
+    private readonly HttpClient _httpClient;
     private readonly IucnRequestGate _requestGate;
     private readonly IucnSettings _settings;
     private readonly TimeProvider _timeProvider;
-    private readonly HttpClient _httpClient;
 
     public IucnRedListClient(HttpClient httpClient, IOptions<IucnSettings> settings,
         IucnRequestGate requestGate, IucnUnauthorizedBreaker breaker, IIucnDelay delay, TimeProvider timeProvider)
@@ -29,16 +29,22 @@ public sealed class IucnRedListClient : IIucnRedListClient
         _timeProvider = timeProvider;
     }
 
-    public Task<IucnApiResult<string>> GetRedListVersionAsync(CancellationToken cancellationToken = default) =>
-        SendAsync("api/v4/information/red_list_version", ParseVersion, cancellationToken);
+    public Task<IucnApiResult<string>> GetRedListVersionAsync(CancellationToken cancellationToken = default)
+    {
+        return SendAsync("api/v4/information/red_list_version", ParseVersion, cancellationToken);
+    }
 
     public Task<IucnApiResult<IucnTaxonData>> GetTaxonBySisIdAsync(int sisId,
-        CancellationToken cancellationToken = default) =>
-        SendAsync($"api/v4/taxa/sis/{sisId}", ParseTaxon, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync($"api/v4/taxa/sis/{sisId}", ParseTaxon, cancellationToken);
+    }
 
     public Task<IucnApiResult<IucnAssessmentRangeData>> GetAssessmentAsync(int assessmentId,
-        CancellationToken cancellationToken = default) =>
-        SendAsync($"api/v4/assessment/{assessmentId}", ParseAssessmentRange, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return SendAsync($"api/v4/assessment/{assessmentId}", ParseAssessmentRange, cancellationToken);
+    }
 
     public Task<IucnApiResult<IucnTaxonData>> FindTaxonByScientificNameAsync(string scientificName,
         CancellationToken cancellationToken = default)
@@ -181,11 +187,13 @@ public sealed class IucnRedListClient : IIucnRedListClient
         return capped > MaximumRetryAfter ? MaximumRetryAfter : capped;
     }
 
-    private static string? ParseVersion(JsonElement root) =>
-        root.ValueKind == JsonValueKind.Object && root.TryGetProperty("red_list_version", out var version)
-        && version.ValueKind == JsonValueKind.String
+    private static string? ParseVersion(JsonElement root)
+    {
+        return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("red_list_version", out var version)
+                                                      && version.ValueKind == JsonValueKind.String
             ? version.GetString()
             : null;
+    }
 
     private static IucnTaxonData? ParseTaxon(JsonElement root)
     {
@@ -199,7 +207,7 @@ public sealed class IucnRedListClient : IIucnRedListClient
             ? taxonElement
             : default;
         int? sisId = taxon.ValueKind == JsonValueKind.Object && taxon.TryGetProperty("sis_id", out var id)
-                     && id.TryGetInt32(out var parsedId)
+                                                             && id.TryGetInt32(out var parsedId)
             ? parsedId
             : null;
         var scientificName = GetString(taxon, "scientific_name");
@@ -234,9 +242,12 @@ public sealed class IucnRedListClient : IIucnRedListClient
         var category = GetString(assessment, "red_list_category_code");
         var dateText = GetString(assessment, "assessment_date");
         DateTimeOffset? assessmentDate = DateTimeOffset.TryParse(dateText, CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal, out var parsedDate) ? parsedDate : null;
+            DateTimeStyles.AssumeUniversal, out var parsedDate)
+            ? parsedDate
+            : null;
         var scopes = new List<string>();
-        if (assessment.TryGetProperty("scopes", out var scopesElement) && scopesElement.ValueKind == JsonValueKind.Array)
+        if (assessment.TryGetProperty("scopes", out var scopesElement) &&
+            scopesElement.ValueKind == JsonValueKind.Array)
         {
             foreach (var scope in scopesElement.EnumerateArray())
             {
@@ -269,6 +280,7 @@ public sealed class IucnRedListClient : IIucnRedListClient
         {
             yearPublished = parsedYear;
         }
+
         var url = GetString(root, "url");
         var locations = new List<IucnAssessmentLocation>();
         if (root.TryGetProperty("locations", out var locationsElement) &&
@@ -312,14 +324,17 @@ public sealed class IucnRedListClient : IIucnRedListClient
         return new IucnAssessmentRangeData(assessmentId, yearPublished, url, locations, faos);
     }
 
-    private static int? GetInt32(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed)
+    private static int? GetInt32(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
+               value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed)
             ? parsed
             : null;
+    }
 
-    private static bool? GetBoolean(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+    private static bool? GetBoolean(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
             ? value.ValueKind switch
             {
                 JsonValueKind.True => true,
@@ -327,19 +342,24 @@ public sealed class IucnRedListClient : IIucnRedListClient
                 _ => null
             }
             : null;
+    }
 
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
+    private static string? GetString(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+                                                         && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
-    private static string? GetStringOrNumber(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+    private static string? GetStringOrNumber(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
             ? value.ValueKind == JsonValueKind.String
                 ? value.GetString()
                 : value.ValueKind == JsonValueKind.Number
                     ? value.GetRawText()
                     : null
             : null;
+    }
 }

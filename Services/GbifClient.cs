@@ -20,10 +20,11 @@ public sealed class GbifClient
     [
         "HUMAN_OBSERVATION", "PRESERVED_SPECIMEN", "MATERIAL_SAMPLE", "OCCURRENCE"
     ];
+
     private static readonly string[] IntroducedMeans = ["INTRODUCED", "INVASIVE", "NATURALISED", "MANAGED"];
+    private readonly int _cacheHours;
     private readonly HttpClient _httpClient;
     private readonly IMemoryCache _memoryCache;
-    private readonly int _cacheHours;
 
     public GbifClient(HttpClient httpClient, IMemoryCache memoryCache, IOptions<RangeSettings> settings)
     {
@@ -111,8 +112,8 @@ public sealed class GbifClient
         usageKey = 0;
         if (root.ValueKind != JsonValueKind.Object || !StringEquals(root, "matchType", "EXACT") ||
             !TryGetString(root, "status", out var status) ||
-            !status.Equals("ACCEPTED", StringComparison.OrdinalIgnoreCase) &&
-            !status.Equals("SYNONYM", StringComparison.OrdinalIgnoreCase))
+            (!status.Equals("ACCEPTED", StringComparison.OrdinalIgnoreCase) &&
+             !status.Equals("SYNONYM", StringComparison.OrdinalIgnoreCase)))
         {
             return false;
         }
@@ -225,8 +226,11 @@ public sealed class GbifClient
     }
 
 
-    private static bool StringEquals(JsonElement element, string property, string expected) =>
-        TryGetString(element, property, out var value) && value.Equals(expected, StringComparison.OrdinalIgnoreCase);
+    private static bool StringEquals(JsonElement element, string property, string expected)
+    {
+        return TryGetString(element, property, out var value) &&
+               value.Equals(expected, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool TryGetString(JsonElement element, string property, out string value)
     {
@@ -241,11 +245,13 @@ public sealed class GbifClient
         return value.Length > 0;
     }
 
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.String
+    private static string? GetString(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
+               value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
     private void Cache(string key, GbifRangeLookupResult value)
     {

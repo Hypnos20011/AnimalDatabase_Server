@@ -1,17 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 using AnimalDatabase.Api.Security;
-using Microsoft.AspNetCore.Http;
 
 namespace AnimalDatabase.Api.Models;
 
 public class CreateAnimalRequest : IValidatableObject
 {
     public const int MaxImagesPerAnimal = 10;
-    private string? _iucnStatus;
-    private string? _dangerLevel;
     private string? _activityPattern;
-    private string? _skittishness;
+    private string? _dangerLevel;
+    private string? _iucnStatus;
     private string? _rangeKind;
+    private string? _skittishness;
 
     [Required] [MaxLength(120)] public string CommonName { get; set; } = string.Empty;
 
@@ -124,7 +123,8 @@ public class CreateAnimalRequest : IValidatableObject
         }
 
         var isTester = validationContext.GetService(typeof(IHttpContextAccessor)) is IHttpContextAccessor accessor
-                       && accessor.HttpContext?.Items.TryGetValue(RequireRoleAttribute.RoleItemKey, out var role) == true
+                       && accessor.HttpContext?.Items.TryGetValue(RequireRoleAttribute.RoleItemKey, out var role) ==
+                       true
                        && role is Role.Tester;
 
         if (!isTester)
@@ -250,7 +250,6 @@ public class CreateAnimalRequest : IValidatableObject
                         [nameof(RangeAreas)]);
                 }
             }
-
         }
 
         if (UnknownFacts is null)
@@ -287,7 +286,7 @@ public class CreateAnimalRequest : IValidatableObject
                     "height" => (HeightMmMin, HeightMmMax),
                     "weight" => (WeightGramsMin, WeightGramsMax),
                     "lifespan" => (LifespanMonthsMin, LifespanMonthsMax),
-                    _ => ((decimal?)null, (decimal?)null)
+                    _ => (null, null)
                 };
                 if (range.Item1 is not null || range.Item2 is not null)
                 {

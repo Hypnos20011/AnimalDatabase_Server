@@ -8,19 +8,28 @@ public static class RangeKindCatalog
 
     public static IReadOnlyList<string> Allowed { get; } = Array.AsReadOnly(new[] { FoundIn, EndemicTo });
 
-    public static bool IsAllowed(string? rangeKind) => Allowed.Contains(rangeKind, StringComparer.Ordinal);
-
-    public static string? ToStorage(string? rangeKind) => rangeKind switch
+    public static bool IsAllowed(string? rangeKind)
     {
-        FoundIn or "found_in" => "found_in",
-        EndemicTo or "endemic_to" => "endemic_to",
-        _ => null
-    };
+        return Allowed.Contains(rangeKind, StringComparer.Ordinal);
+    }
 
-    public static string? ToJson(string? rangeKind) => rangeKind switch
+    public static string? ToStorage(string? rangeKind)
     {
-        FoundIn or "found_in" => FoundIn,
-        EndemicTo or "endemic_to" => EndemicTo,
-        _ => null
-    };
+        return rangeKind switch
+        {
+            FoundIn or "found_in" => "found_in",
+            EndemicTo or "endemic_to" => "endemic_to",
+            _ => null
+        };
+    }
+
+    public static string? ToJson(string? rangeKind)
+    {
+        return rangeKind switch
+        {
+            FoundIn or "found_in" => FoundIn,
+            EndemicTo or "endemic_to" => EndemicTo,
+            _ => null
+        };
+    }
 }

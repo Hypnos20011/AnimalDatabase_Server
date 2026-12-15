@@ -10,7 +10,9 @@ public enum AnimalCreateStatus
 
 public sealed record ScientificNameDuplicate(int Id, string? CommonName, string ScientificName, string Status);
 
-public sealed record AnimalCreateResult(AnimalCreateStatus Status, Animal? Animal,
+public sealed record AnimalCreateResult(
+    AnimalCreateStatus Status,
+    Animal? Animal,
     ScientificNameDuplicate? Duplicate = null);
 
 public enum AnimalWriteStatus
@@ -22,7 +24,9 @@ public enum AnimalWriteStatus
     Updated
 }
 
-public sealed record AnimalWriteResult(AnimalWriteStatus Status, Animal? Animal,
+public sealed record AnimalWriteResult(
+    AnimalWriteStatus Status,
+    Animal? Animal,
     ScientificNameDuplicate? Duplicate = null);
 
 public enum AnimalDeleteStatus

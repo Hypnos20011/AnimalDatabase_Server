@@ -13,10 +13,10 @@ namespace AnimalDatabase.Api.Controllers;
 public class WikipediaController : ControllerBase
 {
     private readonly EolClient _eol;
-    private readonly IIucnStatusService _iucnStatusService;
-    private readonly IRangeSuggestionService _rangeSuggestionService;
     private readonly WikipediaImporter _importer;
+    private readonly IIucnStatusService _iucnStatusService;
     private readonly ILogger<WikipediaController> _logger;
+    private readonly IRangeSuggestionService _rangeSuggestionService;
     private readonly ITraitDatasetStore _traitDatasetStore;
 
     public WikipediaController(WikipediaImporter importer, ITraitDatasetStore traitDatasetStore, EolClient eol,
@@ -92,7 +92,6 @@ public class WikipediaController : ControllerBase
                         TrustedDatasetMerger.AddEolSources(result, existingSourceFacts);
                     }
                 }
-
             }
 
             if (_iucnStatusService.TokenConfigured)
@@ -156,5 +155,4 @@ public class WikipediaController : ControllerBase
             return StatusCode(StatusCodes.Status504GatewayTimeout, "Wikipedia took too long to answer.");
         }
     }
-
 }

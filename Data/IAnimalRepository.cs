@@ -15,10 +15,12 @@ public interface IAnimalRepository
 
     Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer);
     Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId);
+
     Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
         Role? viewer, int? excludedAnimalId = null);
 
-    Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images, Role submitter);
+    Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+        Role submitter);
 
     Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
         Role editor);

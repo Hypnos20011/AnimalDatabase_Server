@@ -4,7 +4,8 @@ public static class SentenceCounter
 {
     private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase)
     {
-        "e.g.", "i.e.", "approx.", "ca.", "c.", "sp.", "spp.", "subsp.", "var.", "cf.", "vs.", "St.", "Dr.", "no.", "Mt."
+        "e.g.", "i.e.", "approx.", "ca.", "c.", "sp.", "spp.", "subsp.", "var.", "cf.", "vs.", "St.", "Dr.", "no.",
+        "Mt."
     };
 
     public static int Count(string? text)
@@ -19,7 +20,7 @@ public static class SentenceCounter
         {
             var character = text[index];
             if (character is not ('.' or '!' or '?') ||
-                index + 1 < text.Length && !char.IsWhiteSpace(text[index + 1]))
+                (index + 1 < text.Length && !char.IsWhiteSpace(text[index + 1])))
             {
                 continue;
             }
@@ -85,8 +86,10 @@ public static class SentenceCounter
         return next == text.Length || char.IsWhiteSpace(text[next]);
     }
 
-    private static bool IsDecimalPoint(string text, int index) =>
-        index > 0 && index + 1 < text.Length && char.IsDigit(text[index - 1]) && char.IsDigit(text[index + 1]);
+    private static bool IsDecimalPoint(string text, int index)
+    {
+        return index > 0 && index + 1 < text.Length && char.IsDigit(text[index - 1]) && char.IsDigit(text[index + 1]);
+    }
 
     private static bool IsAbbreviation(string text, int index)
     {

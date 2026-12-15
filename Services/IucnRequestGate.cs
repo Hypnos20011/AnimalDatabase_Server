@@ -5,9 +5,9 @@ namespace AnimalDatabase.Api.Services;
 public sealed class IucnRequestGate
 {
     private readonly IIucnDelay _delay;
-    private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _minimumSpacing;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
+    private readonly TimeProvider _timeProvider;
     private DateTimeOffset? _lastRequestAt;
 
     public IucnRequestGate(IOptions<IucnSettings> settings, IIucnDelay delay, TimeProvider timeProvider)

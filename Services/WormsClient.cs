@@ -10,9 +10,9 @@ public sealed record WormsLookupResult(bool Found, IReadOnlyList<WormsDistributi
 
 public sealed class WormsClient
 {
+    private readonly int _cacheHours;
     private readonly HttpClient _httpClient;
     private readonly IMemoryCache _memoryCache;
-    private readonly int _cacheHours;
 
     public WormsClient(HttpClient httpClient, IMemoryCache memoryCache, IOptions<RangeSettings> settings)
     {
@@ -92,8 +92,8 @@ public sealed class WormsClient
 
             var status = GetString(record, "status");
             var accepted = string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase) ||
-                           record.TryGetProperty("isAccepted", out var acceptedElement) &&
-                           acceptedElement.ValueKind == JsonValueKind.True;
+                           (record.TryGetProperty("isAccepted", out var acceptedElement) &&
+                            acceptedElement.ValueKind == JsonValueKind.True);
             if (!accepted)
             {
                 continue;
@@ -109,11 +109,13 @@ public sealed class WormsClient
         return null;
     }
 
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
-        value.ValueKind == JsonValueKind.String
+    private static string? GetString(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) &&
+               value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
     private void Cache(string key, WormsLookupResult value)
     {

@@ -37,5 +37,7 @@ public enum HabitatTypeAppendStatus
     Conflict
 }
 
-public sealed record HabitatTypeAppendResult(HabitatTypeAppendStatus Status, IReadOnlyList<string> HabitatTypes,
+public sealed record HabitatTypeAppendResult(
+    HabitatTypeAppendStatus Status,
+    IReadOnlyList<string> HabitatTypes,
     string? Message = null);

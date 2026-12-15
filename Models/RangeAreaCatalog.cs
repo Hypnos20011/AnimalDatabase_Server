@@ -23,6 +23,8 @@ public static class RangeAreaCatalog
         new RangeAreaOption("southern ocean", "Southern Ocean", "ocean")
     });
 
-    public static bool IsAllowed(string? id) =>
-        id is not null && Areas.Any(area => area.Id.Equals(id, StringComparison.Ordinal));
+    public static bool IsAllowed(string? id)
+    {
+        return id is not null && Areas.Any(area => area.Id.Equals(id, StringComparison.Ordinal));
+    }
 }

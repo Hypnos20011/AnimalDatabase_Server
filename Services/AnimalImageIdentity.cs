@@ -40,14 +40,20 @@ public static class AnimalImageIdentity
         return keys;
     }
 
-    public static bool SamePhoto(string leftUrl, string? leftOpenverseId, string rightUrl, string? rightOpenverseId) =>
-        Keys(leftUrl, leftOpenverseId).Overlaps(Keys(rightUrl, rightOpenverseId));
+    public static bool SamePhoto(string leftUrl, string? leftOpenverseId, string rightUrl, string? rightOpenverseId)
+    {
+        return Keys(leftUrl, leftOpenverseId).Overlaps(Keys(rightUrl, rightOpenverseId));
+    }
 
-    public static bool Matches(string? left, string? right) =>
-        left is not null && right is not null && MatchesImageUrls(left, right);
+    public static bool Matches(string? left, string? right)
+    {
+        return left is not null && right is not null && MatchesImageUrls(left, right);
+    }
 
-    public static bool IsNew(string url, IEnumerable<string> existingUrls) =>
-        IsOpenverseReference(url) || !existingUrls.Any(existingUrl => Matches(url, existingUrl));
+    public static bool IsNew(string url, IEnumerable<string> existingUrls)
+    {
+        return IsOpenverseReference(url) || !existingUrls.Any(existingUrl => Matches(url, existingUrl));
+    }
 
     public static string Normalize(string url)
     {
@@ -73,10 +79,12 @@ public static class AnimalImageIdentity
         return WikimediaUrl.Normalize(cleaned);
     }
 
-    private static bool IsOpenverseReference(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri)
-        && (uri.Host.Equals("openverse.org", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith(".openverse.org", StringComparison.OrdinalIgnoreCase));
+    private static bool IsOpenverseReference(string url)
+    {
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+               && (uri.Host.Equals("openverse.org", StringComparison.OrdinalIgnoreCase)
+                   || uri.Host.EndsWith(".openverse.org", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static bool MatchesImageUrls(string left, string right)
     {
@@ -85,7 +93,7 @@ public static class AnimalImageIdentity
         if (leftIsINaturalist || rightIsINaturalist)
         {
             return leftIsINaturalist && rightIsINaturalist
-                   && leftPhotoId.Equals(rightPhotoId, StringComparison.Ordinal);
+                                     && leftPhotoId.Equals(rightPhotoId, StringComparison.Ordinal);
         }
 
         return Normalize(left).Equals(Normalize(right), StringComparison.Ordinal);

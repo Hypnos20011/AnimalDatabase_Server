@@ -5,10 +5,8 @@ namespace AnimalDatabase.Api.Services;
 
 public static class HabitatTypeMapper
 {
-    private sealed record HabitatKeyword(string HabitatType, string Pattern);
-
     private static readonly RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-                                                   | RegexOptions.Compiled;
+                                                                           | RegexOptions.Compiled;
 
     private static readonly HabitatKeyword[] Keywords =
     [
@@ -24,10 +22,12 @@ public static class HabitatTypeMapper
         new("deep sea", @"\bdeep[\s-]sea\b|\babyss(?:al)?\b|\bbathyal\b|\bdeep[\s-]waters?\b"),
         new("underground", @"\bunderground\b|\bsubterranean\b"),
         new("coral reef", @"\bcoral[\s-]+reefs?\b|\breefs?\b"),
-        new("coast", @"\btide[\s-]pools?\b|\brocky[\s-]+shores?\b|\bcliffs?\b|\bbeaches?\b|\bshores?\b|\bcoasts?\b|\bcoastal\b"),
+        new("coast",
+            @"\btide[\s-]pools?\b|\brocky[\s-]+shores?\b|\bcliffs?\b|\bbeaches?\b|\bshores?\b|\bcoasts?\b|\bcoastal\b"),
         new("mangroves", @"\bmangroves?\b"),
         new("caves", @"\bcaves?\b"),
-        new("islands", @"\bisland[\s-]+(?:habitats?|ecosystems?|forests?|woodlands?|wetlands?|scrublands?|shrublands?|shores?|coasts?|mangroves?|caves?|reefs?)\b|\b(?:inhabits?|inhabiting)\s+(?:the\s+)?islands?\b|\b(?:lives?|living|dwells?|occurs?|found|native)\s+(?:on|among|across)\s+(?:the\s+)?islands?\b"),
+        new("islands",
+            @"\bisland[\s-]+(?:habitats?|ecosystems?|forests?|woodlands?|wetlands?|scrublands?|shrublands?|shores?|coasts?|mangroves?|caves?|reefs?)\b|\b(?:inhabits?|inhabiting)\s+(?:the\s+)?islands?\b|\b(?:lives?|living|dwells?|occurs?|found|native)\s+(?:on|among|across)\s+(?:the\s+)?islands?\b"),
         new("scrubland", @"\bscrublands?\b|\bscrub\b|\bshrubs?\b|\bshrublands?\b|\bheaths?\b|\bheathlands?\b"),
         new("tundra", @"\btundras?\b"),
         new("urban", @"\bcit(?:y|ies)\b|\burban\b|\bgardens?\b")
@@ -58,4 +58,6 @@ public static class HabitatTypeMapper
             .Take(HabitatTypeCatalog.MaxPerAnimal)
             .ToList();
     }
+
+    private sealed record HabitatKeyword(string HabitatType, string Pattern);
 }

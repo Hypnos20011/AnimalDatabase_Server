@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AnimalDatabase.Api.Models;
 
 public class WikipediaImportResult
@@ -18,10 +20,11 @@ public class WikipediaImportResult
     public int? IucnTaxonId { get; set; }
     public string? IucnStatusSource { get; set; }
     public int? IucnAssessmentYear { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public int? IucnAssessmentId { get; set; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string? IucnRedListVersion { get; set; }
+
+    [JsonIgnore] public int? IucnAssessmentId { get; set; }
+
+    [JsonIgnore] public string? IucnRedListVersion { get; set; }
+
     public string? Habitat { get; set; }
     public List<string> SuggestedHabitatTypes { get; set; } = new();
     public string? RangeRegion { get; set; }

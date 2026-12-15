@@ -12,8 +12,8 @@ public sealed record IucnScientificName(string GenusName, string SpeciesName, st
 
         var parts = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length is < 2 or > 3 || parts.Any(part => part.Any(char.IsDigit)
-                                                             || part.Contains('×')
-                                                             || part.Equals("sp.", StringComparison.OrdinalIgnoreCase)))
+                                                            || part.Contains('×')
+                                                            || part.Equals("sp.", StringComparison.OrdinalIgnoreCase)))
         {
             return false;
         }

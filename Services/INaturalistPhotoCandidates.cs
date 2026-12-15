@@ -17,13 +17,13 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
     private readonly INaturalistApiClient _client;
     private readonly IAnimalRepository _repository;
 
-    public string Source => "inaturalist";
-
     public INaturalistPhotoCandidates(INaturalistApiClient client, IAnimalRepository repository)
     {
         _client = client;
         _repository = repository;
     }
+
+    public string Source => "inaturalist";
 
     public async Task<CommonsPhotoCandidatesResponse> GetAsync(string scientificName, string? cursor, int? animalId,
         Role? viewer, CancellationToken cancellationToken = default)
@@ -108,10 +108,11 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
                 var attribution = INaturalistPhotoMetadata.PhotographerAttribution(
                     GetString(photo, "attribution"));
                 if (attribution is null && observation.TryGetProperty("user", out var user)
-                    && user.ValueKind == JsonValueKind.Object)
+                                        && user.ValueKind == JsonValueKind.Object)
                 {
                     attribution = GetString(user, "name") ?? GetString(user, "login");
                 }
+
                 var width = GetInt(photo, "original_dimensions", "width");
                 var height = GetInt(photo, "original_dimensions", "height");
                 var licenseId = LicenseCatalog.Pickable.FirstOrDefault(entry =>
@@ -187,12 +188,14 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
         return normalized.Length >= 3 && ScientificNamePattern.IsMatch(normalized);
     }
 
-    private static string? GetString(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.String
+    private static string? GetString(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    }
 
     private static string ObservationTitle(JsonElement observation, string observationId)
     {
@@ -229,20 +232,26 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
         };
     }
 
-    private static int GetInt(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt32(out var number)
+    private static int GetInt(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.Number
+               && value.TryGetInt32(out var number)
             ? number
             : 0;
+    }
 
-    private static int GetInt(JsonElement element, string parentProperty, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(parentProperty, out var parent)
+    private static int GetInt(JsonElement element, string parentProperty, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(parentProperty, out var parent)
             ? GetInt(parent, property)
             : 0;
+    }
 
-    private static ImageCreditLookupException UpstreamFailure() =>
-        new(StatusCodes.Status502BadGateway, UpstreamUnavailableMessage);
+    private static ImageCreditLookupException UpstreamFailure()
+    {
+        return new ImageCreditLookupException(StatusCodes.Status502BadGateway, UpstreamUnavailableMessage);
+    }
 }

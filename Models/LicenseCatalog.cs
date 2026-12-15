@@ -36,10 +36,14 @@ public static class LicenseCatalog
         new LicenseCatalogEntry("cc-by-nc-2.5", "CC BY-NC 2.5", "https://creativecommons.org/licenses/by-nc/2.5/"),
         new LicenseCatalogEntry("cc-by-nc-3.0", "CC BY-NC 3.0", "https://creativecommons.org/licenses/by-nc/3.0/"),
         new LicenseCatalogEntry("cc-by-nc-4.0", "CC BY-NC 4.0", "https://creativecommons.org/licenses/by-nc/4.0/"),
-        new LicenseCatalogEntry("cc-by-nc-sa-2.0", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/"),
-        new LicenseCatalogEntry("cc-by-nc-sa-2.5", "CC BY-NC-SA 2.5", "https://creativecommons.org/licenses/by-nc-sa/2.5/"),
-        new LicenseCatalogEntry("cc-by-nc-sa-3.0", "CC BY-NC-SA 3.0", "https://creativecommons.org/licenses/by-nc-sa/3.0/"),
-        new LicenseCatalogEntry("cc-by-nc-sa-4.0", "CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/")
+        new LicenseCatalogEntry("cc-by-nc-sa-2.0", "CC BY-NC-SA 2.0",
+            "https://creativecommons.org/licenses/by-nc-sa/2.0/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-2.5", "CC BY-NC-SA 2.5",
+            "https://creativecommons.org/licenses/by-nc-sa/2.5/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-3.0", "CC BY-NC-SA 3.0",
+            "https://creativecommons.org/licenses/by-nc-sa/3.0/"),
+        new LicenseCatalogEntry("cc-by-nc-sa-4.0", "CC BY-NC-SA 4.0",
+            "https://creativecommons.org/licenses/by-nc-sa/4.0/")
     });
 
     public static LicenseClassificationResult Classify(string? name, string? url = null)
@@ -51,9 +55,11 @@ public static class LicenseCatalog
         }
 
         if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            && uri.Scheme is "http" or "https"
-            && (uri.Host.Equals("creativecommons.org", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.Equals("www.creativecommons.org", StringComparison.OrdinalIgnoreCase)))
+                                            && uri.Scheme is "http" or "https"
+                                            && (uri.Host.Equals("creativecommons.org",
+                                                    StringComparison.OrdinalIgnoreCase)
+                                                || uri.Host.Equals("www.creativecommons.org",
+                                                    StringComparison.OrdinalIgnoreCase)))
         {
             var urlClassification = ClassifyCreativeCommonsUrl(uri);
             if (urlClassification is not null)
@@ -69,15 +75,15 @@ public static class LicenseCatalog
     {
         var path = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (path.Length == 3 && path[0].Equals("publicdomain", StringComparison.OrdinalIgnoreCase)
-            && path[1].Equals("zero", StringComparison.OrdinalIgnoreCase)
-            && Regex.IsMatch(path[2], @"^\d+\.\d+$", RegexOptions.CultureInvariant))
+                             && path[1].Equals("zero", StringComparison.OrdinalIgnoreCase)
+                             && Regex.IsMatch(path[2], @"^\d+\.\d+$", RegexOptions.CultureInvariant))
         {
             return Allowed(Pickable[0]);
         }
 
         if (path.Length == 3 && path[0].Equals("publicdomain", StringComparison.OrdinalIgnoreCase)
-            && path[1].Equals("mark", StringComparison.OrdinalIgnoreCase)
-            && path[2] == "1.0")
+                             && path[1].Equals("mark", StringComparison.OrdinalIgnoreCase)
+                             && path[2] == "1.0")
         {
             return Allowed(Pickable[1]);
         }
@@ -96,7 +102,7 @@ public static class LicenseCatalog
         }
 
         if (!Regex.IsMatch(version, @"^\d+\.\d+$", RegexOptions.CultureInvariant)
-            || port is not null && !Regex.IsMatch(port, "^[a-z]{2}$", RegexOptions.CultureInvariant))
+            || (port is not null && !Regex.IsMatch(port, "^[a-z]{2}$", RegexOptions.CultureInvariant)))
         {
             return Rejected(LicenseRejectionReason.NotListed);
         }
@@ -179,9 +185,13 @@ public static class LicenseCatalog
         return Rejected(LicenseRejectionReason.Unknown);
     }
 
-    private static LicenseClassificationResult Allowed(LicenseCatalogEntry entry) =>
-        new(true, entry.Name, entry.Url, null);
+    private static LicenseClassificationResult Allowed(LicenseCatalogEntry entry)
+    {
+        return new LicenseClassificationResult(true, entry.Name, entry.Url, null);
+    }
 
-    private static LicenseClassificationResult Rejected(LicenseRejectionReason reason) =>
-        new(false, null, null, reason);
+    private static LicenseClassificationResult Rejected(LicenseRejectionReason reason)
+    {
+        return new LicenseClassificationResult(false, null, null, reason);
+    }
 }

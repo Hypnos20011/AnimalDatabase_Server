@@ -108,7 +108,8 @@ public static class INaturalistPhotoMetadata
 
         var attribution = Regex.Replace(value, @"\s+", " ").Trim();
         var noRightsMatch = Regex.Match(attribution,
-            @"^no rights reserved,\s*uploaded by\s+(?<creator>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            @"^no rights reserved,\s*uploaded by\s+(?<creator>.+)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (noRightsMatch.Success)
         {
             return noRightsMatch.Groups["creator"].Value.Trim();
@@ -121,8 +122,10 @@ public static class INaturalistPhotoMetadata
         return attribution.Length == 0 ? null : attribution;
     }
 
-    public static string ObservationPageUrl(string observationId) =>
-        $"https://www.inaturalist.org/observations/{observationId}";
+    public static string ObservationPageUrl(string observationId)
+    {
+        return $"https://www.inaturalist.org/observations/{observationId}";
+    }
 
     private static bool TryGetPhotoUri(string? value, out Uri uri)
     {
@@ -132,7 +135,8 @@ public static class INaturalistPhotoMetadata
             || !candidate.IsDefaultPort
             || !string.IsNullOrEmpty(candidate.UserInfo)
             || !(candidate.Host.Equals("static.inaturalist.org", StringComparison.OrdinalIgnoreCase)
-                 || candidate.Host.Equals("inaturalist-open-data.s3.amazonaws.com", StringComparison.OrdinalIgnoreCase)))
+                 || candidate.Host.Equals("inaturalist-open-data.s3.amazonaws.com",
+                     StringComparison.OrdinalIgnoreCase)))
         {
             return false;
         }

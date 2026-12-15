@@ -1,3 +1,5 @@
+using System.Threading.Channels;
+
 namespace AnimalDatabase.Api.Services;
 
 public interface IIucnRefreshQueue
@@ -7,8 +9,8 @@ public interface IIucnRefreshQueue
 
 public sealed class IucnRefreshQueue : IIucnRefreshQueue
 {
-    private readonly System.Threading.Channels.Channel<int> _channel =
-        System.Threading.Channels.Channel.CreateUnbounded<int>(new System.Threading.Channels.UnboundedChannelOptions
+    private readonly Channel<int> _channel =
+        Channel.CreateUnbounded<int>(new UnboundedChannelOptions
         {
             SingleReader = true,
             SingleWriter = false
@@ -19,6 +21,8 @@ public sealed class IucnRefreshQueue : IIucnRefreshQueue
         _channel.Writer.TryWrite(animalId);
     }
 
-    public IAsyncEnumerable<int> ReadAllAsync(CancellationToken cancellationToken) =>
-        _channel.Reader.ReadAllAsync(cancellationToken);
+    public IAsyncEnumerable<int> ReadAllAsync(CancellationToken cancellationToken)
+    {
+        return _channel.Reader.ReadAllAsync(cancellationToken);
+    }
 }

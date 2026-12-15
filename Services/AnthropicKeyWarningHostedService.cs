@@ -4,8 +4,8 @@ namespace AnimalDatabase.Api.Services;
 
 public sealed class AnthropicKeyWarningHostedService : IHostedService
 {
-    private readonly AnthropicSettings _settings;
     private readonly ILogger<AnthropicKeyWarningHostedService> _logger;
+    private readonly AnthropicSettings _settings;
 
     public AnthropicKeyWarningHostedService(IOptions<AnthropicSettings> settings,
         ILogger<AnthropicKeyWarningHostedService> logger)
@@ -24,5 +24,8 @@ public sealed class AnthropicKeyWarningHostedService : IHostedService
         return Task.CompletedTask;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
 }

@@ -7,6 +7,8 @@ public interface IIucnDelay
 
 public sealed class IucnDelay : IIucnDelay
 {
-    public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken) =>
-        Task.Delay(delay, cancellationToken);
+    public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        return Task.Delay(delay, cancellationToken);
+    }
 }

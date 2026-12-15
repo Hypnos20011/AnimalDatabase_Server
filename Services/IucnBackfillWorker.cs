@@ -18,16 +18,18 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
 {
     private const int MaximumDetails = 100;
     private readonly object _gate = new();
-    private readonly IIucnBackfillStore _store;
-    private readonly IIucnStatusService _statusService;
-    private readonly IucnSettings _settings;
     private readonly ILogger<IucnBackfillWorker> _logger;
+    private readonly IucnSettings _settings;
+
     private readonly Channel<bool> _starts = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.DropWrite,
         SingleReader = true,
         SingleWriter = false
     });
+
+    private readonly IIucnStatusService _statusService;
+    private readonly IIucnBackfillStore _store;
     private TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IucnBackfillStatus _status = new();
 
@@ -69,9 +71,6 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
         }
     }
 
-    internal Task WaitForCompletionAsync(CancellationToken cancellationToken) =>
-        _completion.Task.WaitAsync(cancellationToken);
-
     public Task<IucnBackfillStatus> GetStatusAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -79,6 +78,11 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
         {
             return Task.FromResult(CloneStatus(_status, TokenConfigured));
         }
+    }
+
+    internal Task WaitForCompletionAsync(CancellationToken cancellationToken)
+    {
+        return _completion.Task.WaitAsync(cancellationToken);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -281,51 +285,57 @@ public sealed class IucnBackfillWorker : BackgroundService, IIucnBackfill
         }
     }
 
-    private static IucnBackfillStatus CloneStatus(IucnBackfillStatus status, bool tokenConfigured) => new()
+    private static IucnBackfillStatus CloneStatus(IucnBackfillStatus status, bool tokenConfigured)
     {
-        Status = status.Status,
-        TokenConfigured = tokenConfigured,
-        Force = status.Force,
-        Total = status.Total,
-        Examined = status.Examined,
-        Remaining = status.Remaining,
-        Updated = status.Updated,
-        StatusChanged = status.StatusChanged,
-        ResolvedTaxonIds = status.ResolvedTaxonIds,
-        NoTaxonId = status.NoTaxonId,
-        NotEvaluatedSkipped = status.NotEvaluatedSkipped,
-        NotAssessed = status.NotAssessed,
-        Unmapped = status.Unmapped,
-        Failed = status.Failed,
-        StopReason = status.StopReason,
-        ChangesTruncated = status.ChangesTruncated,
-        UnmatchedTruncated = status.UnmatchedTruncated,
-        NotEvaluatedSkippedTruncated = status.NotEvaluatedSkippedTruncated,
-        ProblemsTruncated = status.ProblemsTruncated,
-        Changes = status.Changes.Select(change => new IucnBackfillChange
+        return new IucnBackfillStatus
         {
-            AnimalId = change.AnimalId,
-            ScientificName = change.ScientificName,
-            From = change.From,
-            To = change.To,
-            AssessmentYear = change.AssessmentYear
-        }).ToList(),
-        Unmatched = status.Unmatched.Select(CloneProblem).ToList(),
-        NotEvaluatedSkippedAnimals = status.NotEvaluatedSkippedAnimals.Select(CloneProblem).ToList(),
-        Problems = status.Problems.Select(problem => new IucnBackfillProblem
+            Status = status.Status,
+            TokenConfigured = tokenConfigured,
+            Force = status.Force,
+            Total = status.Total,
+            Examined = status.Examined,
+            Remaining = status.Remaining,
+            Updated = status.Updated,
+            StatusChanged = status.StatusChanged,
+            ResolvedTaxonIds = status.ResolvedTaxonIds,
+            NoTaxonId = status.NoTaxonId,
+            NotEvaluatedSkipped = status.NotEvaluatedSkipped,
+            NotAssessed = status.NotAssessed,
+            Unmapped = status.Unmapped,
+            Failed = status.Failed,
+            StopReason = status.StopReason,
+            ChangesTruncated = status.ChangesTruncated,
+            UnmatchedTruncated = status.UnmatchedTruncated,
+            NotEvaluatedSkippedTruncated = status.NotEvaluatedSkippedTruncated,
+            ProblemsTruncated = status.ProblemsTruncated,
+            Changes = status.Changes.Select(change => new IucnBackfillChange
+            {
+                AnimalId = change.AnimalId,
+                ScientificName = change.ScientificName,
+                From = change.From,
+                To = change.To,
+                AssessmentYear = change.AssessmentYear
+            }).ToList(),
+            Unmatched = status.Unmatched.Select(CloneProblem).ToList(),
+            NotEvaluatedSkippedAnimals = status.NotEvaluatedSkippedAnimals.Select(CloneProblem).ToList(),
+            Problems = status.Problems.Select(problem => new IucnBackfillProblem
+            {
+                AnimalId = problem.AnimalId,
+                ScientificName = problem.ScientificName,
+                Reason = problem.Reason,
+                CategoryCode = problem.CategoryCode
+            }).ToList()
+        };
+    }
+
+    private static IucnBackfillProblem CloneProblem(IucnBackfillProblem problem)
+    {
+        return new IucnBackfillProblem
         {
             AnimalId = problem.AnimalId,
             ScientificName = problem.ScientificName,
             Reason = problem.Reason,
             CategoryCode = problem.CategoryCode
-        }).ToList()
-    };
-
-    private static IucnBackfillProblem CloneProblem(IucnBackfillProblem problem) => new()
-    {
-        AnimalId = problem.AnimalId,
-        ScientificName = problem.ScientificName,
-        Reason = problem.Reason,
-        CategoryCode = problem.CategoryCode
-    };
+        };
+    }
 }

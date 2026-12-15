@@ -2,9 +2,9 @@ namespace AnimalDatabase.Api.Services;
 
 public sealed class IucnRefreshWorker : BackgroundService
 {
+    private readonly ILogger<IucnRefreshWorker> _logger;
     private readonly IucnRefreshQueue _queue;
     private readonly IIucnStatusService _statusService;
-    private readonly ILogger<IucnRefreshWorker> _logger;
 
     public IucnRefreshWorker(IucnRefreshQueue queue, IIucnStatusService statusService,
         ILogger<IucnRefreshWorker> logger)

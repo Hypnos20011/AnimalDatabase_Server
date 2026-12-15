@@ -9,14 +9,14 @@ namespace AnimalDatabase.Api.Services;
 public sealed class IucnStatusService : IIucnStatusService
 {
     private static readonly TimeSpan VersionFailureRetry = TimeSpan.FromMinutes(10);
-    private readonly IIucnBackfillStore _store;
-    private readonly IIucnRedListClient _client;
     private readonly IucnUnauthorizedBreaker _breaker;
-    private readonly IucnSettings _settings;
+    private readonly IIucnRedListClient _client;
+    private readonly ConcurrentDictionary<string, byte> _loggedUnmappedCodes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger<IucnStatusService> _logger;
+    private readonly IucnSettings _settings;
+    private readonly IIucnBackfillStore _store;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _versionLock = new(1, 1);
-    private readonly ConcurrentDictionary<string, byte> _loggedUnmappedCodes = new(StringComparer.OrdinalIgnoreCase);
     private string? _cachedVersion;
     private IucnApiOutcome? _lastVersionFailure;
     private DateTimeOffset _versionRefreshAt;
@@ -111,7 +111,9 @@ public sealed class IucnStatusService : IIucnStatusService
                 var lookup = await _client.FindTaxonByScientificNameAsync(result.ScientificName!, budget.Token);
                 LogImportLookupFailure(lookup.Outcome);
                 taxon = lookup.Outcome == IucnApiOutcome.Found && IsExactAnimalMatch(lookup.Value,
-                    result.ScientificName!) ? lookup.Value : null;
+                    result.ScientificName!)
+                    ? lookup.Value
+                    : null;
             }
 
             if (taxon is null)
@@ -323,10 +325,12 @@ public sealed class IucnStatusService : IIucnStatusService
         };
     }
 
-    private static bool IsExactAnimalMatch(IucnTaxonData? taxon, string searchedName) =>
-        taxon?.SisId is > 0
-        && string.Equals(taxon.KingdomName, "ANIMALIA", StringComparison.OrdinalIgnoreCase)
-        && string.Equals(taxon.ScientificName, searchedName, StringComparison.OrdinalIgnoreCase);
+    private static bool IsExactAnimalMatch(IucnTaxonData? taxon, string searchedName)
+    {
+        return taxon?.SisId is > 0
+               && string.Equals(taxon.KingdomName, "ANIMALIA", StringComparison.OrdinalIgnoreCase)
+               && string.Equals(taxon.ScientificName, searchedName, StringComparison.OrdinalIgnoreCase);
+    }
 
     private void LogImportLookupFailure(IucnApiOutcome outcome)
     {
@@ -337,6 +341,10 @@ public sealed class IucnStatusService : IIucnStatusService
         }
     }
 
-    private static int? ParseYear(string? year) =>
-        int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedYear) ? parsedYear : null;
+    private static int? ParseYear(string? year)
+    {
+        return int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedYear)
+            ? parsedYear
+            : null;
+    }
 }

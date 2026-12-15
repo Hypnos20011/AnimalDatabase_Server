@@ -109,13 +109,18 @@ public static class AiTextDraftChecks
         return warnings;
     }
 
-    private static bool MatchesNameWord(string word, string nameWord) =>
-        word.Equals(nameWord, StringComparison.OrdinalIgnoreCase) ||
-        word.Equals(nameWord + "s", StringComparison.OrdinalIgnoreCase) ||
-        word.Equals(nameWord + "es", StringComparison.OrdinalIgnoreCase);
+    private static bool MatchesNameWord(string word, string nameWord)
+    {
+        return word.Equals(nameWord, StringComparison.OrdinalIgnoreCase) ||
+               word.Equals(nameWord + "s", StringComparison.OrdinalIgnoreCase) ||
+               word.Equals(nameWord + "es", StringComparison.OrdinalIgnoreCase);
+    }
 
-    private static string NormalizeWord(string word) =>
-        word.EndsWith("'s", StringComparison.OrdinalIgnoreCase) || word.EndsWith("’s", StringComparison.OrdinalIgnoreCase)
+    private static string NormalizeWord(string word)
+    {
+        return word.EndsWith("'s", StringComparison.OrdinalIgnoreCase) ||
+               word.EndsWith("’s", StringComparison.OrdinalIgnoreCase)
             ? word[..^2]
             : word;
+    }
 }

@@ -20,7 +20,7 @@ public static class EndemicRangeNormalizer
         var isFirstWord = true;
         foreach (var word in words)
         {
-            var parts = word.Split('-', StringSplitOptions.None);
+            var parts = word.Split('-');
             for (var index = 0; index < parts.Length; index++)
             {
                 parts[index] = NormalizePart(parts[index], isFirstWord);
@@ -33,13 +33,15 @@ public static class EndemicRangeNormalizer
         return string.Join(" ", normalizedWords);
     }
 
-    public static IReadOnlyList<string> NormalizeDistinctPlaces(IEnumerable<string> places) =>
-        places.Select(Normalize)
+    public static IReadOnlyList<string> NormalizeDistinctPlaces(IEnumerable<string> places)
+    {
+        return places.Select(Normalize)
             .Where(place => !string.IsNullOrEmpty(place))
             .Select(place => place!)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(place => place, StringComparer.Ordinal)
             .ToArray();
+    }
 
     private static string NormalizePart(string part, bool isFirstWord)
     {

@@ -13,11 +13,11 @@ public sealed class NaturalistApiClient : INaturalistApiClient
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project; iNaturalist photo picker)";
 
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
-    private readonly HttpClient _http;
     private readonly IMemoryCache _cache;
-    private readonly TimeProvider _timeProvider;
+    private readonly HttpClient _http;
     private readonly TimeSpan _minimumRequestInterval;
     private readonly SemaphoreSlim _requestGate = new(1, 1);
+    private readonly TimeProvider _timeProvider;
     private DateTimeOffset? _lastRequestAt;
 
     public NaturalistApiClient(HttpClient http, IMemoryCache cache, TimeProvider? timeProvider = null,
@@ -44,7 +44,7 @@ public sealed class NaturalistApiClient : INaturalistApiClient
         await _requestGate.WaitAsync(cancellationToken);
         try
         {
-            if (_cache.TryGetValue<string>(cacheKey, out cached) && cached is not null)
+            if (_cache.TryGetValue(cacheKey, out cached) && cached is not null)
             {
                 return cached;
             }
@@ -89,6 +89,9 @@ public sealed class NaturalistApiClient : INaturalistApiClient
         }
     }
 
-    private static ImageCreditLookupException UpstreamFailure() =>
-        new(StatusCodes.Status502BadGateway, "iNaturalist is busy right now. Try again in a minute.");
+    private static ImageCreditLookupException UpstreamFailure()
+    {
+        return new ImageCreditLookupException(StatusCodes.Status502BadGateway,
+            "iNaturalist is busy right now. Try again in a minute.");
+    }
 }

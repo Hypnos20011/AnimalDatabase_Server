@@ -18,8 +18,10 @@ public sealed class AdminIucnController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IucnBackfillStatus>> Get(CancellationToken cancellationToken) =>
-        Ok(await _backfill.GetStatusAsync(cancellationToken));
+    public async Task<ActionResult<IucnBackfillStatus>> Get(CancellationToken cancellationToken)
+    {
+        return Ok(await _backfill.GetStatusAsync(cancellationToken));
+    }
 
     [HttpPost]
     public async Task<ActionResult<IucnBackfillStatus>> Start([FromQuery] bool force,

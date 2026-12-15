@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.RateLimiting;
 using AnimalDatabase.Api.Security;
 using AnimalDatabase.Api.Services;

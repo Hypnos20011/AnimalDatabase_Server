@@ -10,8 +10,8 @@ public sealed class RangeDatasetStore : IRangeDatasetStore
     private const string MetadataCacheKey = "range-dataset-metadata";
     private static readonly TimeSpan MetadataCacheDuration = TimeSpan.FromMinutes(3);
     private readonly string _connectionString;
-    private readonly IMemoryCache _memoryCache;
     private readonly ILogger<RangeDatasetStore> _logger;
+    private readonly IMemoryCache _memoryCache;
 
     public RangeDatasetStore(IConfiguration configuration, IMemoryCache memoryCache,
         ILogger<RangeDatasetStore> logger)

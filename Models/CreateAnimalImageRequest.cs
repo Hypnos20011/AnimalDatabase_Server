@@ -26,7 +26,7 @@ public class CreateAnimalImageRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if ((FocusX is null) != (FocusY is null)
+        if (FocusX is null != FocusY is null
             || FocusX is < 0 or > 100
             || FocusY is < 0 or > 100)
         {

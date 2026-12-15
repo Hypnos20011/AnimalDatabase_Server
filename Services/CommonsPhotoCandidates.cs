@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -56,8 +57,10 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
 {
     public const string UpstreamUnavailableMessage = "Wikimedia Commons is busy right now. Try again in a minute.";
     public const string InvalidCursorMessage = "That page of photos is no longer valid. Search again.";
+
     private const string UserAgent =
         "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)";
+
     private const string WikidataSpeciesRank = "Q7432";
     private const int CandidateTarget = 12;
     private const int MaxUpstreamPages = 3;
@@ -66,18 +69,18 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
     private static readonly TimeSpan CandidatePageTtl = TimeSpan.FromMinutes(10);
     private static readonly byte[] CursorSigningKey = RandomNumberGenerator.GetBytes(32);
     private static readonly Regex ScientificNamePattern = new(@"^[\p{L} .×-]+$", RegexOptions.CultureInvariant);
+
     private static readonly Regex NameHintPattern = new(
         @"\b(distribution|range\s+map|locator|diagram|chart|logo|icon|flag|coat\s+of\s+arms|skull|footprint|tracks|scat|map\s+of|bhl\d+|page\s+\d+)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly JsonSerializerOptions CursorJsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly HttpClient _http;
-    private readonly IMemoryCache _cache;
-    private readonly IAnimalRepository _repository;
-    private readonly ILogger<CommonsPhotoCandidates> _logger;
-    private readonly TimeProvider _timeProvider;
-    private readonly SemaphoreSlim _requestGate = new(2, 2);
 
-    public string Source => "commons";
+    private static readonly JsonSerializerOptions CursorJsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly IMemoryCache _cache;
+    private readonly HttpClient _http;
+    private readonly ILogger<CommonsPhotoCandidates> _logger;
+    private readonly IAnimalRepository _repository;
+    private readonly SemaphoreSlim _requestGate = new(2, 2);
+    private readonly TimeProvider _timeProvider;
 
     public CommonsPhotoCandidates(HttpClient http, IMemoryCache cache, IAnimalRepository repository,
         ILogger<CommonsPhotoCandidates> logger, TimeProvider? timeProvider = null)
@@ -92,6 +95,8 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
             _http.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         }
     }
+
+    public string Source => "commons";
 
     public async Task<CommonsPhotoCandidatesResponse> GetAsync(string scientificName, string? cursor, int? animalId,
         Role? viewer, CancellationToken cancellationToken = default)
@@ -121,7 +126,8 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
                 return NotFoundResponse();
             }
 
-            if (cursorState is not null && !string.Equals(cursorState.CategoryHash, Hash(category.Category!.ToLowerInvariant()),
+            if (cursorState is not null && !string.Equals(cursorState.CategoryHash,
+                    Hash(category.Category!.ToLowerInvariant()),
                     StringComparison.Ordinal))
             {
                 throw new ImageCreditLookupException(StatusCodes.Status400BadRequest, InvalidCursorMessage);
@@ -222,7 +228,8 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
     {
         var escapedName = scientificName.Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("\"", "\\\"", StringComparison.Ordinal);
-        var sparql = $"SELECT DISTINCT ?item ?rank ?category WHERE {{ ?item wdt:P225 \"{escapedName}\" . OPTIONAL {{ ?item wdt:P105 ?rank . }} OPTIONAL {{ ?item wdt:P373 ?category . }} }}";
+        var sparql =
+            $"SELECT DISTINCT ?item ?rank ?category WHERE {{ ?item wdt:P225 \"{escapedName}\" . OPTIONAL {{ ?item wdt:P105 ?rank . }} OPTIONAL {{ ?item wdt:P373 ?category . }} }}";
         var uri = new Uri("https://query.wikidata.org/sparql?" + BuildQuery(
             ("format", "json"), ("query", sparql)));
         using var document = await GetJsonAsync(uri, cancellationToken);
@@ -252,7 +259,8 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
             .ThenBy(candidate => candidate.Category, StringComparer.Ordinal)
             .GroupBy(candidate => candidate.Item, StringComparer.Ordinal)
             .SelectMany(group => group.GroupBy(candidate => candidate.Category, StringComparer.Ordinal)
-                .Select(categoryGroup => new WikidataCategory(group.Key, categoryGroup.Any(candidate => candidate.IsSpecies),
+                .Select(categoryGroup => new WikidataCategory(group.Key,
+                    categoryGroup.Any(candidate => candidate.IsSpecies),
                     categoryGroup.Key)))
             .ToList();
         var categories = distinct.Select(candidate => candidate.Category).Distinct(StringComparer.OrdinalIgnoreCase)
@@ -300,6 +308,7 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
         {
             throw UpstreamFailure();
         }
+
         if (page.TryGetProperty("missing", out _))
         {
             return null;
@@ -364,7 +373,8 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
             ("prop", "imageinfo"),
             ("iiprop", "url|size|mime|extmetadata"),
             ("iiurlwidth", "320"),
-            ("iiextmetadatafilter", "ImageDescription|ObjectName|Categories|DateTimeOriginal|Artist|LicenseShortName|LicenseUrl"),
+            ("iiextmetadatafilter",
+                "ImageDescription|ObjectName|Categories|DateTimeOriginal|Artist|LicenseShortName|LicenseUrl"),
             ("iiextmetadatalanguage", "en"),
             ("format", "json"),
             ("formatversion", "2"),
@@ -467,6 +477,7 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
             nextContinue = GetString(continuationValues, "continue");
             nextCategoryContinuation = GetString(continuationValues, "gcmcontinue");
         }
+
         var result = new CandidatePage(candidates, hiddenLicence, hiddenNotPhoto, nextContinue,
             nextCategoryContinuation);
         SetCached(cacheKey, result, CandidatePageTtl);
@@ -566,7 +577,7 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
 
         var parts = cursor.Split('.');
         if (parts.Length != 2 || !TryDecodeBase64Url(parts[0], out var payload)
-            || !TryDecodeBase64Url(parts[1], out var signature))
+                              || !TryDecodeBase64Url(parts[1], out var signature))
         {
             return false;
         }
@@ -585,7 +596,7 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
             decompressor.CopyTo(content);
             var parsed = JsonSerializer.Deserialize<CursorState>(content.ToArray(), CursorJsonOptions);
             if (parsed is null || parsed.NameHash != Hash(scientificName.ToLowerInvariant())
-                || parsed.Continue?.Length > 400 || parsed.GcmContinue?.Length > 400)
+                               || parsed.Continue?.Length > 400 || parsed.GcmContinue?.Length > 400)
             {
                 return false;
             }
@@ -642,17 +653,28 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
         }
     }
 
-    private static string Base64Url(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-')
-        .Replace('/', '_');
+    private static string Base64Url(byte[] value)
+    {
+        return Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-')
+            .Replace('/', '_');
+    }
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+    private static string Hash(string value)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    }
 
-    private static CommonsPhotoCandidatesResponse NotFoundResponse() =>
-        new(null, null, false, null, 0, 0, [], null, new CommonsCandidatesHidden(0, 0));
+    private static CommonsPhotoCandidatesResponse NotFoundResponse()
+    {
+        return new CommonsPhotoCandidatesResponse(null, null, false, null, 0, 0, [], null,
+            new CommonsCandidatesHidden(0, 0));
+    }
 
-    private static bool HasNameHint(string fileName, string? categories) =>
-        NameHintPattern.IsMatch(fileName.Replace('_', ' '))
-        || categories is not null && NameHintPattern.IsMatch(categories.Replace('_', ' '));
+    private static bool HasNameHint(string fileName, string? categories)
+    {
+        return NameHintPattern.IsMatch(fileName.Replace('_', ' '))
+               || categories is not null && NameHintPattern.IsMatch(categories.Replace('_', ' '));
+    }
 
     private static string? OriginalFileUrl(string? value)
     {
@@ -713,20 +735,29 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
         return Regex.Replace(normalized.Replace('_', ' '), @"\s+", " ").Trim();
     }
 
-    private static string CategoryUrl(string category) =>
-        "https://commons.wikimedia.org/wiki/Category:" + Uri.EscapeDataString(category.Replace(' ', '_'));
+    private static string CategoryUrl(string category)
+    {
+        return "https://commons.wikimedia.org/wiki/Category:" + Uri.EscapeDataString(category.Replace(' ', '_'));
+    }
 
-    private static Uri CommonsApiUri(string query) => new("https://commons.wikimedia.org/w/api.php?" + query);
+    private static Uri CommonsApiUri(string query)
+    {
+        return new Uri("https://commons.wikimedia.org/w/api.php?" + query);
+    }
 
-    private static string BuildQuery(params (string Key, string Value)[] parameters) => string.Join("&",
-        parameters.Select(parameter => Uri.EscapeDataString(parameter.Key) + "="
-                                       + Uri.EscapeDataString(parameter.Value)));
+    private static string BuildQuery(params (string Key, string Value)[] parameters)
+    {
+        return string.Join("&",
+            parameters.Select(parameter => Uri.EscapeDataString(parameter.Key) + "="
+                                                                               + Uri.EscapeDataString(
+                                                                                   parameter.Value)));
+    }
 
     private static bool TryGetString(JsonElement element, string property, out string value)
     {
         value = string.Empty;
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(property, out var token)
-            || token.ValueKind != JsonValueKind.String)
+                                                      || token.ValueKind != JsonValueKind.String)
         {
             return false;
         }
@@ -735,47 +766,59 @@ public sealed class CommonsPhotoCandidates : ICommonsPhotoCandidates
         return value.Length > 0;
     }
 
-    private static string? GetString(JsonElement element, string property) =>
-        TryGetString(element, property, out var value) ? value : null;
+    private static string? GetString(JsonElement element, string property)
+    {
+        return TryGetString(element, property, out var value) ? value : null;
+    }
 
-    private static string? BindingValue(JsonElement binding, string name) =>
-        binding.ValueKind == JsonValueKind.Object && binding.TryGetProperty(name, out var value)
+    private static string? BindingValue(JsonElement binding, string name)
+    {
+        return binding.ValueKind == JsonValueKind.Object && binding.TryGetProperty(name, out var value)
             ? GetString(value, "value")
             : null;
+    }
 
-    private static int GetInt(JsonElement element, string property) =>
-        element.ValueKind == JsonValueKind.Object
-        && element.TryGetProperty(property, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt32(out var number)
+    private static int GetInt(JsonElement element, string property)
+    {
+        return element.ValueKind == JsonValueKind.Object
+               && element.TryGetProperty(property, out var value)
+               && value.ValueKind == JsonValueKind.Number
+               && value.TryGetInt32(out var number)
             ? number
             : 0;
+    }
 
-    private static ImageCreditLookupException UpstreamFailure() =>
-        new(StatusCodes.Status502BadGateway, UpstreamUnavailableMessage);
+    private static ImageCreditLookupException UpstreamFailure()
+    {
+        return new ImageCreditLookupException(StatusCodes.Status502BadGateway, UpstreamUnavailableMessage);
+    }
 
-    private sealed record CategoryResolution(bool Found, string? Category, string? Source, int SubcategoryCount,
+    private sealed record CategoryResolution(
+        bool Found,
+        string? Category,
+        string? Source,
+        int SubcategoryCount,
         int TotalFiles);
 
     private sealed record WikidataCategory(string Item, bool IsSpecies, string Category);
 
-    private sealed record CandidatePage(IReadOnlyList<CommonsPhotoCandidate> Candidates, int HiddenLicence,
-        int HiddenNotPhoto, string? Continue, string? GcmContinue);
+    private sealed record CandidatePage(
+        IReadOnlyList<CommonsPhotoCandidate> Candidates,
+        int HiddenLicence,
+        int HiddenNotPhoto,
+        string? Continue,
+        string? GcmContinue);
 
     private sealed record TimedCacheValue<T>(T Value, DateTimeOffset ExpiresAt) where T : class;
 
     private sealed class CursorState
     {
-        [JsonPropertyName("n")]
-        public string NameHash { get; set; } = string.Empty;
+        [JsonPropertyName("n")] public string NameHash { get; set; } = string.Empty;
 
-        [JsonPropertyName("h")]
-        public string CategoryHash { get; set; } = string.Empty;
+        [JsonPropertyName("h")] public string CategoryHash { get; set; } = string.Empty;
 
-        [JsonPropertyName("c")]
-        public string? Continue { get; set; }
+        [JsonPropertyName("c")] public string? Continue { get; set; }
 
-        [JsonPropertyName("g")]
-        public string? GcmContinue { get; set; }
+        [JsonPropertyName("g")] public string? GcmContinue { get; set; }
     }
 }

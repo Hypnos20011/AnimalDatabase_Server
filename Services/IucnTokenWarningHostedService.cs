@@ -4,8 +4,8 @@ namespace AnimalDatabase.Api.Services;
 
 public sealed class IucnTokenWarningHostedService : IHostedService
 {
-    private readonly IucnSettings _settings;
     private readonly ILogger<IucnTokenWarningHostedService> _logger;
+    private readonly IucnSettings _settings;
 
     public IucnTokenWarningHostedService(IOptions<IucnSettings> settings,
         ILogger<IucnTokenWarningHostedService> logger)
@@ -24,5 +24,8 @@ public sealed class IucnTokenWarningHostedService : IHostedService
         return Task.CompletedTask;
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
 }

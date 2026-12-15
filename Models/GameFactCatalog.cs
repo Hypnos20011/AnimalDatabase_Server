@@ -17,11 +17,18 @@ public static class GameFactCatalog
         "Low", "Medium", "High"
     });
 
-    public static bool IsDangerLevelAllowed(string? value) => DangerLevels.Contains(value, StringComparer.Ordinal);
+    public static bool IsDangerLevelAllowed(string? value)
+    {
+        return DangerLevels.Contains(value, StringComparer.Ordinal);
+    }
 
-    public static bool IsActivityPatternAllowed(string? value) =>
-        ActivityPatterns.Contains(value, StringComparer.Ordinal);
+    public static bool IsActivityPatternAllowed(string? value)
+    {
+        return ActivityPatterns.Contains(value, StringComparer.Ordinal);
+    }
 
-    public static bool IsSkittishnessAllowed(string? value) =>
-        SkittishnessLevels.Contains(value, StringComparer.Ordinal);
+    public static bool IsSkittishnessAllowed(string? value)
+    {
+        return SkittishnessLevels.Contains(value, StringComparer.Ordinal);
+    }
 }

@@ -10,8 +10,8 @@ public sealed class TraitDatasetStore : ITraitDatasetStore
     private const string MetadataCacheKey = "trusted-trait-dataset-metadata";
     private static readonly TimeSpan MetadataCacheDuration = TimeSpan.FromMinutes(3);
     private readonly string _connectionString;
-    private readonly IMemoryCache _memoryCache;
     private readonly ILogger<TraitDatasetStore> _logger;
+    private readonly IMemoryCache _memoryCache;
 
     public TraitDatasetStore(IConfiguration configuration, IMemoryCache memoryCache,
         ILogger<TraitDatasetStore> logger)

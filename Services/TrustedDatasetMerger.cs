@@ -184,7 +184,7 @@ public static class TrustedDatasetMerger
     private static void AddEolSourceIfNew(WikipediaImportResult result, string fact,
         IReadOnlySet<string> factsWithExistingSources, decimal? min, decimal? max)
     {
-        if (factsWithExistingSources.Contains(fact) || min is null && max is null)
+        if (factsWithExistingSources.Contains(fact) || (min is null && max is null))
         {
             return;
         }

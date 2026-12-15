@@ -80,7 +80,8 @@ public class AnimalsController : ControllerBase
 
         if (role == Role.Admin && request.RangeAreas.Count == 0)
         {
-            ModelState.AddModelError(nameof(request.RangeAreas), "Choose at least one continent or ocean, or Worldwide.");
+            ModelState.AddModelError(nameof(request.RangeAreas),
+                "Choose at least one continent or ocean, or Worldwide.");
             return ValidationProblem(ModelState);
         }
 
@@ -156,8 +157,9 @@ public class AnimalsController : ControllerBase
         }
 
         var existingImages = await _repository.GetImagesByAnimalIdAsync(id, Role.Admin);
-        if (request.Images.Any(image => AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
-                                        && (image.FocusX is null || image.FocusY is null)))
+        if (request.Images.Any(image =>
+                AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
+                && (image.FocusX is null || image.FocusY is null)))
         {
             return BadRequest("Tap the photo to set its focus point.");
         }
@@ -286,6 +288,7 @@ public class AnimalsController : ControllerBase
             AnimalStatus.Rejected => ", rejected",
             _ => ""
         };
-        return $"An animal with this scientific name already exists: {duplicate.CommonName} (id {duplicate.Id}{status}).";
+        return
+            $"An animal with this scientific name already exists: {duplicate.CommonName} (id {duplicate.Id}{status}).";
     }
 }

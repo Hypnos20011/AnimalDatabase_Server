@@ -20,7 +20,7 @@ public class DinosaurUiDeployTests
         Assert.Contains("dino-src: ${DINO_SOURCE:-../../AnimalDatabaseDinosaurSection}", compose);
         Assert.Contains("ui-src: ${UI_SOURCE:-../../AnimalDatabase_UI}", compose);
         Assert.Contains("DINO_SOURCE=../../AnimalDatabaseDinosaurSection", example);
-        Assert.Contains("[string]$DinoRepo = 'D:\\AnimalDatabaseDinosaurSection'", redeploy);
+        Assert.Contains("[string]$DinoRepo = 'D:\\AnimalDatabaseDinosaur'", redeploy);
         Assert.Contains("Dinosaur UI folder was not found: $DinoRepo", redeploy);
         Assert.Contains("dino.tar.gz", redeploy);
         Assert.Contains("AnimalDatabaseDinosaurSection", redeploy);

@@ -53,7 +53,7 @@ Expected layout on the server:
 ```
 
 On a Windows PC with the repos on `D:` set `UI_SOURCE=D:/AnimalDatabaseProject` and
-`DINO_SOURCE=D:/AnimalDatabaseDinosaurSection` instead.
+`DINO_SOURCE=D:/AnimalDatabaseDinosaur` instead.
 
 ### ARM64 and amd64
 
@@ -360,7 +360,7 @@ It archives `master` of the three repos, copies the archives over SSH, takes a b
 runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals` and `/dinosaurs` answer 200 (it
 retries for about a minute and fails loudly if they don't; it does not roll back). Only committed changes are
 deployed. Options: `-Ref <branch>`, `-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`.
-`-DinoRepo` defaults to `D:\AnimalDatabaseDinosaurSection` and the script stops if that folder is missing.
+`-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection) and the script stops if that folder is missing.
 
 `schema.sql` is not re-applied to an existing database. Schema changes need an `ALTER TABLE` run by hand (see "Database
 shell" below).

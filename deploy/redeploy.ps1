@@ -3,7 +3,7 @@ param(
     [string]$RemoteDir = '/opt/animaldatabase',
     [string]$ApiRepo = (Split-Path $PSScriptRoot -Parent),
     [string]$UiRepo = 'D:\AnimalDatabaseProject',
-    [string]$DinoRepo = 'D:\AnimalDatabaseDinosaurSection',
+    [string]$DinoRepo = 'D:\AnimalDatabaseDinosaur',
     [string]$Ref = 'master',
     [string]$Schema,
     [switch]$SkipBackup

@@ -171,13 +171,13 @@ public class DinosaurEndpointTests
         using var factory = new ApiFactory(dinosaurRepository: repository);
         var client = factory.CreateClient();
 
-        using var blocked = new HttpRequestMessage(HttpMethod.Post, "/api/admin/review/dinosaurs/4/approve");
+        using var blocked = new HttpRequestMessage(HttpMethod.Post, "/api/dinosaurs/review/4/approve");
         blocked.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
         using var blockedResponse = await client.SendAsync(blocked);
         Assert.Equal(HttpStatusCode.BadRequest, blockedResponse.StatusCode);
 
         pending.FossilAreas = ["europe"];
-        using var approved = new HttpRequestMessage(HttpMethod.Post, "/api/admin/review/dinosaurs/4/approve");
+        using var approved = new HttpRequestMessage(HttpMethod.Post, "/api/dinosaurs/review/4/approve");
         approved.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
         using var approvedResponse = await client.SendAsync(approved);
         Assert.Equal(HttpStatusCode.NoContent, approvedResponse.StatusCode);
@@ -334,6 +334,15 @@ public class DinosaurEndpointTests
 
         public Task<IReadOnlyList<Dinosaur>> GetPendingAsync() =>
             Task.FromResult<IReadOnlyList<Dinosaur>>(Items.Where(item => item.Status == AnimalStatus.Pending).ToList());
+
+        public Task<IReadOnlyList<DinosaurNameRow>> ListNamesAsync() =>
+            Task.FromResult<IReadOnlyList<DinosaurNameRow>>(Items.Select(item => new DinosaurNameRow
+            {
+                Id = item.Id,
+                CommonName = item.CommonName,
+                ScientificName = item.ScientificName,
+                Status = item.Status
+            }).ToList());
 
         public Task<DinosaurReviewResult> ApproveAsync(int id)
         {

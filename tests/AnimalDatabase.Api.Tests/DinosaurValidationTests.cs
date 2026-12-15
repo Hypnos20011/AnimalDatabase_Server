@@ -106,7 +106,7 @@ public class DinosaurValidationTests
                 new AnimalFactSource { Fact = "length", SourceKind = "dataset", DatasetKey = "combine" }
             ];
         }));
-        Assert.Equal("A fact source sourceKind must be wikipedia, manual, or ai.", dataset);
+        Assert.Equal("A fact source sourceKind must be wikipedia, manual, ai, or paleobiodb.", dataset);
     }
 
     private static List<ValidationResult> Validate(Action<CreateDinosaurRequest>? mutate = null)

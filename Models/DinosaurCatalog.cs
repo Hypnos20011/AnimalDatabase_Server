@@ -127,6 +127,34 @@ public static class DinosaurLocomotionCatalog
     }
 }
 
+public static class DinosaurStageCatalog
+{
+    public static readonly string[] Allowed =
+    [
+        "Early Carboniferous", "Late Carboniferous",
+        "Early Permian", "Middle Permian", "Late Permian",
+        "Early Triassic", "Middle Triassic", "Late Triassic",
+        "Carnian", "Norian", "Rhaetian",
+        "Early Jurassic", "Middle Jurassic", "Late Jurassic",
+        "Hettangian", "Sinemurian", "Pliensbachian", "Toarcian",
+        "Aalenian", "Bajocian", "Bathonian", "Callovian",
+        "Oxfordian", "Kimmeridgian", "Tithonian",
+        "Early Cretaceous", "Late Cretaceous",
+        "Berriasian", "Valanginian", "Hauterivian", "Barremian", "Aptian", "Albian",
+        "Cenomanian", "Turonian", "Coniacian", "Santonian", "Campanian", "Maastrichtian"
+    ];
+}
+
+public static class DinosaurCladeCatalog
+{
+    public static readonly string[] Allowed =
+    [
+        "Dinosauria", "Saurischia", "Ornithischia", "Theropoda", "Sauropodomorpha", "Ornithopoda",
+        "Thyreophora", "Marginocephalia", "Ceratopsia", "Pachycephalosauria", "Stegosauria", "Ankylosauria",
+        "Avialae", "Pterosauria", "Ichthyosauria", "Sauropterygia", "Plesiosauria", "Mosasauria", "Pseudosuchia"
+    ];
+}
+
 public static class DinosaurUnknownFactCatalog
 {
     private static readonly IReadOnlyDictionary<string, string> Labels =

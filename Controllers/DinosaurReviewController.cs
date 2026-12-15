@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace AnimalDatabase.Api.Controllers;
 
 [ApiController]
-[Route("api/admin/review/dinosaurs")]
+[Route("api/dinosaurs/review")]
 [RequireRole(Role.Admin)]
 public class DinosaurReviewController : ControllerBase
 {

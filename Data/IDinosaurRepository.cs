@@ -23,6 +23,8 @@ public interface IDinosaurRepository
 
     Task<IReadOnlyList<Dinosaur>> GetPendingAsync();
 
+    Task<IReadOnlyList<DinosaurNameRow>> ListNamesAsync();
+
     Task<DinosaurReviewResult> ApproveAsync(int id);
 
     Task<DinosaurReviewResult> RejectAsync(int id, string? note);

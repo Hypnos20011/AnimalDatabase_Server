@@ -293,6 +293,15 @@ public class DinosaurRepository : IDinosaurRepository
         return new DinosaurDeleteResult(exists == 0 ? DinosaurDeleteStatus.NotFound : DinosaurDeleteStatus.Forbidden);
     }
 
+    public async Task<IReadOnlyList<DinosaurNameRow>> ListNamesAsync()
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        var rows = await connection.QueryAsync<DinosaurNameRow>(
+            "SELECT id AS Id, common_name AS CommonName, scientific_name AS ScientificName, status AS Status " +
+            "FROM dinosaurs");
+        return rows.AsList();
+    }
+
     public async Task<IReadOnlyList<Dinosaur>> GetPendingAsync()
     {
         await using var connection = new MySqlConnection(_connectionString);

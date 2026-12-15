@@ -11,7 +11,7 @@ public static class DinosaurFactSourceValidator
 
     private static readonly HashSet<string> AllowedSourceKinds = new(StringComparer.OrdinalIgnoreCase)
     {
-        "wikipedia", "manual", "ai"
+        "wikipedia", "manual", "ai", "paleobiodb"
     };
 
     public static string? ValidateAndNormalize(CreateDinosaurRequest request)
@@ -43,7 +43,7 @@ public static class DinosaurFactSourceValidator
 
             if (!AllowedSourceKinds.Contains(source.SourceKind))
             {
-                return "A fact source sourceKind must be wikipedia, manual, or ai.";
+                return "A fact source sourceKind must be wikipedia, manual, ai, or paleobiodb.";
             }
 
             if (!string.IsNullOrWhiteSpace(source.DatasetKey))

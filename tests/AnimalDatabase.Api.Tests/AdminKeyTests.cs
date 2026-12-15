@@ -327,13 +327,32 @@ public class AdminKeyTests
                 && endpoint.Controller != typeof(CommonsCandidatesController)
                 && !(endpoint.Controller == typeof(FormOptionsController)
                      && endpoint.Action.Name == nameof(FormOptionsController.GetEndemicPlaces))
+                && !(endpoint.Controller == typeof(DinosaurImportsController)
+                     && endpoint.Action.Name != nameof(DinosaurImportsController.FormOptions))
                 && (endpoint.Method == "GET" || endpoint.Controller == typeof(SearchesController)))
             .ToList();
 
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(SearchesController) && endpoint.Method == "POST");
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(AnimalsController) && endpoint.Method == "GET");
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(DinosaursController) && endpoint.Method == "GET");
+        Assert.Contains(open, endpoint => endpoint.Controller == typeof(DinosaurImportsController)
+                                          && endpoint.Action.Name == nameof(DinosaurImportsController.FormOptions));
         Assert.All(open, endpoint => Assert.False(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
+    }
+
+    [Fact]
+    public void Dinosaur_imports_match_the_animal_form_roles()
+    {
+        Assert.False(IsProtected(typeof(DinosaurImportsController),
+            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.FormOptions))!));
+        Assert.True(IsProtected(typeof(DinosaurImportsController),
+            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.Check))!));
+        Assert.True(IsProtected(typeof(DinosaurImportsController),
+            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.ImportWikipedia))!));
+        Assert.True(IsProtected(typeof(DinosaurImportsController),
+            typeof(DinosaurImportsController).GetMethod(nameof(DinosaurImportsController.Suggestions))!));
+        Assert.True(IsProtected(typeof(DinosaurAiDraftController),
+            typeof(DinosaurAiDraftController).GetMethod(nameof(DinosaurAiDraftController.Post))!));
     }
 
     [Fact]

@@ -207,6 +207,9 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
 
         public Task<IReadOnlyList<Dinosaur>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Dinosaur>>([]);
 
+        public Task<IReadOnlyList<DinosaurNameRow>> ListNamesAsync() =>
+            Task.FromResult<IReadOnlyList<DinosaurNameRow>>([]);
+
         public Task<DinosaurReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
 
         public Task<DinosaurReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();

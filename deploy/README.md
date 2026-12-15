@@ -39,21 +39,28 @@ repo cloned next to this one). The Dockerfile copies only `package.json`, `packa
 `angular.json`, the `tsconfig*.json` files, `src/` and `public/` from it, runs `npm ci` and
 `ng build --configuration production`, and puts `dist/AnimalDatabaseProject/browser` into `/app/wwwroot`.
 
+The dinosaur section is a second Angular app. Compose passes it as the `dino-src` context from
+`DINO_SOURCE` (default `../../AnimalDatabaseDinosaurSection`). The same files are copied, then
+`ng build --configuration production --base-href /extinct/` puts
+`dist/AnimalDatabaseDinosaur/browser` into `/app/wwwroot/extinct`.
+
 Expected layout on the server:
 
 ```
-~/apps/AnimalDatabase_Server   (this repo; run compose from its deploy/ folder)
-~/apps/AnimalDatabase_UI       (the Angular repo)
+~/apps/AnimalDatabase_Server              (this repo; run compose from its deploy/ folder)
+~/apps/AnimalDatabase_UI                  (the Angular repo)
+~/apps/AnimalDatabaseDinosaurSection      (the dinosaur Angular repo)
 ```
 
-On a Windows PC with both repos on `D:` set `UI_SOURCE=D:/AnimalDatabaseProject` instead.
+On a Windows PC with the repos on `D:` set `UI_SOURCE=D:/AnimalDatabaseProject` and
+`DINO_SOURCE=D:/AnimalDatabaseDinosaur` instead.
 
 ### ARM64 and amd64
 
 The Node and .NET SDK stages run on the build machine's own platform (`--platform=$BUILDPLATFORM`) and
 the API is published for `$TARGETARCH`, so the same Dockerfile builds natively on a Hetzner **CAX** (ARM64)
 server and on x86 machines. To build an ARM64 image on an x86 PC:
-`docker buildx build --platform linux/arm64 -f deploy/Dockerfile --build-context ui-src=<ui folder> .`
+`docker buildx build --platform linux/arm64 -f deploy/Dockerfile --build-context ui-src=<ui folder> --build-context dino-src=<dino folder> .`
 
 ### Settings the API reads
 
@@ -334,12 +341,13 @@ docker image prune -f
 
 The live server (https://unusualanimals.duckdns.org, `deploy@49.12.226.169`, `/opt/animaldatabase`; the old
 https://49-12-226-169.sslip.io address redirects there via `OLD_DOMAIN`) has no GitHub access. The code is copied
-from the PC instead, as `git archive` of `master` of both repos:
+from the PC instead, as `git archive` of `master` of the three repos:
 
 ```
 /opt/animaldatabase/
-  AnimalDatabase_Server/   API repo, deploy/.env lives here (mode 600, never in git)
-  AnimalDatabase_UI/       UI repo, picked up through UI_SOURCE=../../AnimalDatabase_UI
+  AnimalDatabase_Server/            API repo, deploy/.env lives here (mode 600, never in git)
+  AnimalDatabase_UI/                UI repo, picked up through UI_SOURCE=../../AnimalDatabase_UI
+  AnimalDatabaseDinosaurSection/    dinosaur UI, picked up through DINO_SOURCE=../../AnimalDatabaseDinosaurSection
 ```
 
 Commit (and push) first, then from PowerShell on the PC:
@@ -348,10 +356,11 @@ Commit (and push) first, then from PowerShell on the PC:
 D:\AnimalDatabase.Api\deploy\redeploy.ps1
 ```
 
-It archives `master` of both repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
-runs `docker compose up -d --build`, prunes old images and then checks that `/` and `/api/animals` answer 200 (it
+It archives `master` of the three repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
+runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals` and `/extinct` answer 200 (it
 retries for about a minute and fails loudly if they don't; it does not roll back). Only committed changes are
-deployed. Options: `-Ref <branch>`, `-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`.
+deployed. Options: `-Ref <branch>`, `-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`.
+`-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection) and the script stops if that folder is missing.
 
 `schema.sql` is not re-applied to an existing database. Schema changes need an `ALTER TABLE` run by hand (see "Database
 shell" below).

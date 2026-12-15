@@ -35,6 +35,7 @@ services:
       dockerfile: deploy/Dockerfile
       additional_contexts:
         ui-src: ${UI_SOURCE:-../../AnimalDatabase_UI}
+        dino-src: ${DINO_SOURCE:-../../AnimalDatabaseDinosaurSection}
     image: animaldatabase-api:latest
     restart: unless-stopped
     logging: *logging

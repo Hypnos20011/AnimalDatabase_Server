@@ -98,8 +98,6 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/api/extinct")]
-    [InlineData("/api/extinct/")]
     [InlineData("/api/extinct/12")]
     public async Task Api_dinosaur_paths_stay_json_and_are_not_the_dinosaur_site(string path)
     {

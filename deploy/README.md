@@ -357,7 +357,7 @@ D:\AnimalDatabase.Api\deploy\redeploy.ps1
 ```
 
 It archives `master` of the three repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
-runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals` and `/extinct` answer 200 (it
+runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals`, `/extinct/` and `/api/extinct` answer 200 (it
 retries for about a minute and fails loudly if they don't; it does not roll back). Only committed changes are
 deployed. Options: `-Ref <branch>`, `-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`.
 `-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection) and the script stops if that folder is missing.

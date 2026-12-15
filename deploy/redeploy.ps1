@@ -83,7 +83,8 @@ check_url() {
 }
 check_url /
 check_url /api/animals
-check_url /extinct
+check_url /extinct/
+check_url /api/extinct
 "@
     $remoteScript = Join-Path $work 'redeploy.sh'
     [IO.File]::WriteAllText($remoteScript, ($remote -replace "`r`n", "`n"))

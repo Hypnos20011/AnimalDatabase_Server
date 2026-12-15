@@ -63,6 +63,40 @@ public class ExtinctAnimalMigrationTests
     }
 
     [Fact]
+    public void Seed_fact_update_is_repeatable_and_only_touches_extinct_animal_tables()
+    {
+        var root = FindRepositoryRoot();
+        var update = File.ReadAllText(Path.Combine(root, "Database", "extinct_seed_facts.sql"));
+
+        Assert.Contains("START TRANSACTION;", update);
+        Assert.Contains("COMMIT;", update);
+        Assert.Equal(3, Regex.Matches(update, @"UPDATE\s+`extinct_animals`", RegexOptions.IgnoreCase).Count);
+        Assert.Contains("DELETE existing", update);
+        Assert.Contains("WHERE dinosaur.`scientific_name` = 'Stegosaurus stenops'", update);
+        Assert.Contains("WHERE NOT EXISTS", update);
+        Assert.Contains("ON DUPLICATE KEY UPDATE", update);
+        Assert.Contains("JSON_ARRAY('wingspan')", update);
+        Assert.Contains("83.60", update);
+        Assert.Contains("154.80", update);
+        Assert.Contains("2000.00", update);
+        Assert.Contains("paleobiodb.org/data1.2/occs/list.json", update);
+        Assert.Contains("https://doi.org/10.1098/rsbl.2014.0984", update);
+        Assert.Contains("CC BY-SA 2.0 Generic", update);
+        Assert.Contains("CC BY-SA 4.0", update);
+        Assert.Equal(6, Regex.Matches(update, "https://commons\\.wikimedia\\.org/wiki/File:").Count);
+
+        var factSourceRows = Regex.Match(
+            update,
+            @"INSERT INTO `extinct_animal_fact_sources`(?<rows>.*?)ON DUPLICATE KEY UPDATE",
+            RegexOptions.Singleline).Groups["rows"].Value;
+        Assert.Equal(21, Regex.Matches(factSourceRows, @"SELECT '(?:Tyrannosaurus rex|Triceratops horridus|Stegosaurus stenops)'").Count);
+
+        Assert.DoesNotMatch(new Regex(@"(?im)^\s*(CREATE|ALTER|DROP)\b"), update);
+        Assert.DoesNotMatch(new Regex(@"(?im)^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?animals`?(?:\s|$)"), update);
+        Assert.DoesNotContain("`animal_images`", update);
+    }
+
+    [Fact]
     public void List_query_filters_status_period_and_diet_without_reading_animals()
     {
         Assert.Contains("d.status IN @Statuses", ExtinctAnimalRepository.ListSql);

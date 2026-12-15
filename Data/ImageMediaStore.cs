@@ -6,6 +6,37 @@ namespace AnimalDatabase.Api.Data;
 
 public sealed class ImageMediaStore : IImageMediaStore
 {
+    internal const string SyncSql =
+        "INSERT IGNORE INTO image_media (source_url) " +
+        "SELECT DISTINCT source_url FROM (" +
+        "SELECT url COLLATE utf8mb4_bin AS source_url FROM animal_images " +
+        "UNION SELECT url COLLATE utf8mb4_bin AS source_url FROM extinct_animal_images" +
+        ") sources";
+
+    internal const string OrphanSql =
+        """
+        SELECT m.*,
+            EXISTS(
+                SELECT 1 FROM image_media other_media
+                WHERE other_media.content_hash = m.content_hash AND other_media.id <> m.id
+                AND (
+                    EXISTS (
+                        SELECT 1 FROM animal_images live_image
+                        WHERE other_media.source_url = live_image.url COLLATE utf8mb4_bin
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM extinct_animal_images live_image
+                        WHERE other_media.source_url = live_image.url COLLATE utf8mb4_bin
+                    )
+                )
+            ) AS content_hash_in_use
+        FROM image_media m
+        WHERE m.updated_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE
+            AND NOT EXISTS (SELECT 1 FROM animal_images i WHERE m.source_url = i.url COLLATE utf8mb4_bin)
+            AND NOT EXISTS (SELECT 1 FROM extinct_animal_images i WHERE m.source_url = i.url COLLATE utf8mb4_bin)
+        ORDER BY m.id
+        """;
+
     private readonly string _connectionString;
 
     public ImageMediaStore(IConfiguration configuration)
@@ -17,7 +48,7 @@ public sealed class ImageMediaStore : IImageMediaStore
     {
         await using var connection = new MySqlConnection(_connectionString);
         await connection.ExecuteAsync(new CommandDefinition(
-            "INSERT IGNORE INTO image_media (source_url) SELECT DISTINCT url COLLATE utf8mb4_bin FROM animal_images",
+            SyncSql,
             cancellationToken: cancellationToken));
     }
 
@@ -25,18 +56,7 @@ public sealed class ImageMediaStore : IImageMediaStore
     {
         await using var connection = new MySqlConnection(_connectionString);
         var records = await connection.QueryAsync<ImageMediaRecord>(new CommandDefinition(
-            """
-            SELECT m.*,
-                EXISTS(
-                    SELECT 1 FROM image_media other_media
-                    JOIN animal_images live_image ON other_media.source_url = live_image.url COLLATE utf8mb4_bin
-                    WHERE other_media.content_hash = m.content_hash AND other_media.id <> m.id
-                ) AS content_hash_in_use
-            FROM image_media m
-            WHERE m.updated_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE
-                AND NOT EXISTS (SELECT 1 FROM animal_images i WHERE m.source_url = i.url COLLATE utf8mb4_bin)
-            ORDER BY m.id
-            """,
+            OrphanSql,
             cancellationToken: cancellationToken));
         return records.AsList();
     }

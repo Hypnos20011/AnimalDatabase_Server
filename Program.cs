@@ -16,6 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton<AnimalRepository>();
 builder.Services.AddSingleton<IAnimalRepository>(sp => sp.GetRequiredService<AnimalRepository>());
+builder.Services.AddSingleton<IExtinctAnimalRepository, ExtinctAnimalRepository>();
+builder.Services.AddTransient<IExtinctAnimalWikipediaDrafts, ExtinctAnimalWikipediaDraftService>();
 builder.Services.AddSingleton<IHabitatTypeReviewRepository>(sp => sp.GetRequiredService<AnimalRepository>());
 builder.Services.AddSingleton<ISearchRepository, SearchRepository>();
 builder.Services.AddSingleton<IStatsRepository, StatsRepository>();
@@ -108,6 +110,13 @@ if (mediaWorkerEnabled)
     builder.Services.AddHostedService<ImageMediaWorker>();
 }
 
+builder.Services.AddHttpClient<IPaleobiologyDatabase, PaleobiologyDatabaseClient>(client =>
+{
+    client.BaseAddress = new Uri("https://paleobiodb.org/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(
+        "AnimalDatabase/1.0 (https://github.com/Hypnos20011/AnimalDatabase_Server; personal hobby project)");
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = true });
 builder.Services.AddHttpClient<WikipediaImporter>(client =>
 {
     client.DefaultRequestHeaders.UserAgent.ParseAdd(

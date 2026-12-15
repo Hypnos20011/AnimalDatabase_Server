@@ -33,6 +33,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
     private readonly IAiTextDrafts? _aiTextDrafts;
     private readonly IHabitatTypeReviewRepository? _habitatTypeReviewRepository;
     private readonly IRangeSuggestionService? _rangeSuggestionService;
+    private readonly IDinosaurRepository? _dinosaurRepository;
 
     public ApiFactory(string environment = "Testing", Dictionary<string, string?>? settings = null,
         IImageCreditLookup? imageCreditLookup = null, IImageLicenseBackfill? imageLicenseBackfill = null,
@@ -41,7 +42,8 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         IAnimalRepository? animalRepository = null, ICommonsPhotoCandidates? commonsPhotoCandidates = null,
         IAiTextDrafts? aiTextDrafts = null, IPhotoCandidateProvider? inaturalistPhotoCandidates = null,
         IHabitatTypeReviewRepository? habitatTypeReviewRepository = null,
-        IRangeSuggestionService? rangeSuggestionService = null)
+        IRangeSuggestionService? rangeSuggestionService = null,
+        IDinosaurRepository? dinosaurRepository = null)
     {
         _environment = environment;
         _imageCreditLookup = imageCreditLookup;
@@ -56,6 +58,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         _aiTextDrafts = aiTextDrafts;
         _habitatTypeReviewRepository = habitatTypeReviewRepository;
         _rangeSuggestionService = rangeSuggestionService;
+        _dinosaurRepository = dinosaurRepository;
         _settings = new Dictionary<string, string?>
         {
             ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=1;Database=none;User=none",
@@ -76,6 +79,7 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.AddSingleton<ISearchRepository, InMemorySearchRepository>();
             services.AddSingleton<IAnimalRepository>(_animalRepository ?? new EmptyAnimalRepository());
+            services.AddSingleton<IDinosaurRepository>(_dinosaurRepository ?? new EmptyDinosaurRepository());
             services.RemoveAll<IRangeSuggestionService>();
             services.AddSingleton<IRangeSuggestionService>(_rangeSuggestionService ?? new FakeRangeSuggestionService());
             if (_habitatTypeReviewRepository is not null)
@@ -178,6 +182,34 @@ internal sealed class ApiFactory : WebApplicationFactory<Program>
         public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
         public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
         public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+    }
+
+    private sealed class EmptyDinosaurRepository : IDinosaurRepository
+    {
+        public Task<IReadOnlyList<Dinosaur>> GetAllAsync(Role? viewer, string? period, string? diet) =>
+            Task.FromResult<IReadOnlyList<Dinosaur>>([]);
+
+        public Task<Dinosaur?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<Dinosaur?>(null);
+
+        public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
+
+        public Task<IReadOnlyList<DinosaurImage>> GetImagesByDinosaurIdAsync(int dinosaurId, Role? viewer) =>
+            Task.FromResult<IReadOnlyList<DinosaurImage>>([]);
+
+        public Task<DinosaurCreateResult> CreateAsync(CreateDinosaurRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter) => throw new NotSupportedException();
+
+        public Task<DinosaurWriteResult> UpdateAsync(int id, CreateDinosaurRequest request,
+            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
+
+        public Task<DinosaurDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Dinosaur>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Dinosaur>>([]);
+
+        public Task<DinosaurReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
+
+        public Task<DinosaurReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
     }
 
     private sealed class EmptyCommonsPhotoCandidates : ICommonsPhotoCandidates

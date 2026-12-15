@@ -22,6 +22,14 @@ public class IucnStatusValidationTests
         return results;
     }
 
+    [Fact]
+    public void Iucn_status_catalog_exposes_and_accepts_allowed_statuses()
+    {
+        Assert.Contains(IucnStatusCatalog.LeastConcern, IucnStatusCatalog.Allowed);
+        Assert.True(IucnStatusCatalog.IsAllowed(IucnStatusCatalog.LeastConcern));
+        Assert.False(IucnStatusCatalog.IsAllowed("unknown"));
+    }
+
     [Theory]
     [InlineData("least concern")]
     [InlineData("near threatened")]

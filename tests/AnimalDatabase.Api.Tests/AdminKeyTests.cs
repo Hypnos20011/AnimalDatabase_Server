@@ -317,6 +317,7 @@ public class AdminKeyTests
             .Where(endpoint => endpoint.Controller != typeof(AdminController)
                 && endpoint.Controller != typeof(WikipediaController)
                 && endpoint.Controller != typeof(ReviewController)
+                && endpoint.Controller != typeof(DinosaurReviewController)
                 && endpoint.Controller != typeof(AdminMediaController)
                 && endpoint.Controller != typeof(StatsController)
                 && endpoint.Controller != typeof(AdminImageLicensesController)
@@ -331,7 +332,21 @@ public class AdminKeyTests
 
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(SearchesController) && endpoint.Method == "POST");
         Assert.Contains(open, endpoint => endpoint.Controller == typeof(AnimalsController) && endpoint.Method == "GET");
+        Assert.Contains(open, endpoint => endpoint.Controller == typeof(DinosaursController) && endpoint.Method == "GET");
         Assert.All(open, endpoint => Assert.False(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
+    }
+
+    [Fact]
+    public void Every_dinosaur_write_and_review_needs_the_key()
+    {
+        var writes = Endpoints()
+            .Where(endpoint => endpoint.Controller == typeof(DinosaursController) && endpoint.Method != "GET")
+            .ToList();
+
+        Assert.Equal(new[] { "DELETE", "POST", "PUT" }, writes.Select(endpoint => endpoint.Method).OrderBy(method => method));
+        Assert.All(writes, endpoint => Assert.True(IsProtected(endpoint.Controller, endpoint.Action), endpoint.Action.Name));
+        Assert.True(IsProtected(typeof(DinosaurReviewController),
+            typeof(DinosaurReviewController).GetMethod(nameof(DinosaurReviewController.GetPending))!));
     }
 
     [Fact]

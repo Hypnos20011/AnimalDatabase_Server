@@ -75,12 +75,12 @@ public class ExtinctAnimalMigrationTests
         Assert.Contains("WHERE dinosaur.`scientific_name` = 'Stegosaurus stenops'", update);
         Assert.Contains("WHERE NOT EXISTS", update);
         Assert.Contains("ON DUPLICATE KEY UPDATE", update);
-        Assert.Contains("JSON_ARRAY('wingspan')", update);
+        Assert.Contains("JSON_ARRAY('wingspan', 'height')", update);
         Assert.Contains("83.60", update);
         Assert.Contains("154.80", update);
-        Assert.Contains("2000.00", update);
+        Assert.Contains("A height of about 2 m has only been reported for a subadult", update);
         Assert.Contains("paleobiodb.org/data1.2/occs/list.json", update);
-        Assert.Contains("https://doi.org/10.1098/rsbl.2014.0984", update);
+        Assert.DoesNotContain("https://doi.org/10.1098/rsbl.2014.0984", update);
         Assert.Contains("CC BY-SA 2.0 Generic", update);
         Assert.Contains("CC BY-SA 4.0", update);
         Assert.Equal(6, Regex.Matches(update, "https://commons\\.wikimedia\\.org/wiki/File:").Count);
@@ -89,7 +89,7 @@ public class ExtinctAnimalMigrationTests
             update,
             @"INSERT INTO `extinct_animal_fact_sources`(?<rows>.*?)ON DUPLICATE KEY UPDATE",
             RegexOptions.Singleline).Groups["rows"].Value;
-        Assert.Equal(21, Regex.Matches(factSourceRows, @"SELECT '(?:Tyrannosaurus rex|Triceratops horridus|Stegosaurus stenops)'").Count);
+        Assert.Equal(20, Regex.Matches(factSourceRows, @"SELECT '(?:Tyrannosaurus rex|Triceratops horridus|Stegosaurus stenops)'").Count);
 
         Assert.DoesNotMatch(new Regex(@"(?im)^\s*(CREATE|ALTER|DROP)\b"), update);
         Assert.DoesNotMatch(new Regex(@"(?im)^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?animals`?(?:\s|$)"), update);

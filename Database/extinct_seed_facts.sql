@@ -74,8 +74,8 @@ SET
     `fossil_region` = 'western North America',
     `discovered_year` = 1886,
     `named_by` = 'Othniel Charles Marsh',
-    `unknown_facts` = JSON_ARRAY('wingspan'),
-    `profile` = 'Stegosaurus stenops was a quadrupedal herbivore from the Late Jurassic Morrison Formation of western North America. PBDB occurrence records span Kimmeridgian to Tithonian formation ages. One subadult specimen is reported at about 2 m tall (2000.00 mm; https://doi.org/10.1098/rsbl.2014.0984); a reliable adult height estimate is not established.\n\nFun fact: its name means roof lizard, and its plates formed two staggered rows.',
+    `unknown_facts` = JSON_ARRAY('wingspan', 'height'),
+    `profile` = 'Stegosaurus stenops was a quadrupedal herbivore from the Late Jurassic Morrison Formation of western North America. PBDB occurrence records span Kimmeridgian to Tithonian formation ages. A height of about 2 m has only been reported for a subadult; a reliable adult height estimate is not established.\n\nFun fact: its name means roof lizard, and its plates formed two staggered rows.',
     `source_url` = 'https://en.wikipedia.org/wiki/Stegosaurus'
 WHERE `scientific_name` = 'Stegosaurus stenops';
 
@@ -193,9 +193,6 @@ JOIN (
     UNION ALL
     SELECT 'Triceratops horridus', 'period', 'manual', 'Period and stage',
            'https://www.nhm.ac.uk/discover/dino-directory/triceratops.html', 'Late Cretaceous (Maastrichtian), about 68-66 Ma.'
-    UNION ALL
-    SELECT 'Triceratops horridus', 'discovered', 'manual', 'First discovery',
-           'https://www.nhm.ac.uk/discover/dino-directory/triceratops.html', 'First discovered in 1887.'
     UNION ALL
     SELECT 'Triceratops horridus', 'range', 'paleobiodb', 'Fossil range',
            'https://paleobiodb.org/data1.2/occs/list.json?base_name=Triceratops%20horridus&show=loc,strat&limit=all',

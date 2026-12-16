@@ -173,7 +173,8 @@ public class ExtinctAnimalFormEndpointTests
             Id = 3, CommonName = "Triceratops horridus", ScientificName = "Triceratops horridus",
             Status = AnimalStatus.Approved
         });
-        using var factory = new ApiFactory(dinosaurRepository: repository);
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
         var client = factory.CreateClient();
 
         using var options = await client.GetAsync("/api/extinct/form-options");
@@ -214,7 +215,8 @@ public class ExtinctAnimalFormEndpointTests
     {
         var repository = new NameRepository();
         var database = new FakePaleobiologyDatabase();
-        using var factory = new ApiFactory(dinosaurRepository: repository).WithWebHostBuilder(builder =>
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository).WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services => services.AddSingleton<IPaleobiologyDatabase>(database)));
         var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get,
@@ -235,7 +237,7 @@ public class ExtinctAnimalFormEndpointTests
     public async Task Wikipedia_import_returns_a_draft_for_testers()
     {
         var drafts = new FakeWikipediaDrafts();
-        using var factory = new ApiFactory().WithWebHostBuilder(builder =>
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" }).WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services => services.AddSingleton<IExtinctAnimalWikipediaDrafts>(drafts)));
         var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/extinct/import/wikipedia?q=Tyrannosaurus");

@@ -33,7 +33,11 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     private ApiFactory Factory(string environment = "Production") =>
-        new(environment, new() { ["Spa:RootPath"] = _root });
+        new(environment, new()
+        {
+            ["Spa:RootPath"] = _root,
+            ["Extinct:AdminOnly"] = "false"
+        });
 
     [Theory]
     [InlineData("/extinct")]

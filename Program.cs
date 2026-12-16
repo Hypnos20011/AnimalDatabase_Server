@@ -3,6 +3,7 @@ using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Hosting;
 using AnimalDatabase.Api.OpenApi;
 using AnimalDatabase.Api.RateLimiting;
+using AnimalDatabase.Api.Security;
 using AnimalDatabase.Api.Services;
 using AnimalDatabase.Api.Services.Media;
 using Dapper;
@@ -243,6 +244,7 @@ if (spaRoot is not null)
 app.UseRouting();
 app.UseCors();
 app.UseRateLimiter();
+app.UseMiddleware<ExtinctAdminOnlyMiddleware>();
 app.MapControllers();
 app.MapReservedNotFound();
 

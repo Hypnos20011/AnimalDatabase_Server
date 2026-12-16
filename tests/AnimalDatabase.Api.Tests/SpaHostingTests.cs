@@ -98,10 +98,11 @@ public sealed class SpaHostingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/api/extinct")]
-    [InlineData("/api/extinct/")]
-    [InlineData("/api/extinct/12")]
-    public async Task Api_dinosaur_paths_stay_json_and_are_not_the_dinosaur_site(string path)
+    [InlineData("/api/extinct", HttpStatusCode.OK, "application/json")]
+    [InlineData("/api/extinct/", HttpStatusCode.OK, "application/json")]
+    [InlineData("/api/extinct/12", HttpStatusCode.NotFound, "application/problem+json")]
+    public async Task Api_dinosaur_paths_stay_json_and_are_not_the_dinosaur_site(
+        string path, HttpStatusCode expectedStatus, string expectedContentType)
     {
         using var factory = Factory();
         var client = factory.CreateClient();
@@ -109,8 +110,8 @@ public sealed class SpaHostingTests : IDisposable
         using var response = await client.GetAsync(path);
         var body = await response.Content.ReadAsStringAsync();
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(expectedStatus, response.StatusCode);
+        Assert.Equal(expectedContentType, response.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain(DinoIndexMarker, body);
         Assert.DoesNotContain(IndexMarker, body);
     }

@@ -5,7 +5,7 @@ One Docker Compose stack runs the whole site on a single small server:
 | Service   | Image                          | Job                                                                 |
 |-----------|--------------------------------|---------------------------------------------------------------------|
 | `caddy`   | `caddy:2`                      | Public entry point on ports 80/443, automatic HTTPS (Let's Encrypt) |
-| `api`     | built from `deploy/Dockerfile` | ASP.NET Core API plus the Angular site from `wwwroot`, port 8080    |
+| `api`     | built from `deploy/Dockerfile` | ASP.NET Core API plus Angular apps from `wwwroot`, port 8080        |
 | `mariadb` | `mariadb:11.8`                 | Database, only reachable from the `api` and `backup` containers     |
 | `backup`  | `mariadb:11.8`                 | Nightly `mariadb-dump`, gzipped, kept for 14 days                   |
 
@@ -44,23 +44,32 @@ The dinosaur section is a second Angular app. Compose passes it as the `dino-src
 `ng build --configuration production --base-href /extinct/` puts
 `dist/AnimalDatabaseDinosaur/browser` into `/app/wwwroot/extinct`.
 
+Research Expeditions is built in the `game` stage from the `game-src` named context, which Compose points
+at `GAME_SOURCE` (default `../../AnimalDatabase_Game_UI`). It runs
+`ng build --configuration production --base-href /game/` and copies
+`dist/AnimalDatabaseGameUI/browser` to `/app/wwwroot/game`. The game build must use same-origin scripts and
+API calls: Caddy's CSP allows `script-src 'self'` and `connect-src 'self'`, so it must not load external
+scripts or call other origins.
+
 Expected layout on the server:
 
 ```
 ~/apps/AnimalDatabase_Server              (this repo; run compose from its deploy/ folder)
 ~/apps/AnimalDatabase_UI                  (the Angular repo)
 ~/apps/AnimalDatabaseDinosaurSection      (the dinosaur Angular repo)
+~/apps/AnimalDatabase_Game_UI             (Research Expeditions Angular repo)
 ```
 
 On a Windows PC with the repos on `D:` set `UI_SOURCE=D:/AnimalDatabaseProject` and
-`DINO_SOURCE=D:/AnimalDatabaseDinosaur` instead.
+`DINO_SOURCE=D:/AnimalDatabaseDinosaur` instead. Set `GAME_SOURCE` to the game checkout if it is not at
+`../../AnimalDatabase_Game_UI`.
 
 ### ARM64 and amd64
 
 The Node and .NET SDK stages run on the build machine's own platform (`--platform=$BUILDPLATFORM`) and
 the API is published for `$TARGETARCH`, so the same Dockerfile builds natively on a Hetzner **CAX** (ARM64)
 server and on x86 machines. To build an ARM64 image on an x86 PC:
-`docker buildx build --platform linux/arm64 -f deploy/Dockerfile --build-context ui-src=<ui folder> --build-context dino-src=<dino folder> .`
+`docker buildx build --platform linux/arm64 -f deploy/Dockerfile --build-context ui-src=<ui folder> --build-context dino-src=<dino folder> --build-context game-src=<game folder> .`
 
 ### Settings the API reads
 
@@ -69,6 +78,8 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `ConnectionStrings__AnimalDatabase`          | (none)                                      | Built by compose from `.env`                                        |
 | `Admin__ApiKey`                              | (none)                                      | `ADMIN_API_KEY` from `.env`; without it editing is disabled         |
 | `Admin__TesterKey`                           | (none)                                      | Optional `TESTER_API_KEY` from `.env`; blank disables tester access |
+| `Game__AdminOnly`                            | `true`                                      | `GAME_ADMIN_ONLY`; keep game files locked unless set to `false`     |
+| `Extinct__AdminOnly`                         | `true`                                      | `EXTINCT_ADMIN_ONLY`; keep extinct files locked unless set to `false`|
 | `Spa__Enabled` / `Spa__RootPath`             | `true` / `wwwroot`                          | Serve the Angular build if `index.html` exists there                |
 | `Cors__AllowedOrigins__0`, `__1`, ...        | none (Development: `http://localhost:4200`) | Extra origins allowed to call the API                               |
 | `ForwardedHeaders__KnownProxies__0`          | none (loopback is always trusted)           | Proxy IPs whose `X-Forwarded-For` is trusted                        |
@@ -94,6 +105,33 @@ server and on x86 machines. To build an ARM64 image on an x86 PC:
 | `Media__DownloadTimeoutSeconds`              | `30`                                        | Per-download timeout                                                |
 | `Media__DelayBetweenDownloadsSeconds`        | `2`                                         | Pause between Wikimedia requests                                    |
 | `Media__MaxAttempts`                         | `3`                                         | Transient failure retry limit                                       |
+
+### Admin-only game and extinct files
+
+`Game:AdminOnly` and `Extinct:AdminOnly` both default to `true`, including when the setting is missing, so
+the corresponding `/game/` and `/extinct/` files start locked. Compose maps `GAME_ADMIN_ONLY` to
+`Game__AdminOnly` and `EXTINCT_ADMIN_ONLY` to `Extinct__AdminOnly`; both environment values default to
+`true`. Set one to `false` in the server's `deploy/.env` and recreate the API container to make only that
+section public. The existing `ExtinctAdminOnlyMiddleware` still protects `/api/extinct*` data separately.
+
+The file gate runs before static-file serving and applies only to `/game` and `/game/*` or `/extinct` and
+`/extinct/*`. While a lock is on, a valid section cookie or the admin key in `X-Admin-Key` is required;
+tester keys, missing keys and invalid cookies do not grant access. Locked requests receive `401` with
+`private, no-store`; a GET browser navigation accepting `text/html` to an extensionless path or directory
+receives a small plain HTML message and a link to `/admin?returnUrl=%2Fgame%2F` or
+`/admin?returnUrl=%2Fextinct%2F`. Other requests, including assets and HEAD, receive a short or empty
+`401` response. Allowed responses while locked also use `private, no-store`; when a lock is off, normal
+static-file cache headers apply. `/api`, `/media` and the main site are not gated.
+
+The admin UI can open each section through its own access endpoint. `GET /api/game-access` and
+`GET /api/extinct-access` are public, use `Cache-Control: no-store`, and report `{ "adminOnly": bool,
+"allowed": bool }`; `allowed` depends only on the lock and `X-Admin-Key`, never on cookies. An admin-key
+`POST` to either endpoint returns `204` and sets a signed, 30-day cookie: `animaldatabase.game-access`
+with `Path=/game`, or `animaldatabase.extinct-access` with `Path=/extinct`. Both cookies are `HttpOnly`,
+`Secure`, and `SameSite=Strict`; their value is an expiry and section-bound HMAC, not the key. A POST with
+no or wrong key returns `401`, a tester key returns `403`, and a missing configured admin key returns
+`503`. `DELETE` on either endpoint is public, returns `204`, and expires only that section's cookie.
+All access-endpoint responses use `no-store`.
 
 Caddy gets the fixed address `172.30.0.10` (`PROXY_IP`) on the `web` network, and that is the only
 address the API trusts for `X-Forwarded-For`. Caddy replaces any `X-Forwarded-For` sent by the visitor,
@@ -341,13 +379,14 @@ docker image prune -f
 
 The live server (https://unusualanimals.duckdns.org, `deploy@49.12.226.169`, `/opt/animaldatabase`; the old
 https://49-12-226-169.sslip.io address redirects there via `OLD_DOMAIN`) has no GitHub access. The code is copied
-from the PC instead, as `git archive` of `master` of the three repos:
+from the PC instead, as `git archive` of `master` of the four repos:
 
 ```
 /opt/animaldatabase/
   AnimalDatabase_Server/            API repo, deploy/.env lives here (mode 600, never in git)
   AnimalDatabase_UI/                UI repo, picked up through UI_SOURCE=../../AnimalDatabase_UI
   AnimalDatabaseDinosaurSection/    dinosaur UI, picked up through DINO_SOURCE=../../AnimalDatabaseDinosaurSection
+  AnimalDatabase_Game_UI/           game repo, picked up through GAME_SOURCE=../../AnimalDatabase_Game_UI
 ```
 
 Commit (and push) first, then from PowerShell on the PC:
@@ -356,11 +395,15 @@ Commit (and push) first, then from PowerShell on the PC:
 D:\AnimalDatabase.Api\deploy\redeploy.ps1
 ```
 
-It archives `master` of the three repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
-runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals`, `/extinct/` and `/api/extinct` answer 200 (it
-retries for about a minute and fails loudly if they don't; it does not roll back). Only committed changes are
-deployed. Options: `-Ref <branch>`, `-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`.
-`-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection) and the script stops if that folder is missing.
+It archives `master` of the four repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
+runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals`, `/extinct/`,
+`/game/` and `/api/extinct` answer 200 or 401 as applicable (the two file checks and `/api/extinct` print
+whether the lock is off or enabled; the script retries for about a minute and fails loudly if a check gets
+another status, and it does not roll back). Only committed changes are deployed. Options: `-Ref <branch>`,
+`-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`, `-GameRepo <path>`.
+`-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection)
+and the script stops if that folder is missing. `-GameRepo` defaults to `D:\AnimalDatabaseGameUI` and the
+script stops if that folder is missing.
 
 `schema.sql` is not re-applied to an existing database. Schema changes need an `ALTER TABLE` run by hand (see "Database
 shell" below).

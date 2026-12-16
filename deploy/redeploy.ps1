@@ -73,7 +73,15 @@ check_url() {
   for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
     code=`$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "`$domain:443:127.0.0.1" "https://`$domain`$1" || true)
     if [ "`$code" = 200 ]; then
-      echo "Deploy check OK: `$1"
+      if [ "`$1" = /api/extinct ]; then
+        echo "Deploy check OK: `$1 answered HTTP `$code (lock off)"
+      else
+        echo "Deploy check OK: `$1"
+      fi
+      return 0
+    fi
+    if [ "`$1" = /api/extinct ] && [ "`$code" = 401 ]; then
+      echo "Deploy check OK: `$1 answered HTTP `$code (admin-only lock enabled)"
       return 0
     fi
     sleep 5

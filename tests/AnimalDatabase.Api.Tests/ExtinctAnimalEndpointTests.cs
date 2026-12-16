@@ -25,7 +25,8 @@ public class ExtinctAnimalEndpointTests
         var repository = new FakeExtinctAnimalRepository();
         repository.Add(Sample(1, "Tyrannosaurus rex", "Cretaceous", "carnivore"));
         repository.Add(Sample(2, "Stegosaurus stenops", "Jurassic", "herbivore"));
-        using var factory = new ApiFactory(dinosaurRepository: repository);
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
         var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/api/extinct?period=jurassic&diet=HERBIVORE");
@@ -67,7 +68,8 @@ public class ExtinctAnimalEndpointTests
             }
         ];
         repository.Add(sample);
-        using var factory = new ApiFactory(dinosaurRepository: repository);
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
         var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/api/extinct/7");
@@ -96,7 +98,8 @@ public class ExtinctAnimalEndpointTests
         var repository = new FakeExtinctAnimalRepository();
         repository.Add(Sample(1, "Visible", "Cretaceous", "carnivore", AnimalStatus.Approved));
         repository.Add(Sample(2, "Hidden", "Cretaceous", "carnivore", AnimalStatus.Pending));
-        using var factory = new ApiFactory(dinosaurRepository: repository);
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
         var client = factory.CreateClient();
 
         using var response = await client.GetAsync("/api/extinct");
@@ -110,7 +113,8 @@ public class ExtinctAnimalEndpointTests
     public async Task Create_and_update_follow_the_animal_submission_rules()
     {
         var repository = new FakeExtinctAnimalRepository();
-        using var factory = new ApiFactory(dinosaurRepository: repository);
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
         var client = factory.CreateClient();
 
         using var anonymous = await client.PostAsJsonAsync("/api/extinct", Body());

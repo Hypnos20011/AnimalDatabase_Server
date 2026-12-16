@@ -11,6 +11,10 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
     private const int WorldwideContinentThreshold = 4;
     private const int MaximumSuggestedTextCountries = 8;
     private const int MaximumWarningNames = 5;
+    private static readonly HashSet<string> SoutheastAsianCountryCodes = new(StringComparer.Ordinal)
+    {
+        "BN", "KH", "ID", "LA", "MY", "MM", "PH", "SG", "TH", "TL", "VN"
+    };
 
     private const string GbifCaution =
         "GBIF records come from observations and are only a rough guide to where the animal lives.";
@@ -688,7 +692,10 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
             .Select(continent => continent!)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        var areaIds = new HashSet<string>(continents, StringComparer.Ordinal);
+        var areaIds = countries.Select(AreaForCountry)
+            .Where(area => area is not null)
+            .Select(area => area!)
+            .ToHashSet(StringComparer.Ordinal);
         if (additionalAreas is not null)
         {
             areaIds.UnionWith(additionalAreas.Where(RangeAreaCatalog.IsAllowed));
@@ -731,6 +738,29 @@ public sealed class RangeSuggestionService : IRangeSuggestionService
             Warnings = warnings.Distinct(StringComparer.Ordinal).ToList(),
             Attribution = attribution
         };
+    }
+
+    private static string? AreaForCountry(RangeSuggestionCountry country)
+    {
+        if (country.Continent == "oceania")
+        {
+            return country.Code switch
+            {
+                "AU" or "NF" or "CX" or "CC" => "australia",
+                "NZ" => "new zealand",
+                "PG" => "new guinea",
+                _ => "pacific islands"
+            };
+        }
+
+        if (country.Continent == "asia")
+        {
+            return country.Code is not null && SoutheastAsianCountryCodes.Contains(country.Code)
+                ? "southeast asia"
+                : "asia";
+        }
+
+        return country.Continent;
     }
 
     private static string? BuildSuggestedRegion(IReadOnlyList<string> countries, string rangeKind)

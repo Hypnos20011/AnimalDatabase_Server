@@ -231,7 +231,8 @@ public class RangeSuggestionServiceTests
         }, false);
 
         Assert.Equal(["Australia", "Côte d'Ivoire"], result.Suggestion!.Countries);
-        Assert.Contains("oceania", result.Suggestion.Areas);
+        Assert.Contains("australia", result.Suggestion.Areas);
+        Assert.DoesNotContain("oceania", result.Suggestion.Areas);
         Assert.Contains("africa", result.Suggestion.Areas);
         Assert.Contains(result.Suggestion.Warnings,
             warning => warning.Contains("GBIF records come from observations"));
@@ -239,6 +240,46 @@ public class RangeSuggestionServiceTests
         Assert.Equal(["iucn", "sealifebase_range", "gbif"],
             result.SourcesTried.Select(source => source.Source));
         Assert.Empty(handler.MissingKeys);
+    }
+
+    [Theory]
+    [InlineData("Australia", "AU", "australia")]
+    [InlineData("Norfolk Island", "NF", "australia")]
+    [InlineData("Christmas Island", "CX", "australia")]
+    [InlineData("Cocos (Keeling) Islands", "CC", "australia")]
+    [InlineData("New Zealand", "NZ", "new zealand")]
+    [InlineData("Papua New Guinea", "PG", "new guinea")]
+    [InlineData("Fiji", "FJ", "pacific islands")]
+    public async Task Dataset_suggestions_use_finer_Oceania_areas(string name, string code, string expectedArea)
+    {
+        var suggestion = await SuggestFromCountries((name, code));
+
+        Assert.Equal([expectedArea], suggestion.Areas);
+        Assert.DoesNotContain("oceania", suggestion.Areas);
+    }
+
+    [Fact]
+    public async Task Dataset_suggestions_split_Southeast_Asia_and_keep_both_Asia_values_when_needed()
+    {
+        var southeastAsia = await SuggestFromCountries(("Thailand", "TH"));
+        var combined = await SuggestFromCountries(("India", "IN"), ("Indonesia", "ID"));
+
+        Assert.Equal(["southeast asia"], southeastAsia.Areas);
+        Assert.Equal(["asia", "southeast asia"], combined.Areas);
+    }
+
+    [Fact]
+    public async Task Finer_regions_still_count_as_one_continent_for_the_worldwide_rule()
+    {
+        var threeContinents = await SuggestFromCountries(
+            ("Australia", "AU"), ("New Zealand", "NZ"), ("Papua New Guinea", "PG"), ("Fiji", "FJ"),
+            ("India", "IN"), ("Indonesia", "ID"), ("Nigeria", "NG"));
+        var fourContinents = await SuggestFromCountries(
+            ("Australia", "AU"), ("New Zealand", "NZ"), ("Papua New Guinea", "PG"), ("Fiji", "FJ"),
+            ("India", "IN"), ("Indonesia", "ID"), ("Nigeria", "NG"), ("France", "FR"));
+
+        Assert.DoesNotContain("worldwide", threeContinents.Areas);
+        Assert.Contains("worldwide", fourContinents.Areas);
     }
 
     [Fact]
@@ -308,5 +349,20 @@ public class RangeSuggestionServiceTests
         }, memoryCache, rangeSettings);
         return new RangeSuggestionService(memoryCache, store, gbifClient, iucn, wormsClient, rangeSettings,
             NullLogger<RangeSuggestionService>.Instance);
+    }
+
+    private static async Task<RangeSuggestion> SuggestFromCountries(params (string Name, string Code)[] countries)
+    {
+        var store = new FakeRangeDatasetStore();
+        store.Matches["mdd"] = new RangeDatasetMatch("mdd", "MDD", "https://mdd.example/species",
+            "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "MDD citation", false,
+            countries.Select(country => new RangeDatasetCountry(country.Name, country.Code)).ToArray());
+        var service = CreateService(new FixtureHttpHandler(), new FakeIucnRedListClient(), store);
+        var result = await service.GetSuggestionAsync(new WikipediaImportResult
+        {
+            ScientificName = "Panthera leo",
+            TaxonomicClass = "mammal"
+        }, false);
+        return result.Suggestion!;
     }
 }

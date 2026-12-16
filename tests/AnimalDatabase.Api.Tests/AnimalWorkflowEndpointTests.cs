@@ -31,6 +31,7 @@ public class AnimalWorkflowEndpointTests
         sourceAnimal.IucnAssessmentYear = 2021;
         sourceAnimal.IucnRedListVersion = "2026-2";
         sourceAnimal.LengthMmMax = 1200m;
+        sourceAnimal.RangeAreas = ["oceania", "asia"];
         repository.AllResult = [sourceAnimal];
         using var host = new TestHost(repository);
         var client = host.CreateClient();
@@ -72,6 +73,8 @@ public class AnimalWorkflowEndpointTests
             animal.GetProperty("iucnAssessmentUrl").GetString());
         Assert.False(animal.TryGetProperty("iucnAssessmentId", out _));
         Assert.False(animal.TryGetProperty("factSources", out _));
+        Assert.Equal(["oceania", "asia"], animal.GetProperty("rangeAreas").EnumerateArray()
+            .Select(area => area.GetString()));
 
         sourceAnimal.FactSources =
         [
@@ -93,6 +96,8 @@ public class AnimalWorkflowEndpointTests
         using var detailDocument = JsonDocument.Parse(await detailResponse.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
         Assert.False(detailDocument.RootElement.TryGetProperty("rangeCountries", out _));
+        Assert.Equal(["oceania", "asia"], detailDocument.RootElement.GetProperty("rangeAreas").EnumerateArray()
+            .Select(area => area.GetString()));
         var sources = detailDocument.RootElement.GetProperty("factSources").EnumerateArray().ToArray();
         Assert.Equal(2, sources.Length);
         var source = sources.Single(item => item.GetProperty("fact").GetString() == "length");
@@ -3026,6 +3031,113 @@ public class AnimalWorkflowEndpointTests
           }
         }
         """;
+
+    [Fact]
+    public async Task Admin_create_and_update_enforce_legacy_Oceania_compatibility()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var createNewAreas = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            FactSourceAnimalRequest(null, null, rangeAreas: ["asia", "southeast asia"]));
+        using var created = await client.SendAsync(createNewAreas);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(["asia", "southeast asia"], repository.CreateRequests.Single().RangeAreas);
+
+        using var createLegacy = CreateRequest(HttpMethod.Post, "/api/animals", ApiFactory.TestKey,
+            FactSourceAnimalRequest(null, null, rangeAreas: ["oceania"]));
+        using var rejectedCreate = await client.SendAsync(createLegacy);
+        Assert.Equal(HttpStatusCode.BadRequest, rejectedCreate.StatusCode);
+        Assert.Single(repository.CreateRequests);
+
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        var legacyAnimal = repository.Animals[1];
+        legacyAnimal.ScientificName = "Panthera leo";
+        legacyAnimal.RangeAreas = ["oceania"];
+        legacyAnimal.RangeRegion = "New Zealand";
+        legacyAnimal.RangeKind = RangeKindCatalog.FoundIn;
+        using var keepLegacy = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            FactSourceAnimalRequest(null, null, rangeAreas: ["oceania"]));
+        using var kept = await client.SendAsync(keepLegacy);
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.Equal(["oceania"], repository.UpdateRequests.Last().RangeAreas);
+
+        using var replaceLegacy = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            FactSourceAnimalRequest(null, null, rangeAreas: ["new zealand", "australia"]));
+        using var replaced = await client.SendAsync(replaceLegacy);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        Assert.Equal(["new zealand", "australia"], legacyAnimal.RangeAreas);
+
+        using var restoreLegacy = CreateRequest(HttpMethod.Put, "/api/animals/1", ApiFactory.TestKey,
+            FactSourceAnimalRequest(null, null, rangeAreas: ["oceania"]));
+        using var rejectedRestore = await client.SendAsync(restoreLegacy);
+        Assert.Equal(HttpStatusCode.BadRequest, rejectedRestore.StatusCode);
+
+        repository.AddAnimal(2, AnimalStatus.Approved);
+        repository.Animals[2].ScientificName = "Panthera leo";
+        repository.Animals[2].RangeAreas = ["asia"];
+        using var addSoutheastAsia = CreateRequest(HttpMethod.Put, "/api/animals/2", ApiFactory.TestKey,
+            FactSourceAnimalRequest(null, null, rangeAreas: ["asia", "southeast asia"]));
+        using var updatedAsia = await client.SendAsync(addSoutheastAsia);
+        Assert.Equal(HttpStatusCode.OK, updatedAsia.StatusCode);
+        Assert.Equal(["asia", "southeast asia"], repository.Animals[2].RangeAreas);
+    }
+
+    [Fact]
+    public async Task Admin_range_area_review_returns_sorted_lists_and_requires_the_admin_role()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Approved);
+        repository.Animals[1].CommonName = "Kiwi";
+        repository.Animals[1].RangeAreas = ["oceania"];
+        repository.AddAnimal(2, AnimalStatus.Rejected);
+        repository.Animals[2].CommonName = "Emu";
+        repository.Animals[2].RangeAreas = ["oceania", "pacific ocean"];
+        repository.AddAnimal(3, AnimalStatus.Rejected);
+        repository.Animals[3].CommonName = "Himalaya pika";
+        repository.Animals[3].RangeAreas = ["asia"];
+        repository.Animals[3].RangeRegion = "Himalayas";
+        repository.AddAnimal(4, AnimalStatus.Pending);
+        repository.Animals[4].CommonName = "Borneo bat";
+        repository.Animals[4].ScientificName = "Pteropus borneoensis";
+        repository.Animals[4].RangeAreas = ["asia"];
+        repository.Animals[4].RangeRegion = "South-East Asia; Malay Peninsula";
+        repository.Animals[4].RangeKind = RangeKindCatalog.EndemicTo;
+        repository.AddAnimal(5, AnimalStatus.Pending);
+        repository.Animals[5].CommonName = "Sunda pangolin";
+        repository.Animals[5].RangeAreas = ["asia", "southeast asia"];
+        repository.AllResult = repository.Animals.Values.ToArray();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var anonymous = await client.GetAsync("/api/admin/range-areas");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var testerRequest = CreateRequest(HttpMethod.Get, "/api/admin/range-areas", ApiFactory.TesterKey);
+        using var tester = await client.SendAsync(testerRequest);
+        Assert.Equal(HttpStatusCode.Forbidden, tester.StatusCode);
+
+        using var adminRequest = CreateRequest(HttpMethod.Get, "/api/admin/range-areas", ApiFactory.TestKey);
+        using var response = await client.SendAsync(adminRequest);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        var legacy = root.GetProperty("legacyOceania").EnumerateArray().ToArray();
+        var asia = root.GetProperty("asiaReview").EnumerateArray().ToArray();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal(Role.Admin, repository.GetAllViewers.Last());
+        Assert.Equal(["Emu", "Kiwi"], legacy.Select(item => item.GetProperty("commonName").GetString()));
+        Assert.Equal([AnimalStatus.Rejected, AnimalStatus.Approved],
+            legacy.Select(item => item.GetProperty("status").GetString()));
+        Assert.DoesNotContain(legacy, item => item.TryGetProperty("mentionsSoutheastAsia", out _));
+        Assert.Equal(["Borneo bat", "Himalaya pika"], asia.Select(item => item.GetProperty("commonName").GetString()));
+        Assert.True(asia[0].GetProperty("mentionsSoutheastAsia").GetBoolean());
+        Assert.False(asia[1].GetProperty("mentionsSoutheastAsia").GetBoolean());
+        Assert.Equal("South-East Asia; Malay Peninsula", asia[0].GetProperty("endemicTo").GetString());
+        Assert.Equal(["asia"], asia[0].GetProperty("rangeAreas").EnumerateArray()
+            .Select(area => area.GetString()));
+    }
 
     private static CreateAnimalRequest CreateAnimalRequestWithImages(params string[] urls) => new()
     {

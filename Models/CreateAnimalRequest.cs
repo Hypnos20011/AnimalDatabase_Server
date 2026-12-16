@@ -231,7 +231,7 @@ public class CreateAnimalRequest : IValidatableObject
                         [nameof(RangeAreas)]);
                 }
 
-                if (RangeAreas.Any(area => !RangeAreaCatalog.IsAllowed(area)))
+                if (RangeAreas.Any(area => !RangeAreaCatalog.IsAllowedInAnimalRequest(area)))
                 {
                     yield return new ValidationResult("Each range area must be a valid range area id.",
                         [nameof(RangeAreas)]);

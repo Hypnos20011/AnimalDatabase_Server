@@ -8,7 +8,7 @@ namespace AnimalDatabase.Api.Tests;
 public class StrictAnimalCatalogTests
 {
     [Fact]
-    public void Range_area_catalog_contains_the_thirteen_fixed_entries()
+    public void Range_area_catalog_contains_the_seventeen_fixed_living_entries()
     {
         Assert.Equal(
         [
@@ -16,16 +16,27 @@ public class StrictAnimalCatalogTests
             new RangeAreaOption("africa", "Africa", "continent"),
             new RangeAreaOption("antarctica", "Antarctica", "continent"),
             new RangeAreaOption("asia", "Asia", "continent"),
+            new RangeAreaOption("southeast asia", "Southeast Asia", "region"),
             new RangeAreaOption("europe", "Europe", "continent"),
             new RangeAreaOption("north america", "North America", "continent"),
             new RangeAreaOption("south america", "South America", "continent"),
-            new RangeAreaOption("oceania", "Oceania", "continent"),
+            new RangeAreaOption("australia", "Australia", "region"),
+            new RangeAreaOption("new zealand", "New Zealand", "region"),
+            new RangeAreaOption("new guinea", "New Guinea", "region"),
+            new RangeAreaOption("pacific islands", "Pacific Islands", "region"),
             new RangeAreaOption("atlantic ocean", "Atlantic Ocean", "ocean"),
             new RangeAreaOption("pacific ocean", "Pacific Ocean", "ocean"),
             new RangeAreaOption("indian ocean", "Indian Ocean", "ocean"),
             new RangeAreaOption("arctic ocean", "Arctic Ocean", "ocean"),
             new RangeAreaOption("southern ocean", "Southern Ocean", "ocean")
         ], RangeAreaCatalog.Areas);
+        Assert.False(RangeAreaCatalog.IsAllowed("oceania"));
+        Assert.True(RangeAreaCatalog.IsAllowed("asia"));
+        Assert.True(RangeAreaCatalog.IsAllowed("southeast asia"));
+        Assert.Equal(13, RangeAreaCatalog.FossilAreas.Count);
+        Assert.True(RangeAreaCatalog.IsFossilAreaAllowed("oceania"));
+        Assert.True(RangeAreaCatalog.IsFossilAreaAllowed("asia"));
+        Assert.False(RangeAreaCatalog.IsFossilAreaAllowed("australia"));
     }
 
 
@@ -126,7 +137,14 @@ public class StrictAnimalCatalogTests
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(options);
         Assert.Equal(18, options.Licenses.Count);
-        Assert.Equal(13, options.RangeAreas.Count);
+        Assert.Equal(17, options.RangeAreas.Count);
+        Assert.DoesNotContain(options.RangeAreas, area => area.Id == "oceania");
+        Assert.Contains(options.RangeAreas, area => area.Id == "asia");
+        Assert.Contains(options.RangeAreas, area => area.Id == "southeast asia");
+        Assert.Contains(options.RangeAreas, area => area.Id == "australia");
+        Assert.Contains(options.RangeAreas, area => area.Id == "new zealand");
+        Assert.Contains(options.RangeAreas, area => area.Id == "new guinea");
+        Assert.Contains(options.RangeAreas, area => area.Id == "pacific islands");
         Assert.Equal(19, options.HabitatTypes.Count);
         Assert.Equal(HabitatTypeCatalog.Allowed, options.HabitatTypes);
         Assert.Equal(10, options.MaxImages);

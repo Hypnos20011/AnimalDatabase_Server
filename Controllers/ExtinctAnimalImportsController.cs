@@ -51,7 +51,7 @@ public class ExtinctAnimalImportsController : ControllerBase
             Diets = ExtinctAnimalDietCatalog.Allowed,
             Locomotion = ExtinctAnimalLocomotionCatalog.Allowed,
             Clades = ExtinctAnimalCladeCatalog.Allowed,
-            FossilAreas = RangeAreaCatalog.Areas,
+            FossilAreas = RangeAreaCatalog.FossilAreas,
             UnknownFacts = ExtinctAnimalUnknownFactCatalog.Keys,
             Licenses = LicenseCatalog.Pickable,
             MaxImages = CreateExtinctAnimalRequest.MaxImagesPerExtinctAnimal,

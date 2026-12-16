@@ -315,6 +315,7 @@ public class AdminKeyTests
     {
         var open = Endpoints()
             .Where(endpoint => endpoint.Controller != typeof(AdminController)
+                && endpoint.Controller != typeof(AdminRangeAreasController)
                 && endpoint.Controller != typeof(WikipediaController)
                 && endpoint.Controller != typeof(ReviewController)
                 && endpoint.Controller != typeof(ExtinctAnimalReviewController)

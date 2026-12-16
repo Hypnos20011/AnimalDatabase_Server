@@ -166,7 +166,7 @@ public class CreateExtinctAnimalRequest : IValidatableObject
                         [nameof(FossilAreas)]);
                 }
 
-                if (FossilAreas.Any(area => !RangeAreaCatalog.IsAllowed(area)))
+                if (FossilAreas.Any(area => !RangeAreaCatalog.IsFossilAreaAllowed(area)))
                 {
                     yield return new ValidationResult("Each fossil area must be a valid range area id.",
                         [nameof(FossilAreas)]);

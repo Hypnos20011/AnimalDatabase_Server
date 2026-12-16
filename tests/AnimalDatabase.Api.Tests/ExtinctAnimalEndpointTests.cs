@@ -167,6 +167,26 @@ public class ExtinctAnimalEndpointTests
     }
 
     [Fact]
+    public async Task Fossil_areas_still_accept_legacy_Oceania_and_Asia()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        using var factory = new ApiFactory(dinosaurRepository: repository);
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/extinct")
+        {
+            Content = JsonContent.Create(Body(fossilAreas: ["oceania", "asia"]))
+        };
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(["oceania", "asia"], document.RootElement.GetProperty("fossilAreas")
+            .EnumerateArray().Select(item => item.GetString()));
+    }
+
+    [Fact]
     public async Task Review_requires_a_fossil_area_before_approval()
     {
         var repository = new FakeExtinctAnimalRepository();

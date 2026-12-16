@@ -197,6 +197,11 @@ public class ExtinctAnimalFormEndpointTests
         Assert.Equal("north america",
             optionsDocument.RootElement.GetProperty("fossilAreas").EnumerateArray().Single(item =>
                 item.GetProperty("id").GetString() == "north america").GetProperty("id").GetString());
+        var fossilAreas = optionsDocument.RootElement.GetProperty("fossilAreas").EnumerateArray().ToArray();
+        Assert.Equal(13, fossilAreas.Length);
+        Assert.Contains(fossilAreas, item => item.GetProperty("id").GetString() == "asia");
+        Assert.Contains(fossilAreas, item => item.GetProperty("id").GetString() == "oceania");
+        Assert.DoesNotContain(fossilAreas, item => item.GetProperty("id").GetString() == "australia");
 
         using var anonymous = await client.GetAsync("/api/extinct/check?scientificName=Triceratops%20horridus");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);

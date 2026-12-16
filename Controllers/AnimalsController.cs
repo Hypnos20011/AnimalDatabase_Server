@@ -64,6 +64,13 @@ public class AnimalsController : ControllerBase
     public async Task<ActionResult<Animal>> Create(CreateAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
+        if (role == Role.Admin && request.RangeAreas.Contains(RangeAreaCatalog.LegacyOceaniaId,
+                StringComparer.Ordinal))
+        {
+            ModelState.AddModelError(nameof(request.RangeAreas), "Oceania is no longer a selectable range area.");
+            return ValidationProblem(ModelState);
+        }
+
         var factSourceError = await FactSourceValidator.ValidateAndNormalizeAsync(request,
             HttpContext.RequestServices.GetRequiredService<ITraitDatasetStore>(), HttpContext.RequestAborted);
         if (factSourceError is not null)
@@ -171,6 +178,14 @@ public class AnimalsController : ControllerBase
             request.ActivityPattern = existingAnimal.ActivityPattern;
             request.Skittishness = existingAnimal.Skittishness;
             request.HandlingOk = existingAnimal.HandlingOk;
+        }
+
+        if (role == Role.Admin && request.RangeAreas.Contains(RangeAreaCatalog.LegacyOceaniaId,
+                StringComparer.Ordinal) &&
+            !existingAnimal.RangeAreas.Contains(RangeAreaCatalog.LegacyOceaniaId, StringComparer.Ordinal))
+        {
+            ModelState.AddModelError(nameof(request.RangeAreas), "Oceania can only be kept on an existing animal.");
+            return ValidationProblem(ModelState);
         }
 
         var duplicate = FindDuplicatePhotos(request.Images.Select(image => (image.Url, (string?)null)));

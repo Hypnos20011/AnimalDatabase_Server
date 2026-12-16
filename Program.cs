@@ -236,6 +236,8 @@ if (app.Environment.IsDevelopment() && mediaSettings.Provider.Equals("Local", St
     });
 }
 
+app.UseMiddleware<SectionFilesAdminOnlyMiddleware>();
+
 if (spaRoot is not null)
 {
     app.UseSpaFiles(spaRoot);

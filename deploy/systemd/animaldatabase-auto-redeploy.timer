@@ -1,0 +1,11 @@
+[Unit]
+Description=Check GitHub and redeploy Animal Database every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

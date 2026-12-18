@@ -84,7 +84,19 @@ if [[ -n "$schema" && ! -f "$schema" ]]; then
   exit 2
 fi
 
-lock_dir=${ANIMALDATABASE_AUTO_REDEPLOY_DIR:-/opt/animaldatabase/auto-redeploy}
+if [[ "${ANIMALDATABASE_REDEPLOY_SELF_COPY:-0}" != 1 ]]; then
+  self_copy=$(mktemp /tmp/adb-redeploy.XXXXXX.sh)
+  trap 'rm -f -- "$self_copy"' EXIT
+  cp -- "$0" "$self_copy"
+  if ANIMALDATABASE_REDEPLOY_SELF_COPY=1 bash "$self_copy" "${original_args[@]}"; then
+    exit 0
+  else
+    result=$?
+    exit "$result"
+  fi
+fi
+
+lock_dir=${ANIMALDATABASE_AUTO_REDEPLOY_DIR:-$deploy_dir/auto-redeploy}
 mkdir -p -- "$lock_dir"
 exec 9>"$lock_dir/redeploy.lock"
 if ((no_wait)); then
@@ -94,18 +106,6 @@ if ((no_wait)); then
   fi
 else
   flock 9
-fi
-
-if [[ "${ANIMALDATABASE_REDEPLOY_SELF_COPY:-0}" != 1 ]]; then
-  self_copy=$(mktemp /tmp/adb-redeploy.XXXXXX.sh)
-  trap 'rm -f -- "$self_copy"' EXIT
-  cp -- "$0" "$self_copy"
-  if ANIMALDATABASE_REDEPLOY_SELF_COPY=1 bash "$self_copy" "${original_args[@]}" 9>&9; then
-    exit 0
-  else
-    result=$?
-    exit "$result"
-  fi
 fi
 
 work_dir=$(mktemp -d)

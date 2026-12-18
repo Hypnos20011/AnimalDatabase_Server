@@ -95,7 +95,7 @@ write_state "$snapshot" "$last_attempted"
 shas=$(paste -sd ' ' "$snapshot")
 log_line "AUTO-DEPLOY starting: $shas"
 deployment_output="$work_dir/redeploy-output"
-if bash "$deploy_root/$server_repo/deploy/redeploy.sh" --no-wait > "$deployment_output" 2>&1; then
+if bash "$deploy_root/$server_repo/deploy/redeploy.sh" --dir "$deploy_root" --no-wait > "$deployment_output" 2>&1; then
   result=0
 else
   result=$?

@@ -1,0 +1,12 @@
+[Unit]
+Description=Animal Database automatic redeploy
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/bin/bash /opt/animaldatabase/AnimalDatabase_Server/deploy/auto-redeploy.sh
+TimeoutStartSec=1800

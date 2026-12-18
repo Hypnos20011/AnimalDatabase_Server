@@ -26,8 +26,9 @@ deploy/
   schema.sql               schema + data of the local animaldatabase (no users, no grants)
   init/02-app-user.sh      first start only: creates the limited app user from .env
   backup/backup.sh         nightly dump loop used by the backup service
-  redeploy.ps1             PC -> server deploy without GitHub access on the server (see "Deploying from the PC")
-  pull-backups.ps1         copies new server backups to D:\AnimalDatabase-server-backups (see "Backups and restore")
+  redeploy.sh              server-side deploy from GitHub
+  auto-redeploy.sh         checks master of the four repos and redeploys when it changes
+  systemd/                 the automatic-deploy service and timer
   watchdog/                health check every 5 minutes that posts to a webhook on down/recovered (see "Watchdog")
 ```
 
@@ -368,18 +369,15 @@ and reload it: deep links must load the site, not a 404.
 
 ## Updating
 
-```bash
-cd ~/apps/AnimalDatabase_UI && git pull
-cd ~/apps/AnimalDatabase_Server && git pull
-cd deploy && docker compose up -d --build
-docker image prune -f
-```
+Merge a pull request to `master` in any of the four repositories. The server checks GitHub every two minutes and
+redeploys automatically; see "Deploying (current setup): automatic from the server" below.
 
-### Deploying from the PC (current setup)
+### Deploying (current setup): automatic from the server
 
-The live server (https://unusualanimals.duckdns.org, `deploy@49.12.226.169`, `/opt/animaldatabase`; the old
-https://49-12-226-169.sslip.io address redirects there via `OLD_DOMAIN`) has no GitHub access. The code is copied
-from the PC instead, as `git archive` of `master` of the four repos:
+The server downloads the latest `master` archives of the four public GitHub repositories over HTTPS. No GitHub key
+or token is needed. After a pull request is merged, the next poll (within about two minutes) backs up the database,
+swaps the repository folders while keeping `.env`, rebuilds Docker, and checks the public URLs. Only pushed and merged
+changes are deployed; no laptop command is needed.
 
 ```
 /opt/animaldatabase/
@@ -387,23 +385,81 @@ from the PC instead, as `git archive` of `master` of the four repos:
   AnimalDatabase_UI/                UI repo, picked up through UI_SOURCE=../../AnimalDatabase_UI
   AnimalDatabaseDinosaurSection/    dinosaur UI, picked up through DINO_SOURCE=../../AnimalDatabaseDinosaurSection
   AnimalDatabase_Game_UI/           game repo, picked up through GAME_SOURCE=../../AnimalDatabase_Game_UI
+  backups/                          database dumps; kept across redeploys
+  auto-redeploy/                    poller state, lock and log; kept across redeploys
 ```
 
-Commit (and push) first, then from PowerShell on the PC:
+Manual use of `redeploy.sh` is for the server itself, in the Hetzner Cloud Console or from a personal device, not from
+the work laptop. It accepts `--ref <ref>` (default `master`, for example `--ref <sha>` to roll back all four repos),
+`--server-ref <ref>`, `--ui-ref <ref>`, `--dino-ref <ref>`, `--game-ref <ref>`, `--skip-backup`, `--schema <path>`,
+`--dir <path>` (default `/opt/animaldatabase`) and `--no-wait`. Per-repository refs override `--ref`. `--schema` must
+name a file already on the server and replaces the schema file in the new server checkout.
 
-```powershell
-D:\AnimalDatabase.Api\deploy\redeploy.ps1
+Check the timer, last run and recent service output on the server with:
+
+```bash
+systemctl list-timers animaldatabase-auto-redeploy.timer
+systemctl status animaldatabase-auto-redeploy.service
+journalctl -u animaldatabase-auto-redeploy.service -n 50
+tail -n 50 /opt/animaldatabase/auto-redeploy/auto-redeploy.log
 ```
 
-It archives `master` of the four repos, copies the archives over SSH, takes a backup, swaps the folders (keeping `.env`),
-runs `docker compose up -d --build`, prunes old images and then checks that `/`, `/api/animals`, `/extinct/`,
-`/game/` and `/api/extinct` answer 200 or 401 as applicable (the two file checks and `/api/extinct` print
-whether the lock is off or enabled; the script retries for about a minute and fails loudly if a check gets
-another status, and it does not roll back). Only committed changes are deployed. Options: `-Ref <branch>`,
-`-SkipBackup`, `-Server deploy@<ip>`, `-UiRepo <path>`, `-DinoRepo <path>`, `-GameRepo <path>`.
-`-DinoRepo` defaults to `D:\AnimalDatabaseDinosaur` (the local checkout of GitHub's AnimalDatabaseDinosaurSection)
-and the script stops if that folder is missing. `-GameRepo` defaults to `D:\AnimalDatabaseGameUI` and the
-script stops if that folder is missing.
+`last-attempted-shas` records the four-commit set most recently tried; `last-deployed-shas` records the last successful
+deployment. The poller logs each attempt to `auto-redeploy.log` and the system journal; the log is trimmed to the latest
+2,000 lines. A network check failure changes no state, and a failed deploy is not retried until a master commit changes.
+The poller uses `--no-wait`; when another deploy holds the shared lock, it restores the prior attempted state and tries
+again on the next timer tick. To retry a failed set manually, remove
+`/opt/animaldatabase/auto-redeploy/last-attempted-shas`; the next timer tick will try the current master again.
+
+#### One-time setup after this change is merged
+
+Paste these commands into the Hetzner Cloud Console in the browser (the server's Console button in the Hetzner panel),
+or run them from a personal device, not from the work laptop. This console is a local login, not SSH, so the SSH
+settings do not apply. The setup created `deploy` without a password and did not set a root password, so console login
+may not be possible. If the console asks for a password Leo does not have, stop and ask before changing any password;
+do not weaken the SSH settings.
+
+Check required tools first:
+
+```bash
+command -v git curl tar flock docker
+```
+
+If `git` is missing, install it as root with `apt update && apt install -y git`, or as `deploy` with
+`sudo apt update && sudo apt install -y git`. Ubuntu installs `flock` with `util-linux` by default.
+
+Download and run the first deploy as `deploy`, so files under `/opt/animaldatabase` keep the correct ownership:
+
+```bash
+curl -fsSL -o /tmp/redeploy.sh https://raw.githubusercontent.com/Hypnos20011/AnimalDatabase_Server/master/deploy/redeploy.sh
+bash /tmp/redeploy.sh
+rm -f /tmp/redeploy.sh
+```
+
+If logged in as root, run the same first deploy through the `deploy` account:
+
+```bash
+sudo -u deploy -H bash -c 'curl -fsSL -o /tmp/redeploy.sh https://raw.githubusercontent.com/Hypnos20011/AnimalDatabase_Server/master/deploy/redeploy.sh && bash /tmp/redeploy.sh && rm -f /tmp/redeploy.sh'
+```
+
+Install and start the timer:
+
+```bash
+sudo install -o root -g root -m 644 /opt/animaldatabase/AnimalDatabase_Server/deploy/systemd/animaldatabase-auto-redeploy.service /opt/animaldatabase/AnimalDatabase_Server/deploy/systemd/animaldatabase-auto-redeploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now animaldatabase-auto-redeploy.timer
+```
+
+Verify the timer and its first run:
+
+```bash
+systemctl status animaldatabase-auto-redeploy.timer
+systemctl list-timers animaldatabase-auto-redeploy.timer
+journalctl -u animaldatabase-auto-redeploy.service -n 50
+```
+
+Because there is no `last-attempted-shas` initially, the first tick deploys the current master once and records it; this
+is expected. No GitHub key or token is needed because all four repositories are public.
 
 `schema.sql` is not re-applied to an existing database. Schema changes need an `ALTER TABLE` run by hand (see "Database
 shell" below).
@@ -489,7 +545,7 @@ Run `Database/animal_wingspan.sql` locally first; apply it live only after a bac
 deploy this API before the UI.
 Run `Database/animal_leg_span.sql` locally first and confirm `SHOW COLUMNS FROM animals LIKE 'leg_span%'` shows both
 nullable `DECIMAL(10,2)` columns. After a live backup and Leo's explicit approval, run it on the live database before
-the API starts; the old API ignores the added columns. Deploy this API with `redeploy.ps1` before the UI, then verify
+the API starts; the old API ignores the added columns. Deploy this API with `redeploy.sh` before the UI, then verify
 `/api/animals/14` returns both fields as null and the old UI still works. Cached old UI edits after values are entered
 clear them, so hard-refresh after the UI deploy. Rollback: before the UI, redeploy the previous API and leave the
 columns; after the UI, roll back the UI then the API. Dropping columns is optional only after a fresh backup and Leo's
@@ -519,7 +575,7 @@ WHERE a.habitat_type IS NOT NULL AND h.animal_id IS NULL;
 ```
 
 Merge the matching UI branch `feat/multiple-habitat-types` together with this API branch and deploy both together with
-`redeploy.ps1`, because the API now only speaks `habitatTypes`. Future data scripts must write to
+`redeploy.sh`, because the API now only speaks `habitatTypes`. Future data scripts must write to
 `animal_habitat_types`, not `animals.habitat_type`.
 After deploying this API and confirming `GET /api/animals` and `GET /api/stats` are healthy, take a second live backup
 and run `Database/drop_is_domesticated.sql`. This column has no API read or write path. Do not run the drop before the
@@ -600,7 +656,7 @@ warning instead. A failed claims request leaves those imported fields empty.
 Between this API deployment and the matching 27b UI deployment, the old form cannot create animals because it has no
 range-area picker; do not add animals during that interval. The old detail view will display every animal as Wild and
 the old stats page will show an empty Domesticated line, while its Wild-only filter continues to work because the
-pre-check must confirm there are no domesticated animals. Deploy 27c and 27b promptly with `redeploy.ps1`; the UI is
+pre-check must confirm there are no domesticated animals. Deploy 27c and 27b promptly with `redeploy.sh`; the UI is
 built into the API image.
 
 ### IUCN Red List status
@@ -732,14 +788,14 @@ The Caddyfile sends an enforcing `Content-Security-Policy`. It allows no inline 
 is turned off in the UI repo's `angular.json`. If it ever breaks the site, rename the header to
 `Content-Security-Policy-Report-Only` so browsers only log violations.
 
-`redeploy.ps1` doesn't recreate Caddy, so after changing the Caddyfile run this in the live `deploy` folder:
+`redeploy.sh` doesn't recreate Caddy, so after changing the Caddyfile run this in the live `deploy` folder:
 `docker compose up -d --no-deps --force-recreate caddy`.
 
 ## Backups and restore
 
 The `backup` service writes `animaldatabase-YYYY-MM-DD_HHMMSS.sql.gz` to the host folder `BACKUP_HOST_DIR`
 (default `../../backups` next to the two repos, on the live server `/opt/animaldatabase/backups`; the files
-are readable by `deploy` without sudo, and the folder survives `redeploy.ps1`) every night at `BACKUP_TIME_UTC` (default
+are readable by `deploy` without sudo, and the folder survives `redeploy.sh`) every night at `BACKUP_TIME_UTC` (default
 01:30 UTC) and deletes files older than `BACKUP_KEEP_DAYS`
 (default 14).
 
@@ -769,26 +825,14 @@ MD5 over all `animals` and `animal_images` rows is identical to live.
 
 This test is older than some schema additions. Repeat it after those reach the live database.
 
-### Copies on the PC's SSD
+### Backup copies
 
-`pull-backups.ps1` copies every server dump that isn't on the SSD yet into
-`D:\AnimalDatabase-server-backups\`, checks each copy against the server's SHA-256, keeps the newest 60
-files there (it never deletes anything on the server) and appends one line per run to `pull.log` in that
-folder. If D: or the folder is missing, or the server can't be reached, it exits without doing anything.
+Nightly backups remain on the server in `/opt/animaldatabase/backups` and are kept for `BACKUP_KEEP_DAYS` days.
+The Windows Scheduled Task "AnimalDatabase pull backups" called the removed backup-download script; disable or delete
+that task in Windows Task Scheduler. If an off-server copy is wanted, download the files from a personal device, not
+from the work laptop; this task does not configure another backup destination.
 
-```powershell
-D:\AnimalDatabase.Api\deploy\pull-backups.ps1
-```
-
-The Windows Scheduled Task "AnimalDatabase pull backups" (current user, no admin) runs it hidden at logon
-and daily at 18:00, and catches up after a missed run.
-
-To restore one of those copies, copy it to the server and feed it to MariaDB:
-
-```powershell
-scp D:\AnimalDatabase-server-backups\animaldatabase-2026-10-24_013000.sql.gz deploy@49.12.226.169:/tmp/
-ssh deploy@49.12.226.169
-```
+To restore a dump, first copy the chosen file to `/tmp` on the server from a personal device, then load it into MariaDB:
 
 ```bash
 cd /opt/animaldatabase/AnimalDatabase_Server/deploy

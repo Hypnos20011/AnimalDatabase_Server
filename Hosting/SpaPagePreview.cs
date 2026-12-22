@@ -13,6 +13,8 @@ public static partial class SpaPagePreview
     public const string SiteImagePath = "/og-image.png";
     public const string SiteImageAlt =
         "Unusual Animals: a browsable index of the weirdest and most wonderful animals on Earth";
+    public const int SiteImageWidth = 1200;
+    public const int SiteImageHeight = 630;
 
     public static bool TryGetAnimalId(PathString path, out int id)
     {
@@ -58,15 +60,16 @@ public static partial class SpaPagePreview
             : string.IsNullOrWhiteSpace(scientific)
                 ? $"{name} on Unusual Animals."
                 : $"{name} ({scientific}) on Unusual Animals.";
-        var image = AbsoluteUrl(origin, animal.Thumbnail?.Src) ??
-                    AbsoluteUrl(origin, animal.ThumbnailUrl) ??
-                    AbsoluteUrl(origin, SiteImagePath)!;
+        var photo = AbsoluteUrl(origin, animal.Thumbnail?.Src) ?? AbsoluteUrl(origin, animal.ThumbnailUrl);
+        var image = photo ?? AbsoluteUrl(origin, SiteImagePath)!;
         return new PagePreview(
             $"{name} · {SiteTitle}",
             description,
             $"{origin}/animals/{animal.Id}",
             image,
-            string.IsNullOrWhiteSpace(scientific) ? name : $"{name} ({scientific})");
+            string.IsNullOrWhiteSpace(scientific) ? name : $"{name} ({scientific})",
+            photo is null ? SiteImageWidth : null,
+            photo is null ? SiteImageHeight : null);
     }
 
     public static string Apply(string html, PagePreview preview)
@@ -79,6 +82,13 @@ public static partial class SpaPagePreview
         updated = ReplaceMeta(updated, "property", "og:url", preview.Url);
         updated = ReplaceMeta(updated, "property", "og:image", preview.Image);
         updated = ReplaceMeta(updated, "property", "og:image:alt", preview.ImageAlt);
+        updated = preview.ImageWidth is int width && preview.ImageHeight is int height
+            ? ReplaceMeta(
+                ReplaceMeta(updated, "property", "og:image:width", width.ToString()),
+                "property",
+                "og:image:height",
+                height.ToString())
+            : RemoveMeta(RemoveMeta(updated, "property", "og:image:width"), "property", "og:image:height");
         updated = ReplaceMeta(updated, "name", "twitter:card", "summary_large_image");
         return updated;
     }
@@ -128,10 +138,19 @@ public static partial class SpaPagePreview
 
     private static string ReplaceMeta(string html, string attribute, string key, string content)
     {
-        var pattern = $@"<meta\s+[^>]*{attribute}=""{Regex.Escape(key)}""[^>]*>";
         var replacement =
             EscapeReplacement($@"<meta {attribute}=""{key}"" content=""{HtmlEncode(content)}"" />");
-        return Regex.Replace(html, pattern, replacement, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        return Regex.Replace(html, MetaPattern(attribute, key), replacement, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+    }
+
+    private static string RemoveMeta(string html, string attribute, string key)
+    {
+        return Regex.Replace(html, MetaPattern(attribute, key), string.Empty, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+    }
+
+    private static string MetaPattern(string attribute, string key)
+    {
+        return $@"<meta\s+[^>]*{attribute}=""{Regex.Escape(key)}""[^>]*>";
     }
 
     [GeneratedRegex(@"^/animals/(?<id>\d+)/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -144,4 +163,11 @@ public static partial class SpaPagePreview
     private static partial Regex Whitespace();
 }
 
-public sealed record PagePreview(string Title, string Description, string Url, string Image, string ImageAlt);
+public sealed record PagePreview(
+    string Title,
+    string Description,
+    string Url,
+    string Image,
+    string ImageAlt,
+    int? ImageWidth = null,
+    int? ImageHeight = null);

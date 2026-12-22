@@ -21,6 +21,8 @@ public sealed class SpaPagePreviewTests
             <meta property="og:description" content="A browsable index of the weirdest and most wonderful animals on Earth, from the axolotl to the blobfish." />
             <meta property="og:url" content="https://unusualanimals.duckdns.org/" />
             <meta property="og:image" content="https://unusualanimals.duckdns.org/og-image.png" />
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
             <meta property="og:image:alt" content="Unusual Animals: a browsable index of the weirdest and most wonderful animals on Earth" />
             <meta name="twitter:card" content="summary_large_image" />
           </head>
@@ -60,7 +62,27 @@ public sealed class SpaPagePreviewTests
         Assert.Contains("property=\"og:url\" content=\"https://example.test/animals/12\"", html);
         Assert.Contains("property=\"og:image\" content=\"https://example.test/media/okapi.webp\"", html);
         Assert.Contains("property=\"og:image:alt\" content=\"Okapi (Okapia johnstoni)\"", html);
+        Assert.DoesNotContain("og:image:width", html);
+        Assert.DoesNotContain("og:image:height", html);
         Assert.DoesNotContain("<title>Unusual Animals</title>", html);
+    }
+
+    [Fact]
+    public void Apply_keeps_the_site_image_size_when_the_preview_uses_the_site_image()
+    {
+        var html = SpaPagePreview.Apply(
+            IndexHtml,
+            new PagePreview(
+                "Okapi · Unusual Animals",
+                "Okapi on Unusual Animals.",
+                "https://example.test/animals/12",
+                "https://example.test/og-image.png",
+                "Okapi",
+                SpaPagePreview.SiteImageWidth,
+                SpaPagePreview.SiteImageHeight));
+
+        Assert.Contains("property=\"og:image:width\" content=\"1200\"", html);
+        Assert.Contains("property=\"og:image:height\" content=\"630\"", html);
     }
 
     [Fact]
@@ -160,6 +182,8 @@ public sealed class SpaAnimalPreviewHostingTests : IDisposable
                 <meta property="og:description" content="A browsable index of the weirdest and most wonderful animals on Earth, from the axolotl to the blobfish." />
                 <meta property="og:url" content="https://unusualanimals.duckdns.org/" />
                 <meta property="og:image" content="https://unusualanimals.duckdns.org/og-image.png" />
+                <meta property="og:image:width" content="1200" />
+                <meta property="og:image:height" content="630" />
                 <meta property="og:image:alt" content="Unusual Animals: a browsable index of the weirdest and most wonderful animals on Earth" />
               </head>
               <body><app-root>spa-index</app-root></body>
@@ -189,6 +213,8 @@ public sealed class SpaAnimalPreviewHostingTests : IDisposable
         Assert.Contains("property=\"og:title\" content=\"Okapi · Unusual Animals\"", body);
         Assert.Contains("/animals/12", body);
         Assert.Contains("https://example.test/okapi.webp", body);
+        Assert.DoesNotContain("og:image:width", body);
+        Assert.DoesNotContain("og:image:height", body);
     }
 
     [Fact]
@@ -200,6 +226,8 @@ public sealed class SpaAnimalPreviewHostingTests : IDisposable
         var body = await client.GetStringAsync("/animals/12");
 
         Assert.Contains("<title>Unusual Animals</title>", body);
+        Assert.Contains("property=\"og:image:width\" content=\"1200\"", body);
+        Assert.Contains("property=\"og:image:height\" content=\"630\"", body);
         Assert.DoesNotContain("Okapi · Unusual Animals", body);
     }
 

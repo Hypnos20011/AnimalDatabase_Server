@@ -68,7 +68,16 @@ public static partial class SpaHosting
                 contentType = "text/html";
             }
 
+            if (relativePath == IndexFile)
+            {
+                var html = await File.ReadAllTextAsync(file.PhysicalPath);
+                context.Response.ContentType = "text/html; charset=utf-8";
+                await context.Response.WriteAsync(await SpaPagePreview.RenderAsync(context, html));
+                return;
+            }
+
             context.Response.ContentType = contentType;
+
             await context.Response.SendFileAsync(file.PhysicalPath);
         });
         return app;

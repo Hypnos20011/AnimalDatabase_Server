@@ -64,6 +64,47 @@ public sealed class SpaPagePreviewTests
     }
 
     [Fact]
+    public void Apply_rewrites_multiline_tags_from_the_site_index()
+    {
+        const string html = """
+            <title>Unusual Animals</title>
+            <meta
+              name="description"
+              content="site description"
+            />
+            <meta property="og:title" content="Unusual Animals" />
+            <meta
+              property="og:description"
+              content="site description"
+            />
+            <meta property="og:url" content="https://unusualanimals.duckdns.org/" />
+            <meta property="og:image" content="https://unusualanimals.duckdns.org/og-image.png" />
+            <meta
+              property="og:image:alt"
+              content="site image"
+            />
+            """;
+
+        var updated = SpaPagePreview.Apply(
+            html,
+            new PagePreview(
+                "Okapi · Unusual Animals",
+                "A forest giraffe with zebra stripes.",
+                "https://example.test/animals/12",
+                "https://example.test/media/okapi.webp",
+                "Okapi (Okapia johnstoni)"));
+
+        Assert.Contains("<title>Okapi · Unusual Animals</title>", updated);
+        Assert.Contains("name=\"description\" content=\"A forest giraffe with zebra stripes.\"", updated);
+        Assert.Contains("property=\"og:title\" content=\"Okapi · Unusual Animals\"", updated);
+        Assert.Contains("property=\"og:description\" content=\"A forest giraffe with zebra stripes.\"", updated);
+        Assert.Contains("property=\"og:url\" content=\"https://example.test/animals/12\"", updated);
+        Assert.Contains("property=\"og:image\" content=\"https://example.test/media/okapi.webp\"", updated);
+        Assert.Contains("property=\"og:image:alt\" content=\"Okapi (Okapia johnstoni)\"", updated);
+        Assert.DoesNotContain("site description", updated);
+    }
+
+    [Fact]
     public void Apply_encodes_html_in_the_animal_name()
     {
         var html = SpaPagePreview.Apply(

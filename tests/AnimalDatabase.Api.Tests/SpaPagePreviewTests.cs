@@ -120,6 +120,23 @@ public sealed class SpaPagePreviewTests
         Assert.Contains("content=\"Safe &amp; sound\"", html);
         Assert.DoesNotContain("<script>", html);
     }
+
+    [Fact]
+    public void Apply_keeps_dollar_signs_in_animal_text()
+    {
+        var html = SpaPagePreview.Apply(
+            IndexHtml,
+            new PagePreview(
+                "Cost $& more · Unusual Animals",
+                "Price $0 and $'",
+                "https://example.test/animals/1",
+                "https://example.test/og-image.png",
+                "Cost $& more"));
+
+        Assert.Contains("<title>Cost $&amp; more · Unusual Animals</title>", html);
+        Assert.Contains("content=\"Price $0 and $'\"", html);
+        Assert.Contains("<body><app-root>spa-index</app-root></body>", html);
+    }
 }
 
 public sealed class SpaAnimalPreviewHostingTests : IDisposable

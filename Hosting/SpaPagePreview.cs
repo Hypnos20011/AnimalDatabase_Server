@@ -116,16 +116,21 @@ public static partial class SpaPagePreview
             .Replace("\"", "&quot;", StringComparison.Ordinal);
     }
 
+    private static string EscapeReplacement(string value)
+    {
+        return value.Replace("$", "$$", StringComparison.Ordinal);
+    }
+
     private static string ReplaceTitle(string html, string title)
     {
-        return TitleTag().Replace(html, $"<title>{HtmlEncode(title)}</title>", 1);
+        return TitleTag().Replace(html, EscapeReplacement($"<title>{HtmlEncode(title)}</title>"), 1);
     }
 
     private static string ReplaceMeta(string html, string attribute, string key, string content)
     {
         var pattern = $@"<meta\s+[^>]*{attribute}=""{Regex.Escape(key)}""[^>]*>";
         var replacement =
-            $@"<meta {attribute}=""{key}"" content=""{HtmlEncode(content)}"" />";
+            EscapeReplacement($@"<meta {attribute}=""{key}"" content=""{HtmlEncode(content)}"" />");
         return Regex.Replace(html, pattern, replacement, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
     }
 

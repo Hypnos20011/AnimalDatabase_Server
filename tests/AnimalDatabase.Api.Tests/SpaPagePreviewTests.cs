@@ -247,6 +247,41 @@ public sealed class SpaPagePreviewTests
         Assert.Equal("Unusual Animals", preview.ImageAlt);
     }
 
+    [Fact]
+    public void ForAnimal_uses_a_plain_site_description_when_profile_and_scientific_name_are_blank()
+    {
+        var preview = SpaPagePreview.ForAnimal(
+            PreviewRequest(),
+            new Animal
+            {
+                Id = 4,
+                CommonName = "Okapi",
+                ScientificName = "  ",
+                Profile = " "
+            });
+
+        Assert.Equal("Okapi on Unusual Animals.", preview.Description);
+        Assert.Equal("Okapi", preview.ImageAlt);
+    }
+
+    [Fact]
+    public void ForAnimal_falls_back_to_the_thumbnail_url_when_the_media_src_is_blank()
+    {
+        var preview = SpaPagePreview.ForAnimal(
+            PreviewRequest(),
+            new Animal
+            {
+                Id = 12,
+                CommonName = "Okapi",
+                ThumbnailUrl = "/media/okapi.webp",
+                Thumbnail = new MediaPresentation { Src = "  " }
+            });
+
+        Assert.Equal("https://example.test/media/okapi.webp", preview.Image);
+        Assert.Null(preview.ImageWidth);
+        Assert.Null(preview.ImageHeight);
+    }
+
     private static DefaultHttpContext PreviewRequest()
     {
         var context = new DefaultHttpContext();
@@ -417,6 +452,41 @@ public sealed class SpaAnimalPreviewHostingTests : IDisposable
 
         Assert.Contains("<title>Okapi · Unusual Animals</title>", body);
         Assert.Contains("https://example.test/okapi.webp", body);
+    }
+
+    [Fact]
+    public async Task Query_string_detail_links_still_use_the_animal_preview()
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new PreviewAnimalRepository());
+        var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync("/animals/12?utm_source=share");
+
+        Assert.Contains("<title>Okapi · Unusual Animals</title>", body);
+        Assert.Contains("https://example.test/okapi.webp", body);
+        Assert.Contains("property=\"og:url\" content=\"http://localhost/animals/12\"", body);
+    }
+
+    [Fact]
+    public async Task Rewritten_animal_pages_stay_uncached_html()
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new PreviewAnimalRepository());
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/animals/12");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("utf-8", response.Content.Headers.ContentType?.CharSet);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+        Assert.Contains("<title>Okapi · Unusual Animals</title>", body);
     }
 
     private static Animal Okapi() => new()

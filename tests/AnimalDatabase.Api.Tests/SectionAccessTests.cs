@@ -131,7 +131,10 @@ public sealed class SectionAccessTests : IDisposable
         var extinctCookie = await CreateCookieAsync(client, "/api/extinct-access", "animaldatabase.extinct-access");
         var expired = SectionAccessCookie.CreateToken(ApiFactory.TestKey, "game",
             DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds());
-        var tampered = gameCookie[..^1] + (gameCookie[^1] == 'A' ? 'B' : 'A');
+        var signatureStart = gameCookie.IndexOf('.') + 1;
+        var tamperedChars = gameCookie.ToCharArray();
+        tamperedChars[signatureStart] = tamperedChars[signatureStart] == 'A' ? 'B' : 'A';
+        var tampered = new string(tamperedChars);
 
         using var gameTokenUnderExtinctName = await SendWithCookieAsync(client, "/extinct/",
             "animaldatabase.extinct-access", gameCookie);

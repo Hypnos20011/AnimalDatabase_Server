@@ -3,6 +3,7 @@ using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Hosting;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using Microsoft.AspNetCore.Http;
 
 namespace AnimalDatabase.Api.Tests;
 
@@ -33,9 +34,11 @@ public sealed class SpaPagePreviewTests
     [Theory]
     [InlineData("/animals/12", true, 12)]
     [InlineData("/animals/12/", true, 12)]
+    [InlineData("/Animals/12", true, 12)]
     [InlineData("/animals", false, 0)]
     [InlineData("/animals/12/edit", false, 0)]
     [InlineData("/animals/abc", false, 0)]
+    [InlineData("/animals/999999999999", false, 0)]
     public void Animal_detail_paths_are_detected(string path, bool expected, int expectedId)
     {
         var matched = SpaPagePreview.TryGetAnimalId(path, out var id);
@@ -159,6 +162,99 @@ public sealed class SpaPagePreviewTests
         Assert.Contains("content=\"Price $0 and $'\"", html);
         Assert.Contains("<body><app-root>spa-index</app-root></body>", html);
     }
+
+    [Fact]
+    public void Apply_encodes_quotes_in_attribute_values()
+    {
+        var html = SpaPagePreview.Apply(
+            IndexHtml,
+            new PagePreview(
+                "The \"star-nosed\" mole · Unusual Animals",
+                "A mole with a \"star\" of feelers.",
+                "https://example.test/animals/1",
+                "https://example.test/media/mole.webp?name=\"star\"",
+                "Star-nosed mole"));
+
+        Assert.Contains("<title>The &quot;star-nosed&quot; mole · Unusual Animals</title>", html);
+        Assert.Contains("content=\"A mole with a &quot;star&quot; of feelers.\"", html);
+        Assert.Contains("content=\"https://example.test/media/mole.webp?name=&quot;star&quot;\"", html);
+        Assert.DoesNotContain("content=\"A mole with a \"star\"", html);
+    }
+
+    [Fact]
+    public void ForAnimal_prefers_the_media_thumbnail_and_absolutizes_relative_photos()
+    {
+        var preview = SpaPagePreview.ForAnimal(
+            PreviewRequest(),
+            new Animal
+            {
+                Id = 12,
+                CommonName = "  Okapi  ",
+                ScientificName = " Okapia johnstoni ",
+                Profile = "A forest\n\ngiraffe   with stripes.",
+                ThumbnailUrl = "https://example.test/legacy-okapi.webp",
+                Thumbnail = new MediaPresentation { Src = "/media/okapi.webp" }
+            });
+
+        Assert.Equal("Okapi · Unusual Animals", preview.Title);
+        Assert.Equal("A forest giraffe with stripes.", preview.Description);
+        Assert.Equal("https://example.test/animals/12", preview.Url);
+        Assert.Equal("https://example.test/media/okapi.webp", preview.Image);
+        Assert.Equal("Okapi (Okapia johnstoni)", preview.ImageAlt);
+        Assert.Null(preview.ImageWidth);
+        Assert.Null(preview.ImageHeight);
+    }
+
+    [Fact]
+    public void ForAnimal_falls_back_to_the_site_image_when_the_animal_has_no_photo()
+    {
+        var preview = SpaPagePreview.ForAnimal(
+            PreviewRequest(),
+            new Animal
+            {
+                Id = 7,
+                CommonName = "Aye-aye",
+                ScientificName = "Daubentonia madagascariensis",
+                Profile = "   "
+            });
+
+        Assert.Equal("Aye-aye (Daubentonia madagascariensis) on Unusual Animals.", preview.Description);
+        Assert.Equal("https://example.test/og-image.png", preview.Image);
+        Assert.Equal(SpaPagePreview.SiteImageWidth, preview.ImageWidth);
+        Assert.Equal(SpaPagePreview.SiteImageHeight, preview.ImageHeight);
+    }
+
+    [Fact]
+    public void ForAnimal_truncates_long_profiles_and_uses_the_site_title_when_the_name_is_blank()
+    {
+        var profile = new string('a', 150) + " extra words that push this description past the preview limit.";
+        var preview = SpaPagePreview.ForAnimal(
+            PreviewRequest(),
+            new Animal
+            {
+                Id = 3,
+                CommonName = " ",
+                Profile = profile,
+                ThumbnailUrl = "media/blobfish.webp"
+            });
+
+        Assert.Equal("Unusual Animals · Unusual Animals", preview.Title);
+        Assert.Equal(profile[..157].TrimEnd() + "...", preview.Description);
+        Assert.True(preview.Description.Length <= 160);
+        Assert.EndsWith("...", preview.Description);
+        Assert.DoesNotContain(profile, preview.Description);
+        Assert.Equal("https://example.test/media/blobfish.webp", preview.Image);
+        Assert.Equal("Unusual Animals", preview.ImageAlt);
+    }
+
+    private static DefaultHttpContext PreviewRequest()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "https";
+        context.Request.Host = new HostString("example.test");
+        context.Request.Path = "/animals/12";
+        return context;
+    }
 }
 
 public sealed class SpaAnimalPreviewHostingTests : IDisposable
@@ -231,24 +327,171 @@ public sealed class SpaAnimalPreviewHostingTests : IDisposable
         Assert.DoesNotContain("Okapi · Unusual Animals", body);
     }
 
+    [Fact]
+    public async Task Animals_hidden_from_anonymous_viewers_keep_the_site_preview()
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new PendingPreviewAnimalRepository());
+        var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync("/animals/12");
+
+        Assert.Contains(IndexMarker, body);
+        Assert.Contains("<title>Unusual Animals</title>", body);
+        Assert.Contains("property=\"og:image:width\" content=\"1200\"", body);
+        Assert.DoesNotContain("Okapi · Unusual Animals", body);
+        Assert.DoesNotContain("https://example.test/okapi.webp", body);
+    }
+
+    [Theory]
+    [InlineData(ApiFactory.TesterKey)]
+    [InlineData(ApiFactory.TestKey)]
+    public async Task Testers_and_admins_see_previews_for_pending_animals(string key)
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new PendingPreviewAnimalRepository());
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/animals/12");
+        request.Headers.Add(AdminKey.HeaderName, key);
+
+        using var response = await client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<title>Okapi · Unusual Animals</title>", body);
+        Assert.Contains("https://example.test/okapi.webp", body);
+        Assert.DoesNotContain("og:image:width", body);
+    }
+
+    [Fact]
+    public async Task Preview_lookup_failures_keep_the_site_preview()
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new ThrowingPreviewAnimalRepository());
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/animals/12");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains(IndexMarker, body);
+        Assert.Contains("<title>Unusual Animals</title>", body);
+        Assert.DoesNotContain("Okapi · Unusual Animals", body);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/animals")]
+    [InlineData("/animals/12/edit")]
+    public async Task Non_detail_pages_keep_the_site_preview(string path)
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new PreviewAnimalRepository());
+        var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync(path);
+
+        Assert.Contains(IndexMarker, body);
+        Assert.Contains("<title>Unusual Animals</title>", body);
+        Assert.DoesNotContain("Okapi · Unusual Animals", body);
+    }
+
+    [Fact]
+    public async Task Trailing_slash_detail_links_still_use_the_animal_preview()
+    {
+        using var factory = new ApiFactory(
+            "Production",
+            new() { ["Spa:RootPath"] = _root },
+            animalRepository: new PreviewAnimalRepository());
+        var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync("/animals/12/");
+
+        Assert.Contains("<title>Okapi · Unusual Animals</title>", body);
+        Assert.Contains("https://example.test/okapi.webp", body);
+    }
+
+    private static Animal Okapi() => new()
+    {
+        Id = 12,
+        CommonName = "Okapi",
+        ScientificName = "Okapia johnstoni",
+        Profile = "A forest giraffe with zebra stripes on its legs.",
+        ThumbnailUrl = "https://example.test/okapi.webp"
+    };
+
     private sealed class PreviewAnimalRepository : IAnimalRepository
     {
         public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
 
         public Task<Animal?> GetByIdAsync(int id, Role? viewer) =>
-            Task.FromResult<Animal?>(id == 12
-                ? new Animal
-                {
-                    Id = 12,
-                    CommonName = "Okapi",
-                    ScientificName = "Okapia johnstoni",
-                    Profile = "A forest giraffe with zebra stripes on its legs.",
-                    ThumbnailUrl = "https://example.test/okapi.webp"
-                }
-                : null);
+            Task.FromResult(id == 12 ? Okapi() : null);
 
         public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
         public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(id == 12);
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+            Task.FromResult<IReadOnlyList<AnimalImage>>([]);
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(
+            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null) =>
+            Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
+        public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter) => throw new NotSupportedException();
+        public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
+            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+    }
+
+    private sealed class PendingPreviewAnimalRepository : IAnimalRepository
+    {
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
+
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer) =>
+            Task.FromResult(id == 12 && viewer is Role.Tester or Role.Admin ? Okapi() : null);
+
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
+            Task.FromResult(id == 12 && viewer is Role.Tester or Role.Admin);
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+            Task.FromResult<IReadOnlyList<AnimalImage>>([]);
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(
+            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null) =>
+            Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
+        public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter) => throw new NotSupportedException();
+        public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
+            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+    }
+
+    private sealed class ThrowingPreviewAnimalRepository : IAnimalRepository
+    {
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
+
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer) =>
+            throw new InvalidOperationException("Animal lookup failed.");
+
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
         public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
             Task.FromResult<IReadOnlyList<AnimalImage>>([]);
         public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>

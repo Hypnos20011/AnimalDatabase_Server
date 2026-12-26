@@ -157,11 +157,12 @@ public class HabitatTypeReviewEndpointTests
     {
         public List<HabitatTypeReviewAnimal> Animals { get; } = animals.ToList();
 
-        public Task<IReadOnlyList<HabitatTypeReviewAnimal>> GetHabitatReviewAnimalsAsync() =>
+        public Task<IReadOnlyList<HabitatTypeReviewAnimal>> GetHabitatReviewAnimalsAsync(
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<HabitatTypeReviewAnimal>>(Animals);
 
         public Task<HabitatTypeAppendResult> AppendHabitatTypesAsync(int animalId,
-            IReadOnlyList<string> habitatTypes)
+            IReadOnlyList<string> habitatTypes, CancellationToken cancellationToken = default)
         {
             var animal = Animals.SingleOrDefault(candidate => candidate.Id == animalId);
             if (animal is null)

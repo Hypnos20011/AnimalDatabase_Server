@@ -39,8 +39,12 @@ public static partial class SpaPagePreview
         try
         {
             var repository = context.RequestServices.GetRequiredService<IAnimalRepository>();
-            var animal = await repository.GetByIdAsync(id, context.GetViewerRole());
+            var animal = await repository.GetByIdAsync(id, context.GetViewerRole(), context.RequestAborted);
             return animal is null ? indexHtml : Apply(indexHtml, ForAnimal(context, animal));
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {

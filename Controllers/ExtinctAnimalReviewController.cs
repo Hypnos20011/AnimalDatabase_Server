@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
@@ -22,16 +23,18 @@ public class ExtinctAnimalReviewController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ExtinctAnimal>>> GetPending()
+    public async Task<ActionResult<PagedResult<ExtinctAnimal>>> GetPending(
+        [FromQuery, Range(1, int.MaxValue)] int page = Pagination.DefaultPage,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int pageSize = Pagination.DefaultPageSize)
     {
-        var dinosaurs = await _repository.GetPendingAsync();
+        var dinosaurs = await _repository.GetPendingPageAsync(page, pageSize, HttpContext.RequestAborted);
         return Ok(dinosaurs);
     }
 
     [HttpPost("{id:int}/approve")]
     public async Task<IActionResult> Approve(int id)
     {
-        var dinosaur = await _repository.GetByIdAsync(id, Role.Admin);
+        var dinosaur = await _repository.GetByIdAsync(id, Role.Admin, HttpContext.RequestAborted);
         if (dinosaur is null)
         {
             return NotFound();
@@ -42,7 +45,7 @@ public class ExtinctAnimalReviewController : ControllerBase
             return BadRequest("Add at least one fossil area before approving.");
         }
 
-        var result = await _repository.ApproveAsync(id);
+        var result = await _repository.ApproveAsync(id, HttpContext.RequestAborted);
         if (result.Status == ExtinctAnimalReviewStatus.NotFound)
         {
             return NotFound();
@@ -63,7 +66,7 @@ public class ExtinctAnimalReviewController : ControllerBase
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]
         RejectAnimalRequest? request)
     {
-        var result = await _repository.RejectAsync(id, request?.Note?.Trim());
+        var result = await _repository.RejectAsync(id, request?.Note?.Trim(), HttpContext.RequestAborted);
         if (result.Status == ExtinctAnimalReviewStatus.Done)
         {
             _mediaQueue.Notify();

@@ -759,7 +759,7 @@ public class CommonsPhotoCandidatesTests
         public List<Role?> Viewers { get; } = [];
 
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
-            Role? viewer, int? excludedAnimalId = null)
+            Role? viewer, int? excludedAnimalId = null, CancellationToken cancellationToken = default)
         {
             ExcludedAnimalIds.Add(excludedAnimalId);
             Viewers.Add(viewer);
@@ -773,22 +773,38 @@ public class CommonsPhotoCandidatesTests
             return Task.FromResult(matches);
         }
 
-        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => throw new NotSupportedException();
-        public Task<Animal?> GetByIdAsync(int id, Role? viewer) => throw new NotSupportedException();
-        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => throw new NotSupportedException();
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) => throw new NotSupportedException();
-        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) => throw new NotSupportedException();
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter) =>
+            Role submitter, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
-        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Animal>> GetPendingAsync() => throw new NotSupportedException();
-        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
-        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider

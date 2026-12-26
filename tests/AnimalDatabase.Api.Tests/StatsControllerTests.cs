@@ -4,8 +4,10 @@ using AnimalDatabase.Api.Controllers;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AnimalDatabase.Api.Tests;
@@ -14,6 +16,7 @@ public class StatsControllerTests
 {
     private sealed class FakeStatsRepository : IStatsRepository
     {
+        public CancellationToken? CancellationTokenReceived { get; private set; }
         public AnimalStats Result { get; } = new()
         {
             TotalAnimals = 3,
@@ -23,7 +26,11 @@ public class StatsControllerTests
             ByHabitatType = new() { ["deep sea"] = 1, ["forest"] = 1, ["unknown"] = 1 }
         };
 
-        public Task<AnimalStats> GetStatsAsync() => Task.FromResult(Result);
+        public Task<AnimalStats> GetStatsAsync(CancellationToken cancellationToken = default)
+        {
+            CancellationTokenReceived = cancellationToken;
+            return Task.FromResult(Result);
+        }
     }
 
     [Fact]
@@ -36,6 +43,24 @@ public class StatsControllerTests
 
         var ok = Assert.IsType<OkObjectResult>(response.Result);
         Assert.Same(repository.Result, ok.Value);
+    }
+
+    [Fact]
+    public async Task Get_forwards_the_request_cancellation_token()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var repository = new FakeStatsRepository();
+        var controller = new StatsController(repository)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { RequestAborted = cancellationSource.Token }
+            }
+        };
+
+        await controller.Get();
+
+        Assert.Equal(cancellationSource.Token, repository.CancellationTokenReceived);
     }
 
     [Fact]
@@ -129,5 +154,19 @@ public class StatsControllerTests
         var repository = factory.Services.GetRequiredService<IStatsRepository>();
 
         Assert.IsType<StatsRepository>(repository);
+    }
+
+    [Fact]
+    public async Task Canceled_token_reaches_the_database_command()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AnimalDatabase"] = "Server=127.0.0.1;Port=3306;Database=animals;User ID=test"
+        }).Build();
+        var repository = new StatsRepository(configuration);
+        using var cancellationSource = new CancellationTokenSource();
+        cancellationSource.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repository.GetStatsAsync(cancellationSource.Token));
     }
 }

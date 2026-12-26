@@ -4,6 +4,24 @@ namespace AnimalDatabase.Api.Data;
 
 public static class ScientificNameDuplicateMatcher
 {
+    public static bool IsNamedUniqueIndexViolation(int errorNumber, string errorMessage, string indexName)
+    {
+        if (errorNumber != 1062)
+        {
+            return false;
+        }
+
+        var keyMarker = errorMessage.LastIndexOf("for key", StringComparison.OrdinalIgnoreCase);
+        if (keyMarker < 0)
+        {
+            return false;
+        }
+
+        var keyName = errorMessage[(keyMarker + "for key".Length)..].Trim().Trim('\'', '"', '`');
+        var finalName = keyName.Split('.').Last().Trim().Trim('\'', '"', '`');
+        return string.Equals(finalName, indexName, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static ScientificNameDuplicate? Find(string? scientificName, IEnumerable<ScientificNameDuplicate> matches,
         int? excludedAnimalId = null)
     {

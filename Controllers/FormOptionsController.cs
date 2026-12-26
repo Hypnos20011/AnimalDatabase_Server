@@ -36,6 +36,6 @@ public class FormOptionsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<string>>> GetEndemicPlaces()
     {
         Response.Headers.CacheControl = "no-store";
-        return Ok(await _repository.GetEndemicPlacesAsync());
+        return Ok(await _repository.GetEndemicPlacesAsync(HttpContext.RequestAborted));
     }
 }

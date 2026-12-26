@@ -80,6 +80,7 @@ CREATE TABLE `animals` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `common_name` varchar(120) NOT NULL,
   `scientific_name` varchar(150) DEFAULT NULL,
+  `scientific_name_normalized` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (NULLIF(LOWER(TRIM(`scientific_name`)), '')) PERSISTENT,
   `family` varchar(120) DEFAULT NULL,
   `taxonomic_class` varchar(40) DEFAULT NULL,
   `is_domesticated` tinyint(1) NOT NULL DEFAULT 0,
@@ -97,7 +98,8 @@ CREATE TABLE `animals` (
   `profile` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_animals_scientific_name_normalized` (`scientific_name_normalized`)
 ) ENGINE=InnoDB AUTO_INCREMENT=29 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -108,7 +110,12 @@ CREATE TABLE `animals` (
 LOCK TABLES `animals` WRITE;
 /*!40000 ALTER TABLE `animals` DISABLE KEYS */;
 set autocommit=0;
-INSERT INTO `animals` VALUES
+INSERT INTO `animals` (
+  `id`, `common_name`, `scientific_name`, `family`, `taxonomic_class`, `is_domesticated`,
+  `size_length_cm_min`, `size_length_cm_max`, `size_height_cm_min`, `size_height_cm_max`,
+  `weight_kg_min`, `weight_kg_max`, `lifespan_years_min`, `lifespan_years_max`, `iucn_status`,
+  `habitat`, `range_region`, `profile`, `created_at`, `updated_at`
+) VALUES
 (1,'Tiger','Panthera tigris','Felidae','mammal',0,140.0,280.0,80.0,110.0,100.00,260.00,10,15,'endangered','rainforests, grasslands, savannas, mangrove swamps','Asia (India, Nepal, Russia / Siberia)','Nocturnal and solitary. Seasonal and dispersal migrations between dry and wet season habitats.\n\nFun fact: No two tigers share the same stripe pattern, and the mostly vertical stripes help it vanish among tall grass, reeds and trees.','2026-10-08 08:04:49','2026-10-23 11:42:53'),
 (2,'Okapi','Okapia johnstoni','Giraffidae','mammal',0,180.0,250.0,140.0,170.0,200.00,350.00,20,30,'endangered','canopy forest','Congo basin, Africa','Diurnal and solitary. Has one calf and is an herbivore.\n\nFun fact: Despite its zebra-like striped legs, it is the giraffe\'s only living relative, and it was unknown to Western science until it was formally described in 1901.','2026-10-08 10:45:27','2026-10-23 11:34:50'),
 (3,'Marbled Cat','Pardofelis marmorata','Felidae','mammal',0,45.0,62.0,28.0,38.0,2.00,5.00,10,12,'near threatened','tropical evergreen forest, secondary growth areas, mixed deciduous forest','Himalayan foothills (Nepal), Southeast Asia mainland, islands of Borneo and Sumatra','Diurnal and solitary. Has one to four kittens and is a carnivore.\n\nFun fact: Its thick, bushy tail is about as long as its head and body, and it uses it as a counterbalance when climbing through the trees.','2026-10-08 11:07:09','2026-10-23 11:34:50'),
@@ -133,7 +140,7 @@ commit;
 
 --
 -- Later schema changes (Database/habitat_type.sql, Database/source_url.sql, Database/animal_translations.sql, Database/animal_status.sql).
--- Added after the data because the INSERT above lists its values by position.
+-- Added after base data import; the seed INSERT above lists its legacy columns explicitly.
 --
 
 ALTER TABLE `animals`
@@ -168,124 +175,19 @@ DROP TABLE IF EXISTS `searches`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `searches` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `query_text` varchar(255) NOT NULL DEFAULT '',
   `animal_id` int(11) DEFAULT NULL,
   `searched_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `idx_searches_searched_at` (`searched_at`),
   KEY `idx_searches_animal` (`animal_id`),
   CONSTRAINT `fk_searches_animal` FOREIGN KEY (`animal_id`) REFERENCES `animals` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=98 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Dumping data for table `searches`
 --
-
-LOCK TABLES `searches` WRITE;
-/*!40000 ALTER TABLE `searches` DISABLE KEYS */;
-set autocommit=0;
-INSERT INTO `searches` VALUES
-(1,'',NULL,'2026-10-22 09:56:13'),
-(2,'',NULL,'2026-10-22 09:56:18'),
-(3,'',11,'2026-10-22 09:56:26'),
-(4,'',NULL,'2026-10-22 09:56:28'),
-(5,'',3,'2026-10-22 12:27:13'),
-(6,'',1,'2026-10-22 12:57:30'),
-(7,'',2,'2026-10-22 12:57:53'),
-(8,'',14,'2026-10-22 12:57:59'),
-(9,'',3,'2026-10-22 12:58:13'),
-(10,'',11,'2026-10-22 13:11:16'),
-(11,'',14,'2026-10-22 13:11:18'),
-(12,'',11,'2026-10-23 08:26:10'),
-(13,'',2,'2026-10-23 08:26:32'),
-(14,'',14,'2026-10-23 08:26:40'),
-(15,'',2,'2026-10-23 08:48:48'),
-(16,'',11,'2026-10-23 08:48:50'),
-(17,'',14,'2026-10-23 08:48:53'),
-(18,'',14,'2026-10-23 08:48:54'),
-(19,'',11,'2026-10-23 08:49:07'),
-(20,'',2,'2026-10-23 09:04:35'),
-(21,'',11,'2026-10-23 09:04:40'),
-(22,'',2,'2026-10-23 09:04:48'),
-(23,'',1,'2026-10-23 09:04:51'),
-(24,'',14,'2026-10-23 09:04:54'),
-(25,'',12,'2026-10-23 09:04:57'),
-(26,'',3,'2026-10-23 09:05:01'),
-(27,'',3,'2026-10-23 09:13:22'),
-(28,'',11,'2026-10-23 09:33:48'),
-(29,'',3,'2026-10-23 09:34:24'),
-(30,'',1,'2026-10-23 09:34:32'),
-(31,'',1,'2026-10-23 09:34:37'),
-(32,'',2,'2026-10-23 09:34:43'),
-(33,'',11,'2026-10-23 09:34:51'),
-(34,'',3,'2026-10-23 09:38:12'),
-(35,'',11,'2026-10-23 09:46:52'),
-(36,'',14,'2026-10-23 09:46:56'),
-(37,'',11,'2026-10-23 10:10:59'),
-(38,'',1,'2026-10-23 10:11:09'),
-(39,'',14,'2026-10-23 10:13:23'),
-(40,'',12,'2026-10-23 10:13:26'),
-(41,'',3,'2026-10-23 10:13:28'),
-(42,'',2,'2026-10-23 10:13:30'),
-(43,'',1,'2026-10-23 10:13:33'),
-(44,'',1,'2026-10-23 10:27:40'),
-(45,'',26,'2026-10-23 10:27:47'),
-(46,'',22,'2026-10-23 10:27:49'),
-(47,'',21,'2026-10-23 10:27:55'),
-(48,'',23,'2026-10-23 10:27:59'),
-(49,'',24,'2026-10-23 10:28:10'),
-(50,'',24,'2026-10-23 10:28:12'),
-(51,'',2,'2026-10-23 10:28:16'),
-(52,'',14,'2026-10-23 10:42:31'),
-(53,'',14,'2026-10-23 10:42:35'),
-(54,'',25,'2026-10-23 10:42:54'),
-(55,'',20,'2026-10-23 10:43:14'),
-(56,'',18,'2026-10-23 10:43:22'),
-(57,'',17,'2026-10-23 10:43:28'),
-(58,'',24,'2026-10-23 10:43:32'),
-(59,'',26,'2026-10-23 10:43:38'),
-(60,'',11,'2026-10-23 10:54:51'),
-(61,'',2,'2026-10-23 10:55:00'),
-(62,'',17,'2026-10-23 10:55:11'),
-(63,'',2,'2026-10-23 11:06:21'),
-(64,'',23,'2026-10-23 11:06:58'),
-(65,'',25,'2026-10-23 11:07:27'),
-(66,'',2,'2026-10-23 11:07:31'),
-(67,'',17,'2026-10-23 11:07:35'),
-(68,'',19,'2026-10-23 11:07:38'),
-(69,'',1,'2026-10-23 11:07:48'),
-(70,'',22,'2026-10-23 11:23:18'),
-(71,'',22,'2026-10-23 11:27:28'),
-(72,'',12,'2026-10-23 11:35:29'),
-(73,'',24,'2026-10-23 11:35:32'),
-(74,'',26,'2026-10-23 11:35:39'),
-(75,'',27,'2026-10-23 11:36:06'),
-(76,'',27,'2026-10-23 12:10:33'),
-(77,'',27,'2026-10-23 12:12:01'),
-(78,'',27,'2026-10-23 12:12:13'),
-(79,'',26,'2026-10-23 12:12:35'),
-(80,'',11,'2026-10-23 13:08:01'),
-(81,'',28,'2026-10-23 13:10:17'),
-(82,'',2,'2026-10-23 13:10:32'),
-(83,'',17,'2026-10-23 13:10:58'),
-(84,'',21,'2026-10-23 13:11:22'),
-(85,'',26,'2026-10-23 13:12:20'),
-(86,'',24,'2026-10-23 13:13:39'),
-(87,'',14,'2026-10-23 13:14:13'),
-(88,'',23,'2026-10-23 13:14:49'),
-(89,'',3,'2026-10-23 13:15:19'),
-(90,'',25,'2026-10-23 13:17:07'),
-(91,'',20,'2026-10-23 13:17:40'),
-(92,'',2,'2026-10-23 13:18:29'),
-(93,'',18,'2026-10-23 13:19:04'),
-(94,'',17,'2026-10-23 13:19:25'),
-(95,'',19,'2026-10-23 13:20:02'),
-(96,'',1,'2026-10-23 13:21:02'),
-(97,'blo',22,'2026-10-23 13:22:35');
-/*!40000 ALTER TABLE `searches` ENABLE KEYS */;
-UNLOCK TABLES;
-commit;
+-- Search event history is intentionally not copied into a fresh-install schema.
 
 --
 -- Dumping events for database 'animaldatabase'
@@ -379,6 +281,7 @@ CREATE TABLE IF NOT EXISTS `extinct_animals`
     `id` int(11) NOT NULL AUTO_INCREMENT,
     `common_name` varchar(120) NOT NULL,
     `scientific_name` varchar(150) DEFAULT NULL,
+    `scientific_name_normalized` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (NULLIF(LOWER(TRIM(`scientific_name`)), '')) PERSISTENT,
     `name_meaning` varchar(200) DEFAULT NULL,
     `clade` varchar(80) DEFAULT NULL,
     `family` varchar(120) DEFAULT NULL,
@@ -411,6 +314,7 @@ CREATE TABLE IF NOT EXISTS `extinct_animals`
     `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
     `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_extinct_animals_scientific_name_normalized` (`scientific_name_normalized`),
     KEY `idx_extinct_animals_status` (`status`),
     KEY `idx_extinct_animals_period` (`period`),
     KEY `idx_extinct_animals_diet` (`diet`),

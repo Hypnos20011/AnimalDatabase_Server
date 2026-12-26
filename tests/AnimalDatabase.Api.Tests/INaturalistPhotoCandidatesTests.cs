@@ -318,28 +318,43 @@ public class INaturalistPhotoCandidatesTests
         public Dictionary<string, UsedOnAnimal> Usage { get; } = new(StringComparer.Ordinal);
 
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
-            Role? viewer, int? excludedAnimalId = null) =>
+            Role? viewer, int? excludedAnimalId = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(Usage
                 .Where(entry => identityKeys.Contains(entry.Key))
                 .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
 
-        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => throw new NotImplementedException();
-        public Task<Animal?> GetByIdAsync(int id, Role? viewer) => throw new NotImplementedException();
-        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => throw new NotImplementedException();
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) => throw new NotImplementedException();
-        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
         public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter) =>
+            Role submitter, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotImplementedException();
-        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlyList<Animal>> GetPendingAsync() => throw new NotImplementedException();
-        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotImplementedException();
-        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotImplementedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 }

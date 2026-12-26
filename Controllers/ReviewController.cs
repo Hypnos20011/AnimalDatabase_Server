@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
@@ -22,16 +23,18 @@ public class ReviewController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<Animal>>> GetPending()
+    public async Task<ActionResult<PagedResult<Animal>>> GetPending(
+        [FromQuery, Range(1, int.MaxValue)] int page = Pagination.DefaultPage,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int pageSize = Pagination.DefaultPageSize)
     {
-        var animals = await _repository.GetPendingAsync();
+        var animals = await _repository.GetPendingPageAsync(page, pageSize, HttpContext.RequestAborted);
         return Ok(animals);
     }
 
     [HttpPost("{id:int}/approve")]
     public async Task<IActionResult> Approve(int id)
     {
-        var animal = await _repository.GetByIdAsync(id, Role.Admin);
+        var animal = await _repository.GetByIdAsync(id, Role.Admin, HttpContext.RequestAborted);
         if (animal is null)
         {
             return NotFound();
@@ -42,7 +45,7 @@ public class ReviewController : ControllerBase
             return BadRequest("Add at least one range area under Game facts before approving.");
         }
 
-        var result = await _repository.ApproveAsync(id);
+        var result = await _repository.ApproveAsync(id, HttpContext.RequestAborted);
         if (result.Status == AnimalReviewStatus.NotFound)
         {
             return NotFound();
@@ -63,7 +66,7 @@ public class ReviewController : ControllerBase
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]
         RejectAnimalRequest? request)
     {
-        var result = await _repository.RejectAsync(id, request?.Note?.Trim());
+        var result = await _repository.RejectAsync(id, request?.Note?.Trim(), HttpContext.RequestAborted);
         if (result.Status == AnimalReviewStatus.Done)
         {
             _mediaQueue.Notify();

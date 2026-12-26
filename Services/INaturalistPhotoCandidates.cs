@@ -137,7 +137,7 @@ public sealed class INaturalistPhotoCandidates : IPhotoCandidateProvider
             .ToHashSet(StringComparer.Ordinal);
         var usages = keys.Count == 0
             ? new Dictionary<string, UsedOnAnimal>()
-            : await _repository.FindUsedImagesAsync(keys, viewer, animalId);
+            : await _repository.FindUsedImagesAsync(keys, viewer, animalId, cancellationToken);
         var markedCandidates = candidates.Select(candidate => candidate with
         {
             UsedOnAnimal = AnimalImageIdentity.Keys(candidate.Url)

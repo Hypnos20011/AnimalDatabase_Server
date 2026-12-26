@@ -500,83 +500,133 @@ public sealed class SpaAnimalPreviewHostingTests : IDisposable
 
     private sealed class PreviewAnimalRepository : IAnimalRepository
     {
-        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
 
-        public Task<Animal?> GetByIdAsync(int id, Role? viewer) =>
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
             Task.FromResult(id == 12 ? Okapi() : null);
 
-        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(id == 12);
-        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult(id == 12);
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AnimalImage>>([]);
-        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(
-            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null) =>
+            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
         public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter) => throw new NotSupportedException();
+            Role submitter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
-        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
-        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
-        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class PendingPreviewAnimalRepository : IAnimalRepository
     {
-        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
 
-        public Task<Animal?> GetByIdAsync(int id, Role? viewer) =>
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
             Task.FromResult(id == 12 && viewer is Role.Tester or Role.Admin ? Okapi() : null);
 
-        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
             Task.FromResult(id == 12 && viewer is Role.Tester or Role.Admin);
-        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AnimalImage>>([]);
-        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(
-            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null) =>
+            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
         public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter) => throw new NotSupportedException();
+            Role submitter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
-        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
-        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
-        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class ThrowingPreviewAnimalRepository : IAnimalRepository
     {
-        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer) => Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
 
-        public Task<Animal?> GetByIdAsync(int id, Role? viewer) =>
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Animal lookup failed.");
 
-        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
-        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer) =>
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AnimalImage>>([]);
-        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId) =>
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(
-            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null) =>
+            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
         public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter) => throw new NotSupportedException();
+            Role submitter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
-        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
-        public Task<IReadOnlyList<Animal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<Animal>>([]);
-        public Task<AnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
-        public Task<AnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

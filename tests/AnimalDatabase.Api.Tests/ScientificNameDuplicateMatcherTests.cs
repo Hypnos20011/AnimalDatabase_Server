@@ -5,6 +5,18 @@ namespace AnimalDatabase.Api.Tests;
 
 public class ScientificNameDuplicateMatcherTests
 {
+    [Theory]
+    [InlineData("Duplicate entry 'panthera leo' for key 'uq_animals_scientific_name_normalized'", 1062, true)]
+    [InlineData("Duplicate entry 'panthera leo' for key 'animals.uq_animals_scientific_name_normalized'", 1062, true)]
+    [InlineData("Duplicate entry 'panthera leo' for key 'uq_animals_scientific_name_normalized_other'", 1062, false)]
+    [InlineData("Duplicate entry 'panthera leo' for key 'uq_animals_scientific_name_normalized'", 1064, false)]
+    [InlineData("A different database error", 1062, false)]
+    public void Named_index_conflict_detection_only_matches_the_requested_duplicate_key(string errorMessage,
+        int errorNumber, bool expected)
+    {
+        Assert.Equal(expected, ScientificNameDuplicateMatcher.IsNamedUniqueIndexViolation(errorNumber, errorMessage,
+            "uq_animals_scientific_name_normalized"));
+    }
     [Fact]
     public void Find_trims_and_ignores_case_without_collapsing_spaces_or_accents()
     {

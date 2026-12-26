@@ -21,7 +21,7 @@ public sealed class AdminHabitatTypesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<HabitatTypeReviewItem>>> Get()
     {
-        var animals = await _repository.GetHabitatReviewAnimalsAsync();
+        var animals = await _repository.GetHabitatReviewAnimalsAsync(HttpContext.RequestAborted);
         var items = new List<HabitatTypeReviewItem>();
         foreach (var animal in animals)
         {
@@ -75,7 +75,7 @@ public sealed class AdminHabitatTypesController : ControllerBase
             return BadRequest("Habitat types must not contain duplicates.");
         }
 
-        var result = await _repository.AppendHabitatTypesAsync(id, habitatTypes);
+        var result = await _repository.AppendHabitatTypesAsync(id, habitatTypes, HttpContext.RequestAborted);
         return result.Status switch
         {
             HabitatTypeAppendStatus.Added => Ok(new HabitatTypeReviewUpdate

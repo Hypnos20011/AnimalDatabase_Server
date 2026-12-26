@@ -4,5 +4,5 @@ namespace AnimalDatabase.Api.Data;
 
 public interface IStatsRepository
 {
-    Task<AnimalStats> GetStatsAsync();
+    Task<AnimalStats> GetStatsAsync(CancellationToken cancellationToken);
 }

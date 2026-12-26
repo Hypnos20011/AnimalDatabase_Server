@@ -38,7 +38,12 @@ public class AnimalWorkflowEndpointTests
 
         using var response = await client.GetAsync("/api/animals");
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var animal = Assert.Single(document.RootElement.EnumerateArray());
+        var envelope = document.RootElement;
+        var animal = Assert.Single(envelope.GetProperty("items").EnumerateArray());
+        Assert.Equal(1, envelope.GetProperty("page").GetInt32());
+        Assert.Equal(50, envelope.GetProperty("pageSize").GetInt32());
+        Assert.Equal(1, envelope.GetProperty("totalCount").GetInt32());
+        Assert.Equal(1, envelope.GetProperty("totalPages").GetInt32());
 
         foreach (var existingField in new[]
                  {
@@ -171,6 +176,30 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal("An animal with this scientific name already exists: Lion (id 20).",
             await ReadResponseString(response));
         Assert.Single(repository.Animals);
+        Assert.Empty(repository.UpdatedIds);
+    }
+
+    [Fact]
+    public async Task Admin_update_rejects_trimmed_case_insensitive_scientific_name_duplicates_without_saving()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(20, AnimalStatus.Approved);
+        repository.Animals[20].CommonName = "Lion";
+        repository.Animals[20].ScientificName = "Panthera leo";
+        repository.AddAnimal(21, AnimalStatus.Approved);
+        repository.Animals[21].CommonName = "Other cat";
+        repository.Animals[21].ScientificName = "Panthera onca";
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Put, "/api/animals/21", ApiFactory.TestKey,
+            ValidAnimalRequest("Other cat", " PANTHERA LEO "));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("An animal with this scientific name already exists: Lion (id 20).",
+            await ReadResponseString(response));
+        Assert.Equal("Panthera onca", repository.Animals[21].ScientificName);
         Assert.Empty(repository.UpdatedIds);
     }
 
@@ -1582,7 +1611,7 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        var listedAnimals = listDocument.RootElement.EnumerateArray().ToArray();
+        var listedAnimals = listDocument.RootElement.GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(2, listedAnimals.Length);
         AssertLegSpan(listedAnimals[0], 123.45m, 678.9m);
         AssertLegSpan(listedAnimals[1], null, null);
@@ -1830,7 +1859,7 @@ public class AnimalWorkflowEndpointTests
         repository.AllResult = [repository.Animals[id]];
         using var listResponse = await client.GetAsync("/api/animals");
         using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        Assert.Equal(["weight"], Assert.Single(listDocument.RootElement.EnumerateArray())
+        Assert.Equal(["weight"], Assert.Single(listDocument.RootElement.GetProperty("items").EnumerateArray())
             .GetProperty("unknownFacts").EnumerateArray().Select(value => value.GetString()));
 
         var update = new CreateAnimalRequest
@@ -2309,7 +2338,7 @@ public class AnimalWorkflowEndpointTests
 
         using var listResponse = await client.GetAsync("/api/animals");
         using var animalList = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        var animal = Assert.Single(animalList.RootElement.EnumerateArray());
+        var animal = Assert.Single(animalList.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(25, animal.GetProperty("thumbnailFocusX").GetInt32());
         Assert.Equal(75, animal.GetProperty("thumbnailFocusY").GetInt32());
 
@@ -2399,8 +2428,70 @@ public class AnimalWorkflowEndpointTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(caller.Role, repository.GetAllViewers.Last());
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            Assert.Equal("Visible", Assert.Single(document.RootElement.EnumerateArray()).GetProperty("commonName").GetString());
+            Assert.Equal("Visible", Assert.Single(document.RootElement.GetProperty("items").EnumerateArray())
+                .GetProperty("commonName").GetString());
         }
+    }
+
+    [Fact]
+    public async Task Animal_list_pages_are_stable_bounded_and_validate_pagination()
+    {
+        var repository = new FakeAnimalRepository
+        {
+            AllResult =
+            [
+                new Animal { Id = 3, CommonName = "C", Status = AnimalStatus.Approved },
+                new Animal { Id = 1, CommonName = "A", Status = AnimalStatus.Approved },
+                new Animal { Id = 2, CommonName = "B", Status = AnimalStatus.Approved }
+            ]
+        };
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/api/animals?page=2&pageSize=2");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var envelope = document.RootElement;
+        var animal = Assert.Single(envelope.GetProperty("items").EnumerateArray());
+
+        Assert.Equal("C", animal.GetProperty("commonName").GetString());
+        Assert.Equal(2, envelope.GetProperty("page").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("pageSize").GetInt32());
+        Assert.Equal(3, envelope.GetProperty("totalCount").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalPages").GetInt32());
+        Assert.Equal((2, 2), Assert.Single(repository.PageCalls));
+
+        foreach (var invalidQuery in new[] { "?page=0", "?pageSize=0", "?pageSize=101", "?page=invalid" })
+        {
+            using var invalid = await client.GetAsync("/api/animals" + invalidQuery);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        Assert.Single(repository.PageCalls);
+    }
+
+    [Fact]
+    public async Task Pending_animal_review_list_returns_a_paged_envelope()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Pending);
+        repository.AddAnimal(2, AnimalStatus.Pending);
+        repository.AddAnimal(3, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Get, "/api/admin/review/animals?page=2&pageSize=1",
+            ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var envelope = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, Assert.Single(envelope.GetProperty("items").EnumerateArray())
+            .GetProperty("id").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("page").GetInt32());
+        Assert.Equal(1, envelope.GetProperty("pageSize").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalCount").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalPages").GetInt32());
     }
 
     [Fact]
@@ -2427,7 +2518,7 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         var listBody = await listResponse.Content.ReadAsStringAsync();
         using var listDocument = JsonDocument.Parse(listBody);
-        AssertEnglishTextFields(Assert.Single(listDocument.RootElement.EnumerateArray()));
+        AssertEnglishTextFields(Assert.Single(listDocument.RootElement.GetProperty("items").EnumerateArray()));
 
         using var localizedListResponse = await client.GetAsync("/api/animals?lang=de");
         Assert.Equal(HttpStatusCode.OK, localizedListResponse.StatusCode);
@@ -3165,6 +3256,7 @@ public class AnimalWorkflowEndpointTests
         public Dictionary<int, List<AnimalImage>> Images { get; } = [];
         public IReadOnlyList<Animal> AllResult { get; set; } = [];
         public List<Role?> GetAllViewers { get; } = [];
+        public List<(int Page, int PageSize)> PageCalls { get; } = [];
         public List<Role?> GetByIdViewers { get; } = [];
         public List<Role?> ImageViewers { get; } = [];
         public List<Role> CreateRoles { get; } = [];
@@ -3187,7 +3279,7 @@ public class AnimalWorkflowEndpointTests
             };
         }
 
-        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer)
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default)
         {
             GetAllViewers.Add(viewer);
             foreach (var animal in AllResult)
@@ -3198,7 +3290,25 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(AllResult);
         }
 
-        public Task<Animal?> GetByIdAsync(int id, Role? viewer)
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            PageCalls.Add((page, pageSize));
+            GetAllViewers.Add(viewer);
+            var visible = AllResult.Where(animal => AnimalVisibility.StatusesFor(viewer).Contains(animal.Status))
+                .OrderBy(animal => animal.CommonName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(animal => animal.Id)
+                .ToList();
+            var items = visible.Skip((int)Math.Min(int.MaxValue, (long)(page - 1) * pageSize)).Take(pageSize).ToList();
+            foreach (var animal in items)
+            {
+                SetThumbnailFocus(animal);
+            }
+
+            return Task.FromResult(PagedResult<Animal>.Create(items, page, pageSize, visible.Count));
+        }
+
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default)
         {
             GetByIdViewers.Add(viewer);
             var animal = FindVisible(id, viewer);
@@ -3210,7 +3320,7 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(animal);
         }
 
-        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync()
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default)
         {
             IReadOnlyList<string> places = Animals.Values
                 .Where(animal => animal.RangeKind == RangeKindCatalog.EndemicTo
@@ -3222,10 +3332,11 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(places);
         }
 
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
             Task.FromResult(FindVisible(id, viewer) is not null);
 
-        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer)
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default)
         {
             ImageViewers.Add(viewer);
             IReadOnlyList<AnimalImage> images = FindVisible(animalId, viewer) is null
@@ -3234,7 +3345,8 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(images);
         }
 
-        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId)
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default)
         {
             IReadOnlyList<string> urls = Images.TryGetValue(animalId, out var images)
                 ? images.OrderBy(image => image.SortOrder).Select(image => image.Url).ToArray()
@@ -3243,7 +3355,7 @@ public class AnimalWorkflowEndpointTests
         }
 
         public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
-            Role? viewer, int? excludedAnimalId = null)
+            Role? viewer, int? excludedAnimalId = null, CancellationToken cancellationToken = default)
         {
             var visibleStatuses = AnimalVisibility.StatusesFor(viewer);
             var result = new Dictionary<string, UsedOnAnimal>(StringComparer.Ordinal);
@@ -3272,7 +3384,7 @@ public class AnimalWorkflowEndpointTests
 
 
         public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter)
+            Role submitter, CancellationToken cancellationToken = default)
         {
             CreateRequests.Add(request);
             CreateRoles.Add(submitter);
@@ -3324,7 +3436,7 @@ public class AnimalWorkflowEndpointTests
         }
 
         public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role editor)
+            Role editor, CancellationToken cancellationToken = default)
         {
             UpdateRequests.Add(request);
             UpdateRoles.Add(editor);
@@ -3462,7 +3574,8 @@ public class AnimalWorkflowEndpointTests
         }
 
 
-        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default)
         {
             DeleteTesterOnlyFlags.Add(pendingTesterOnly);
             if (!Animals.TryGetValue(id, out var animal))
@@ -3479,13 +3592,22 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(new AnimalDeleteResult(AnimalDeleteStatus.Deleted));
         }
 
-        public Task<IReadOnlyList<Animal>> GetPendingAsync()
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default)
         {
             IReadOnlyList<Animal> animals = Animals.Values.Where(animal => animal.Status == AnimalStatus.Pending).ToList();
             return Task.FromResult(animals);
         }
 
-        public Task<AnimalReviewResult> ApproveAsync(int id)
+        public async Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            var all = await GetPendingAsync(cancellationToken);
+            var ordered = all.OrderBy(animal => animal.CreatedAt).ThenBy(animal => animal.Id).ToList();
+            var items = ordered.Skip((int)Math.Min(int.MaxValue, (long)(page - 1) * pageSize)).Take(pageSize).ToList();
+            return PagedResult<Animal>.Create(items, page, pageSize, ordered.Count);
+        }
+
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default)
         {
             if (!Animals.TryGetValue(id, out var animal))
             {
@@ -3503,7 +3625,7 @@ public class AnimalWorkflowEndpointTests
             return Task.FromResult(new AnimalReviewResult(AnimalReviewStatus.Done));
         }
 
-        public Task<AnimalReviewResult> RejectAsync(int id, string? note)
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note, CancellationToken cancellationToken = default)
         {
             RejectionNotes.Add(note);
             if (!Animals.TryGetValue(id, out var animal))
@@ -3533,9 +3655,11 @@ public class AnimalWorkflowEndpointTests
 
     private sealed class FakeSearchRepository(bool result) : ISearchRepository
     {
-        public Task<bool> AddAsync(CreateSearchRequest request) => Task.FromResult(result);
+        public Task<bool> AddAsync(CreateSearchRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(result);
 
-        public Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days) =>
+        public Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<TopSearch>>([]);
     }
 }

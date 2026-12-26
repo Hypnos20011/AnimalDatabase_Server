@@ -497,6 +497,8 @@ Check first with `SHOW COLUMNS FROM animals; SHOW TABLES;` and skip what is alre
 | `Database/drop_is_domesticated.sql`   | Removes `animals.is_domesticated` after the API update and pre-check  |
 | `Database/drop_range_countries.sql`   | Removes the legacy `animal_range_countries` table if it remains       |
 | `Database/extinct_animals.sql`              | Creates `extinct_animals`, `extinct_animal_images`, `extinct_animal_fossil_areas`, `extinct_animal_fact_sources` |
+| `Database/scientific_name_uniqueness.sql` | Preflights and uniquely indexes normalized scientific names in both animal tables |
+| `Database/remove_search_query_text.sql` | Clears historical search terms and removes the unused `query_text` column |
 | `Database/extinct_animals_seed.sql`          | Inserts Tyrannosaurus rex, Triceratops horridus and Stegosaurus stenops when missing |
 
 Run `Database/animal_fact_sources.sql` locally first and confirm that it creates only the child table, with a cascading
@@ -510,6 +512,13 @@ procedure.
 
 Run `Database/animal_units.sql` locally first. Back up the live database and obtain approval before applying it live and
 deploying this API version.
+Run the first two preflight queries in `Database/scientific_name_uniqueness.sql` before its `ALTER TABLE` statements.
+If either query returns rows, resolve the duplicate scientific names without deleting records, then re-run the preflight;
+the unique indexes intentionally fail rather than discard or merge duplicate rows. Apply the migration after a backup and
+before deploying this API. Its index additions are repeatable when the normalized columns or indexes already exist.
+Run `Database/remove_search_query_text.sql` on an existing database after a backup and before deploying this API. It
+blanks stored terms before dropping the unused column; `deploy/schema.sql` omits both the column and copied search history
+for fresh installations.
 Run `Database/image_media.sql` locally first and check `SHOW CREATE TABLE image_media;`. Apply it to the live database
 only after a backup and Leo's explicit approval; the current API ignores the new table, but it must exist before this
 API version starts.

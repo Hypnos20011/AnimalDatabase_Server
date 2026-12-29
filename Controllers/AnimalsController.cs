@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
@@ -28,16 +29,24 @@ public class AnimalsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<Animal>>> GetAll()
+    public async Task<IActionResult> GetAll(
+        [FromQuery, Range(1, int.MaxValue)] int? page = null,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int? pageSize = null)
     {
-        var animals = await _repository.GetAllAsync(HttpContext.GetViewerRole());
+        if (page is null && pageSize is null)
+        {
+            return Ok(await _repository.GetAllAsync(HttpContext.GetViewerRole(), HttpContext.RequestAborted));
+        }
+
+        var animals = await _repository.GetPageAsync(HttpContext.GetViewerRole(), page ?? Pagination.DefaultPage,
+            pageSize ?? Pagination.DefaultPageSize, HttpContext.RequestAborted);
         return Ok(animals);
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<Animal>> GetById(int id)
     {
-        var animal = await _repository.GetByIdAsync(id, HttpContext.GetViewerRole());
+        var animal = await _repository.GetByIdAsync(id, HttpContext.GetViewerRole(), HttpContext.RequestAborted);
         if (animal is null)
         {
             return NotFound();
@@ -50,12 +59,12 @@ public class AnimalsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<AnimalImage>>> GetImages(int id)
     {
         var viewer = HttpContext.GetViewerRole();
-        if (!await _repository.IsVisibleAsync(id, viewer))
+        if (!await _repository.IsVisibleAsync(id, viewer, HttpContext.RequestAborted))
         {
             return NotFound();
         }
 
-        var images = await _repository.GetImagesByAnimalIdAsync(id, viewer);
+        var images = await _repository.GetImagesByAnimalIdAsync(id, viewer, HttpContext.RequestAborted);
         return Ok(images);
     }
 
@@ -121,7 +130,7 @@ public class AnimalsController : ControllerBase
                 return BadRequest(duplicate);
             }
 
-            var result = await _repository.CreateAsync(request, images, role);
+            var result = await _repository.CreateAsync(request, images, role, HttpContext.RequestAborted);
             if (result.Status == AnimalCreateStatus.DuplicateScientificName)
             {
                 return Conflict(CreateScientificNameDuplicateMessage(result.Duplicate!, role));
@@ -150,7 +159,7 @@ public class AnimalsController : ControllerBase
             return BadRequest(factSourceError);
         }
 
-        var existingAnimal = await _repository.GetByIdAsync(id, Role.Admin);
+        var existingAnimal = await _repository.GetByIdAsync(id, Role.Admin, HttpContext.RequestAborted);
         if (existingAnimal is null)
         {
             return NotFound();
@@ -163,7 +172,7 @@ public class AnimalsController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var existingImages = await _repository.GetImagesByAnimalIdAsync(id, Role.Admin);
+        var existingImages = await _repository.GetImagesByAnimalIdAsync(id, Role.Admin, HttpContext.RequestAborted);
         if (request.Images.Any(image =>
                 AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
                 && (image.FocusX is null || image.FocusY is null)))
@@ -204,7 +213,7 @@ public class AnimalsController : ControllerBase
                 return BadRequest(duplicate);
             }
 
-            var result = await _repository.UpdateAsync(id, request, images, role);
+            var result = await _repository.UpdateAsync(id, request, images, role, HttpContext.RequestAborted);
             if (result.Status == AnimalWriteStatus.NotFound)
             {
                 return NotFound();
@@ -240,7 +249,7 @@ public class AnimalsController : ControllerBase
     public async Task<IActionResult> Delete(int id)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
-        var result = await _repository.DeleteAsync(id, role == Role.Tester);
+        var result = await _repository.DeleteAsync(id, role == Role.Tester, HttpContext.RequestAborted);
         if (result.Status == AnimalDeleteStatus.NotFound)
         {
             return NotFound();
@@ -266,7 +275,7 @@ public class AnimalsController : ControllerBase
             _iucnRefreshQueue.Enqueue(animal.Id);
         }
 
-        return await _repository.GetByIdAsync(animal.Id, Role.Admin) ?? animal;
+        return await _repository.GetByIdAsync(animal.Id, Role.Admin, HttpContext.RequestAborted) ?? animal;
     }
 
     private static string? FindDuplicatePhotos(IEnumerable<(string Url, string? OpenverseId)> images)

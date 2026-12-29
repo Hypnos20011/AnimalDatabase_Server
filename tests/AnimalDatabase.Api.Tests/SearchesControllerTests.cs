@@ -1,6 +1,7 @@
 using AnimalDatabase.Api.Controllers;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AnimalDatabase.Api.Tests;
@@ -10,15 +11,29 @@ public class SearchesControllerTests
     private sealed class FakeSearchRepository : ISearchRepository
     {
         public List<(int Limit, int? Days)> TopCalls { get; } = new();
+        public List<CancellationToken> CancellationTokens { get; } = new();
+        public CreateSearchRequest? LastRequest { get; private set; }
 
         public IReadOnlyList<TopSearch> Result { get; set; } =
             new[] { new TopSearch { AnimalId = 2, CommonName = "Okapi", SearchCount = 3 } };
 
-        public Task<bool> AddAsync(CreateSearchRequest request) => Task.FromResult(true);
+        public Task<bool> AddAsync(CreateSearchRequest request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Add(cancellationToken);
+        }
 
-        public Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days)
+        private Task<bool> Add(CancellationToken cancellationToken)
+        {
+            CancellationTokens.Add(cancellationToken);
+            return Task.FromResult(true);
+        }
+
+        public Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days,
+            CancellationToken cancellationToken = default)
         {
             TopCalls.Add((limit, days));
+            CancellationTokens.Add(cancellationToken);
             return Task.FromResult(Result);
         }
     }
@@ -34,6 +49,38 @@ public class SearchesControllerTests
         var ok = Assert.IsType<OkObjectResult>(response.Result);
         Assert.Same(repository.Result, ok.Value);
         Assert.Equal(new[] { (5, (int?)30) }, repository.TopCalls);
+    }
+
+    [Fact]
+    public async Task Get_top_forwards_the_request_cancellation_token()
+    {
+        using var cancellationSource = new CancellationTokenSource();
+        var repository = new FakeSearchRepository();
+        var controller = new SearchesController(repository)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { RequestAborted = cancellationSource.Token }
+            }
+        };
+
+        await controller.GetTop();
+
+        Assert.Equal(cancellationSource.Token, Assert.Single(repository.CancellationTokens));
+    }
+
+    [Fact]
+    public async Task Create_accepts_the_legacy_query_text_without_changing_the_request_contract()
+    {
+        var repository = new FakeSearchRepository();
+        var controller = new SearchesController(repository);
+        var request = new CreateSearchRequest { QueryText = "private search phrase", AnimalId = 12 };
+
+        var response = await controller.Create(request);
+
+        Assert.IsType<NoContentResult>(response);
+        Assert.Same(request, repository.LastRequest);
+        Assert.Equal("private search phrase", repository.LastRequest!.QueryText);
     }
 
     [Theory]

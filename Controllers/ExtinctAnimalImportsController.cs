@@ -27,7 +27,7 @@ public class ExtinctAnimalImportsController : ControllerBase
     [HttpGet("check")]
     [RequireRole(Role.Tester)]
     public async Task<ActionResult<ExtinctAnimalNameCheckResult>> Check([FromQuery] string? scientificName,
-        [FromQuery] int? excludeId)
+        [FromQuery] int? excludeId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(scientificName) || scientificName.Trim().Length > 150)
         {
@@ -35,7 +35,7 @@ public class ExtinctAnimalImportsController : ControllerBase
         }
 
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
-        var names = await _repository.ListNamesAsync();
+        var names = await _repository.ListNamesAsync(cancellationToken);
         return Ok(ExtinctAnimalNameMatcher.Match(scientificName, excludeId, names, AnimalVisibility.StatusesFor(role)));
     }
 

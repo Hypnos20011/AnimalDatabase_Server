@@ -20,6 +20,7 @@ public class StatsController : ControllerBase
     [RequireRole(Role.Tester)]
     public async Task<ActionResult<AnimalStats>> Get()
     {
-        return Ok(await _repository.GetStatsAsync());
+        var cancellationToken = ControllerContext.HttpContext?.RequestAborted ?? CancellationToken.None;
+        return Ok(await _repository.GetStatsAsync(cancellationToken));
     }
 }

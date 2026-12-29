@@ -7,6 +7,10 @@ namespace AnimalDatabase.Api.Data;
 
 public class SearchRepository : ISearchRepository
 {
+    internal const string InsertSearchSql = """
+        INSERT INTO searches (animal_id)
+        SELECT a.id FROM animals a WHERE a.id = @AnimalId AND a.status = 'approved';
+        """;
     private readonly string _connectionString;
     private readonly IMediaStorage _mediaStorage;
 
@@ -17,22 +21,18 @@ public class SearchRepository : ISearchRepository
         _mediaStorage = mediaStorage;
     }
 
-    public async Task<bool> AddAsync(CreateSearchRequest request)
+    public async Task<bool> AddAsync(CreateSearchRequest request, CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var affected = await connection.ExecuteAsync(
-            """
-            INSERT INTO searches (query_text, animal_id)
-            SELECT @QueryText, a.id FROM animals a WHERE a.id = @AnimalId AND a.status = 'approved';
-            """,
-            new { QueryText = (request.QueryText ?? string.Empty).Trim(), request.AnimalId });
+        var affected = await connection.ExecuteAsync(new CommandDefinition(InsertSearchSql,
+            new { request.AnimalId }, cancellationToken: cancellationToken));
         return affected > 0;
     }
 
-    public async Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days)
+    public async Task<IReadOnlyList<TopSearch>> GetTopAsync(int limit, int? days, CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<TopSearch>(
+        var rows = await connection.QueryAsync<TopSearch>(new CommandDefinition(
             """
             SELECT
                 a.id AS animal_id,
@@ -53,7 +53,7 @@ public class SearchRepository : ISearchRepository
             ORDER BY search_count DESC, a.common_name
             LIMIT @Limit;
             """,
-            new { Limit = limit, Days = days });
+            new { Limit = limit, Days = days }, cancellationToken: cancellationToken));
         var topSearches = rows.ToList();
         foreach (var result in topSearches)
         {

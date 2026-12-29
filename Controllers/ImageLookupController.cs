@@ -37,7 +37,8 @@ public sealed class ImageLookupController : ControllerBase
         {
             var credit = await _lookup.LookupAsync(input, cancellationToken);
             var keys = AnimalImageIdentity.Keys(credit.Url, credit.OpenverseId);
-            var usages = await _repository.FindUsedImagesAsync(keys, HttpContext.GetViewerRole(), animalId);
+            var usages = await _repository.FindUsedImagesAsync(keys, HttpContext.GetViewerRole(), animalId,
+                cancellationToken);
             credit.UsedOnAnimal = keys.Select(key => usages.GetValueOrDefault(key))
                 .FirstOrDefault(usage => usage is not null);
             return Ok(credit);

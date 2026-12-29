@@ -19,7 +19,7 @@ public sealed class AdminRangeAreasController(IAnimalRepository repository) : Co
     public async Task<ActionResult<AdminRangeAreaReviewResponse>> Get()
     {
         Response.Headers.CacheControl = "no-store";
-        var animals = await repository.GetAllAsync(Role.Admin);
+        var animals = await repository.GetAllAsync(Role.Admin, HttpContext.RequestAborted);
         var legacyOceania = animals
             .Where(animal => animal.RangeAreas.Contains(RangeAreaCatalog.LegacyOceaniaId, StringComparer.Ordinal))
             .OrderBy(animal => animal.CommonName, StringComparer.OrdinalIgnoreCase)

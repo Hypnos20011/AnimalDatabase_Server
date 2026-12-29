@@ -300,30 +300,45 @@ public class ExtinctAnimalFormEndpointTests
     {
         public List<ExtinctAnimalNameRow> Names { get; } = [];
 
-        public Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync() =>
+        public Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtinctAnimalNameRow>>(Names);
 
-        public Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet, string? group) =>
+        public Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet,
+            string? group, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
+        public Task<PagedResult<ExtinctAnimal>> GetPageAsync(Role? viewer, string? period, string? diet,
+            string? group, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<ExtinctAnimal>.Create([], page, pageSize, 0));
 
-        public Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer) => Task.FromResult<ExtinctAnimal?>(null);
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) => Task.FromResult(false);
+        public Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ExtinctAnimal?>(null);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
 
-        public Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer) =>
+        public Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtinctAnimalImage>>([]);
 
         public Task<ExtinctAnimalCreateResult> CreateAsync(CreateExtinctAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter) => throw new NotSupportedException();
+            Role submitter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<ExtinctAnimalWriteResult> UpdateAsync(int id, CreateExtinctAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor) => throw new NotSupportedException();
-
-        public Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync() => Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
-        public Task<ExtinctAnimalReviewResult> ApproveAsync(int id) => throw new NotSupportedException();
-        public Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note) => throw new NotSupportedException();
+        public Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ExtinctAnimal>>([]);
+        public Task<PagedResult<ExtinctAnimal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<ExtinctAnimal>.Create([], page, pageSize, 0));
+        public Task<ExtinctAnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FakePaleobiologyDatabase : IPaleobiologyDatabase

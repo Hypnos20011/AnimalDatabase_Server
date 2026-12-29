@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using AnimalDatabase.Api.Data;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
@@ -24,8 +25,10 @@ public class ExtinctAnimalsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ExtinctAnimal>>> GetAll([FromQuery] string? period,
-        [FromQuery] string? diet, [FromQuery] string? group)
+    public async Task<IActionResult> GetAll([FromQuery] string? period,
+        [FromQuery] string? diet, [FromQuery] string? group,
+        [FromQuery, Range(1, int.MaxValue)] int? page = null,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int? pageSize = null)
     {
         if (!ExtinctAnimalPeriodCatalog.TryNormalizeFilter(period, out var normalizedPeriod, out var periodError))
         {
@@ -42,15 +45,22 @@ public class ExtinctAnimalsController : ControllerBase
             return BadRequest(groupError);
         }
 
-        var dinosaurs = await _repository.GetAllAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet,
-            normalizedGroup);
+        if (page is null && pageSize is null)
+        {
+            return Ok(await _repository.GetAllAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet,
+                normalizedGroup, HttpContext.RequestAborted));
+        }
+
+        var dinosaurs = await _repository.GetPageAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet,
+            normalizedGroup, page ?? Pagination.DefaultPage,
+            pageSize ?? Pagination.DefaultPageSize, HttpContext.RequestAborted);
         return Ok(dinosaurs);
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<ExtinctAnimal>> GetById(int id)
     {
-        var dinosaur = await _repository.GetByIdAsync(id, HttpContext.GetViewerRole());
+        var dinosaur = await _repository.GetByIdAsync(id, HttpContext.GetViewerRole(), HttpContext.RequestAborted);
         if (dinosaur is null)
         {
             return NotFound();
@@ -63,12 +73,12 @@ public class ExtinctAnimalsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ExtinctAnimalImage>>> GetImages(int id)
     {
         var viewer = HttpContext.GetViewerRole();
-        if (!await _repository.IsVisibleAsync(id, viewer))
+        if (!await _repository.IsVisibleAsync(id, viewer, HttpContext.RequestAborted))
         {
             return NotFound();
         }
 
-        var images = await _repository.GetImagesByExtinctAnimalIdAsync(id, viewer);
+        var images = await _repository.GetImagesByExtinctAnimalIdAsync(id, viewer, HttpContext.RequestAborted);
         return Ok(images);
     }
 
@@ -114,7 +124,7 @@ public class ExtinctAnimalsController : ControllerBase
                 return BadRequest(duplicate);
             }
 
-            var result = await _repository.CreateAsync(request, images, role);
+            var result = await _repository.CreateAsync(request, images, role, HttpContext.RequestAborted);
             if (result.Status == ExtinctAnimalCreateStatus.DuplicateScientificName)
             {
                 return Conflict(CreateScientificNameDuplicateMessage(result.Duplicate!, role));
@@ -135,7 +145,7 @@ public class ExtinctAnimalsController : ControllerBase
     public async Task<ActionResult<ExtinctAnimal>> Update(int id, CreateExtinctAnimalRequest request)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
-        var existingExtinctAnimal = await _repository.GetByIdAsync(id, Role.Admin);
+        var existingExtinctAnimal = await _repository.GetByIdAsync(id, Role.Admin, HttpContext.RequestAborted);
         if (existingExtinctAnimal is null)
         {
             return NotFound();
@@ -152,7 +162,8 @@ public class ExtinctAnimalsController : ControllerBase
             return BadRequest(factSourceError);
         }
 
-        var existingImages = await _repository.GetImagesByExtinctAnimalIdAsync(id, Role.Admin);
+        var existingImages = await _repository.GetImagesByExtinctAnimalIdAsync(id, Role.Admin,
+            HttpContext.RequestAborted);
         if (request.Images.Any(image =>
                 AnimalImageIdentity.IsNew(image.Url, existingImages.Select(existing => existing.Url))
                 && (image.FocusX is null || image.FocusY is null)))
@@ -176,7 +187,7 @@ public class ExtinctAnimalsController : ControllerBase
                 return BadRequest(duplicate);
             }
 
-            var result = await _repository.UpdateAsync(id, request, images, role);
+            var result = await _repository.UpdateAsync(id, request, images, role, HttpContext.RequestAborted);
             if (result.Status == ExtinctAnimalWriteStatus.NotFound)
             {
                 return NotFound();
@@ -212,7 +223,7 @@ public class ExtinctAnimalsController : ControllerBase
     public async Task<IActionResult> Delete(int id)
     {
         var role = (Role)HttpContext.Items[RequireRoleAttribute.RoleItemKey]!;
-        var result = await _repository.DeleteAsync(id, role == Role.Tester);
+        var result = await _repository.DeleteAsync(id, role == Role.Tester, HttpContext.RequestAborted);
         if (result.Status == ExtinctAnimalDeleteStatus.NotFound)
         {
             return NotFound();

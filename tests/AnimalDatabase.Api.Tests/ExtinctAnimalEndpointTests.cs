@@ -43,6 +43,14 @@ public class ExtinctAnimalEndpointTests
         using var invalid = await client.GetAsync("/api/extinct?period=nope");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Single(repository.ListCalls);
+
+        foreach (var invalidQuery in new[] { "?page=0", "?pageSize=101" })
+        {
+            using var invalidPage = await client.GetAsync("/api/extinct" + invalidQuery);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidPage.StatusCode);
+        }
+
+        Assert.Empty(repository.PageCalls);
     }
 
     [Fact]
@@ -107,6 +115,75 @@ public class ExtinctAnimalEndpointTests
         var dinosaur = Assert.Single(document.RootElement.EnumerateArray());
         Assert.Equal("Visible", dinosaur.GetProperty("commonName").GetString());
         Assert.Null(repository.ListCalls.Single().Viewer);
+    }
+
+    [Fact]
+    public async Task List_returns_a_filtered_page_when_paging_is_requested()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        repository.Add(Sample(1, "First", "Jurassic", "herbivore"));
+        repository.Add(Sample(2, "Second", "Jurassic", "herbivore"));
+        repository.Add(Sample(3, "Other", "Cretaceous", "carnivore"));
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/extinct?period=jurassic&page=2&pageSize=1");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var envelope = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, Assert.Single(envelope.GetProperty("items").EnumerateArray())
+            .GetProperty("id").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalCount").GetInt32());
+        Assert.Equal((2, 1), Assert.Single(repository.PageCalls));
+    }
+
+    [Fact]
+    public async Task Pending_extinct_review_list_without_paging_values_returns_an_array()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        repository.Add(Sample(1, "First", "Cretaceous", "carnivore", AnimalStatus.Pending));
+        repository.Add(Sample(2, "Second", "Cretaceous", "carnivore", AnimalStatus.Pending));
+        repository.Add(Sample(3, "Approved", "Cretaceous", "carnivore", AnimalStatus.Approved));
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/extinct/review");
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([1, 2], document.RootElement.EnumerateArray()
+            .Select(dinosaur => dinosaur.GetProperty("id").GetInt32()).Order());
+    }
+
+    [Fact]
+    public async Task Pending_extinct_review_list_returns_a_paged_envelope()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        repository.Add(Sample(1, "First", "Cretaceous", "carnivore", AnimalStatus.Pending));
+        repository.Add(Sample(2, "Second", "Cretaceous", "carnivore", AnimalStatus.Pending));
+        repository.Add(Sample(3, "Approved", "Cretaceous", "carnivore", AnimalStatus.Approved));
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/extinct/review?page=2&pageSize=1");
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var envelope = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, Assert.Single(envelope.GetProperty("items").EnumerateArray())
+            .GetProperty("id").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("page").GetInt32());
+        Assert.Equal(1, envelope.GetProperty("pageSize").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalCount").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalPages").GetInt32());
     }
 
     [Fact]
@@ -209,6 +286,28 @@ public class ExtinctAnimalEndpointTests
         Assert.Equal(AnimalStatus.Approved, repository.Items.Single().Status);
     }
 
+    [Fact]
+    public async Task Admin_update_rejects_trimmed_case_insensitive_scientific_name_duplicates_without_saving()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        repository.Add(Sample(1, "Tyrannosaurus rex", "Cretaceous", "carnivore"));
+        repository.Add(Sample(2, "Other species", "Jurassic", "herbivore"));
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Put, "/api/extinct/2")
+        {
+            Content = JsonContent.Create(Body("Other species", " TYRANNOSAURUS REX "))
+        };
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("Tyrannosaurus rex (id 1)", await response.Content.ReadAsStringAsync());
+        Assert.Equal("Other species", repository.Items.Single(item => item.Id == 2).ScientificName);
+    }
+
     private static ExtinctAnimal Sample(int id, string name, string period, string diet,
         string status = AnimalStatus.Approved)
     {
@@ -268,6 +367,7 @@ public class ExtinctAnimalEndpointTests
 
         public List<ExtinctAnimal> Items { get; } = [];
         public List<(Role? Viewer, string? Period, string? Diet, string? Group)> ListCalls { get; } = [];
+        public List<(int Page, int PageSize)> PageCalls { get; } = [];
 
         public void Add(ExtinctAnimal dinosaur)
         {
@@ -277,7 +377,8 @@ public class ExtinctAnimalEndpointTests
             _nextId = Math.Max(_nextId, dinosaur.Id + 1);
         }
 
-        public Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet, string? group)
+        public Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet, string? group,
+            CancellationToken cancellationToken = default)
         {
             ListCalls.Add((viewer, period, diet, group));
             var statuses = AnimalVisibility.StatusesFor(viewer);
@@ -297,10 +398,20 @@ public class ExtinctAnimalEndpointTests
                 rows = rows.Where(dinosaur => dinosaur.Group == group);
             }
 
-            return Task.FromResult<IReadOnlyList<ExtinctAnimal>>(rows.OrderBy(dinosaur => dinosaur.CommonName).ToList());
+            return Task.FromResult<IReadOnlyList<ExtinctAnimal>>(rows.OrderBy(dinosaur => dinosaur.CommonName)
+                .ThenBy(dinosaur => dinosaur.Id).ToList());
         }
 
-        public Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer)
+        public async Task<PagedResult<ExtinctAnimal>> GetPageAsync(Role? viewer, string? period, string? diet,
+            string? group, int page, int pageSize, CancellationToken cancellationToken = default)
+        {
+            PageCalls.Add((page, pageSize));
+            var all = await GetAllAsync(viewer, period, diet, group, cancellationToken);
+            var items = all.Skip((int)Math.Min(int.MaxValue, (long)(page - 1) * pageSize)).Take(pageSize).ToList();
+            return PagedResult<ExtinctAnimal>.Create(items, page, pageSize, all.Count);
+        }
+
+        public Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default)
         {
             var dinosaur = Items.FirstOrDefault(item =>
                 item.Id == id && AnimalVisibility.StatusesFor(viewer).Contains(item.Status));
@@ -312,14 +423,15 @@ public class ExtinctAnimalEndpointTests
             return Task.FromResult(dinosaur);
         }
 
-        public Task<bool> IsVisibleAsync(int id, Role? viewer) =>
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.Any(item => item.Id == id && AnimalVisibility.StatusesFor(viewer).Contains(item.Status)));
 
-        public Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer) =>
+        public Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtinctAnimalImage>>([]);
 
         public Task<ExtinctAnimalCreateResult> CreateAsync(CreateExtinctAnimalRequest request, IReadOnlyList<AnimalImage> images,
-            Role submitter)
+            Role submitter, CancellationToken cancellationToken = default)
         {
             var duplicate = Items.FirstOrDefault(item =>
                 string.Equals(item.ScientificName, request.ScientificName, StringComparison.OrdinalIgnoreCase));
@@ -337,7 +449,7 @@ public class ExtinctAnimalEndpointTests
         }
 
         public Task<ExtinctAnimalWriteResult> UpdateAsync(int id, CreateExtinctAnimalRequest request,
-            IReadOnlyList<AnimalImage> images, Role editor)
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default)
         {
             var existing = Items.FirstOrDefault(item => item.Id == id);
             if (existing is null)
@@ -350,6 +462,21 @@ public class ExtinctAnimalEndpointTests
                 return Task.FromResult(new ExtinctAnimalWriteResult(ExtinctAnimalWriteStatus.Forbidden, null));
             }
 
+            if (!string.Equals(existing.ScientificName?.Trim(), request.ScientificName?.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                var duplicate = Items.FirstOrDefault(item => item.Id != id &&
+                    string.Equals(item.ScientificName?.Trim(), request.ScientificName?.Trim(),
+                        StringComparison.OrdinalIgnoreCase));
+                if (duplicate is not null)
+                {
+                    return Task.FromResult(new ExtinctAnimalWriteResult(
+                        ExtinctAnimalWriteStatus.DuplicateScientificName, null,
+                        new ScientificNameDuplicate(duplicate.Id, duplicate.CommonName, duplicate.ScientificName!,
+                            duplicate.Status)));
+                }
+            }
+
             var updated = FromRequest(request, id, editor == Role.Admin ? Role.Admin : Role.Tester);
             updated.Status = existing.Status;
             updated.SubmittedBy = existing.SubmittedBy;
@@ -360,13 +487,23 @@ public class ExtinctAnimalEndpointTests
             return Task.FromResult(new ExtinctAnimalWriteResult(ExtinctAnimalWriteStatus.Updated, updated));
         }
 
-        public Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly) =>
+        public Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult(new ExtinctAnimalDeleteResult(ExtinctAnimalDeleteStatus.NotFound));
 
-        public Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync() =>
+        public Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtinctAnimal>>(Items.Where(item => item.Status == AnimalStatus.Pending).ToList());
 
-        public Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync() =>
+        public async Task<PagedResult<ExtinctAnimal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            var pending = (await GetPendingAsync(cancellationToken)).OrderBy(item => item.CreatedAt)
+                .ThenBy(item => item.Id).ToList();
+            var items = pending.Skip((int)Math.Min(int.MaxValue, (long)(page - 1) * pageSize)).Take(pageSize).ToList();
+            return PagedResult<ExtinctAnimal>.Create(items, page, pageSize, pending.Count);
+        }
+
+        public Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExtinctAnimalNameRow>>(Items.Select(item => new ExtinctAnimalNameRow
             {
                 Id = item.Id,
@@ -375,7 +512,7 @@ public class ExtinctAnimalEndpointTests
                 Status = item.Status
             }).ToList());
 
-        public Task<ExtinctAnimalReviewResult> ApproveAsync(int id)
+        public Task<ExtinctAnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default)
         {
             var dinosaur = Items.FirstOrDefault(item => item.Id == id);
             if (dinosaur is null)
@@ -393,7 +530,8 @@ public class ExtinctAnimalEndpointTests
             return Task.FromResult(new ExtinctAnimalReviewResult(ExtinctAnimalReviewStatus.Done));
         }
 
-        public Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note) =>
+        public Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) =>
             Task.FromResult(new ExtinctAnimalReviewResult(ExtinctAnimalReviewStatus.NotFound));
 
         private ExtinctAnimal FromRequest(CreateExtinctAnimalRequest request, int id, Role submitter)

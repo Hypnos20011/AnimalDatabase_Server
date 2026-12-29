@@ -5,32 +5,38 @@ namespace AnimalDatabase.Api.Data;
 
 public interface IAnimalRepository
 {
-    Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer);
+    Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken);
 
-    Task<Animal?> GetByIdAsync(int id, Role? viewer);
+    Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+        CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<string>> GetEndemicPlacesAsync();
+    Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken);
 
-    Task<bool> IsVisibleAsync(int id, Role? viewer);
+    Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer);
-    Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId);
+    Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+        CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId, CancellationToken cancellationToken);
 
     Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(IReadOnlySet<string> identityKeys,
-        Role? viewer, int? excludedAnimalId = null);
+        Role? viewer, int? excludedAnimalId, CancellationToken cancellationToken);
 
     Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-        Role submitter);
+        Role submitter, CancellationToken cancellationToken);
 
     Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
-        Role editor);
+        Role editor, CancellationToken cancellationToken);
 
 
-    Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly);
+    Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Animal>> GetPendingAsync();
+    Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken);
 
-    Task<AnimalReviewResult> ApproveAsync(int id);
+    Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize, CancellationToken cancellationToken);
 
-    Task<AnimalReviewResult> RejectAsync(int id, string? note);
+    Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken);
+
+    Task<AnimalReviewResult> RejectAsync(int id, string? note, CancellationToken cancellationToken);
 }

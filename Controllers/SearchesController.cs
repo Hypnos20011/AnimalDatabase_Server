@@ -24,7 +24,8 @@ public class SearchesController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.SearchLog)]
     public async Task<IActionResult> Create(CreateSearchRequest request)
     {
-        var added = await _repository.AddAsync(request);
+        var cancellationToken = ControllerContext.HttpContext?.RequestAborted ?? CancellationToken.None;
+        var added = await _repository.AddAsync(request, cancellationToken);
         if (!added)
         {
             return NotFound();
@@ -43,7 +44,9 @@ public class SearchesController : ControllerBase
             return BadRequest($"days must be between 1 and {MaxTopDays}, or 0 for all time.");
         }
 
-        var top = await _repository.GetTopAsync(Math.Clamp(limit, 1, 20), days == 0 ? null : days);
+        var cancellationToken = ControllerContext.HttpContext?.RequestAborted ?? CancellationToken.None;
+        var top = await _repository.GetTopAsync(Math.Clamp(limit, 1, 20), days == 0 ? null : days,
+            cancellationToken);
         return Ok(top);
     }
 }

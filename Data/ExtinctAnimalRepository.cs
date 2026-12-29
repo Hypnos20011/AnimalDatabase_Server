@@ -10,6 +10,13 @@ namespace AnimalDatabase.Api.Data;
 
 public class ExtinctAnimalRepository : IExtinctAnimalRepository
 {
+    internal const string ScientificNameUniqueIndex = "uq_extinct_animals_scientific_name_normalized";
+
+    internal const string FindScientificNameDuplicateSql =
+        "SELECT id AS Id, common_name AS CommonName, scientific_name AS ScientificName, status AS Status " +
+        "FROM extinct_animals WHERE scientific_name_normalized = LOWER(TRIM(@ScientificName)) COLLATE utf8mb4_bin " +
+        "AND (@ExcludedId IS NULL OR id <> @ExcludedId) " +
+        "ORDER BY CASE WHEN status = 'approved' THEN 0 ELSE 1 END, id LIMIT 1";
     internal const string SelectExtinctAnimals =
         "SELECT d.id, d.created_at, d.updated_at, d.common_name, d.scientific_name, " +
         "d.name_meaning, d.clade, d.family, d.animal_group AS `Group`, d.period, d.period_stage, " +
@@ -32,7 +39,17 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
         " AND (@Period IS NULL OR d.period = @Period)" +
         " AND (@Diet IS NULL OR d.diet = @Diet)" +
         " AND (@Group IS NULL OR d.animal_group = @Group)" +
-        " ORDER BY d.common_name";
+        " ORDER BY d.common_name, d.id";
+
+    internal const string ListCountSql =
+        "SELECT COUNT(*) FROM extinct_animals d WHERE d.status IN @Statuses" +
+        " AND (@Period IS NULL OR d.period = @Period)" +
+        " AND (@Diet IS NULL OR d.diet = @Diet)" +
+        " AND (@Group IS NULL OR d.animal_group = @Group)";
+    internal const string PageSql = ListSql + " LIMIT @PageSize OFFSET @Offset";
+    internal const string PendingCountSql = "SELECT COUNT(*) FROM extinct_animals WHERE status = @Status";
+    internal const string PendingPageSql =
+        SelectExtinctAnimals + " WHERE d.status = @Status ORDER BY d.created_at, d.id LIMIT @PageSize OFFSET @Offset";
 
     private readonly string _connectionString;
     private readonly IMediaStorage _mediaStorage;
@@ -45,53 +62,83 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
     }
 
     public async Task<IReadOnlyList<ExtinctAnimal>> GetAllAsync(Role? viewer, string? period, string? diet,
-        string? group)
+        string? group, CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<ExtinctAnimal>(ListSql,
-            new { Statuses = AnimalVisibility.StatusesFor(viewer), Period = period, Diet = diet, Group = group });
+        var rows = await connection.QueryAsync<ExtinctAnimal>(Command(ListSql, cancellationToken,
+            new { Statuses = AnimalVisibility.StatusesFor(viewer), Period = period, Diet = diet, Group = group }));
         var dinosaurs = rows.ToList();
-        await LoadFossilAreasAsync(connection, dinosaurs);
+        await LoadFossilAreasAsync(connection, dinosaurs, cancellationToken);
         SetThumbnails(dinosaurs);
         return dinosaurs;
     }
 
-    public async Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer)
+    public async Task<PagedResult<ExtinctAnimal>> GetPageAsync(Role? viewer, string? period, string? diet,
+        string? group, int page, int pageSize, CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var dinosaur = await connection.QuerySingleOrDefaultAsync<ExtinctAnimal>(
+        var parameters = new
+        {
+            Statuses = AnimalVisibility.StatusesFor(viewer),
+            Period = period,
+            Diet = diet,
+            Group = group
+        };
+        var totalCount = await connection.ExecuteScalarAsync<long>(Command(ListCountSql, cancellationToken,
+            parameters));
+        var rows = await connection.QueryAsync<ExtinctAnimal>(Command(PageSql, cancellationToken,
+            new
+            {
+                parameters.Statuses,
+                parameters.Period,
+                parameters.Diet,
+                parameters.Group,
+                PageSize = pageSize,
+                Offset = Offset(page, pageSize)
+            }));
+        var dinosaurs = rows.ToList();
+        await LoadFossilAreasAsync(connection, dinosaurs, cancellationToken);
+        SetThumbnails(dinosaurs);
+        return PagedResult<ExtinctAnimal>.Create(dinosaurs, page, pageSize, totalCount);
+    }
+
+    public async Task<ExtinctAnimal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        var dinosaur = await connection.QuerySingleOrDefaultAsync<ExtinctAnimal>(Command(
             $"{SelectExtinctAnimals} WHERE d.id = @Id AND d.status IN @Statuses",
-            new { Id = id, Statuses = AnimalVisibility.StatusesFor(viewer) });
+            cancellationToken, new { Id = id, Statuses = AnimalVisibility.StatusesFor(viewer) }));
         if (dinosaur is null)
         {
             return null;
         }
 
-        await LoadFossilAreasAsync(connection, [dinosaur]);
-        await LoadFactSourcesAsync(connection, dinosaur);
+        await LoadFossilAreasAsync(connection, [dinosaur], cancellationToken);
+        await LoadFactSourcesAsync(connection, dinosaur, cancellationToken);
         SetThumbnail(dinosaur);
         return dinosaur;
     }
 
-    public async Task<bool> IsVisibleAsync(int id, Role? viewer)
+    public async Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var count = await connection.ExecuteScalarAsync<int>(
+        var count = await connection.ExecuteScalarAsync<int>(Command(
             "SELECT COUNT(*) FROM extinct_animals WHERE id = @Id AND status IN @Statuses",
-            new { Id = id, Statuses = AnimalVisibility.StatusesFor(viewer) });
+            cancellationToken, new { Id = id, Statuses = AnimalVisibility.StatusesFor(viewer) }));
         return count > 0;
     }
 
-    public async Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer)
+    public async Task<IReadOnlyList<ExtinctAnimalImage>> GetImagesByExtinctAnimalIdAsync(int dinosaurId, Role? viewer,
+        CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<ExtinctAnimalImage>(
+        var rows = await connection.QueryAsync<ExtinctAnimalImage>(Command(
             "SELECT i.*, m.content_hash AS media_content_hash, m.variant_widths AS media_variant_widths, " +
             "m.width AS media_width, m.height AS media_height FROM extinct_animal_images i " +
             "JOIN extinct_animals d ON d.id = i.extinct_animal_id " +
             "LEFT JOIN image_media m ON m.source_url = i.url COLLATE utf8mb4_bin AND m.status = 'ready' " +
             "WHERE i.extinct_animal_id = @ExtinctAnimalId AND d.status IN @Statuses ORDER BY i.sort_order, i.id",
-            new { ExtinctAnimalId = dinosaurId, Statuses = AnimalVisibility.StatusesFor(viewer) });
+            cancellationToken, new { ExtinctAnimalId = dinosaurId, Statuses = AnimalVisibility.StatusesFor(viewer) }));
         var images = rows.ToList();
         foreach (var image in images)
         {
@@ -103,23 +150,27 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
     }
 
     public async Task<ExtinctAnimalCreateResult> CreateAsync(CreateExtinctAnimalRequest request,
-        IReadOnlyList<AnimalImage> images, Role submitter)
+        IReadOnlyList<AnimalImage> images, Role submitter, CancellationToken cancellationToken)
     {
         var status = submitter == Role.Admin ? AnimalStatus.Approved : AnimalStatus.Pending;
         var submittedBy = submitter == Role.Admin ? "admin" : "tester";
         await using var connection = new MySqlConnection(_connectionString);
-        await connection.OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        var duplicate = await FindScientificNameDuplicateAsync(connection, transaction, request.ScientificName);
+        var duplicate = await FindScientificNameDuplicateAsync(connection, transaction, request.ScientificName,
+            cancellationToken);
         if (duplicate is not null)
         {
             await transaction.RollbackAsync();
             return new ExtinctAnimalCreateResult(ExtinctAnimalCreateStatus.DuplicateScientificName, null, duplicate);
         }
 
-        var id = await connection.ExecuteScalarAsync<int>(
-            """
+        int id;
+        try
+        {
+            id = await connection.ExecuteScalarAsync<int>(Command(
+                """
             INSERT INTO extinct_animals (
                 common_name, scientific_name, name_meaning, clade, family, animal_group, period, period_stage,
                 lived_mya_min, lived_mya_max, diet, locomotion,
@@ -136,31 +187,45 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
                 @Status, @SubmittedBy, NULL);
             SELECT LAST_INSERT_ID();
             """,
-            CreateParameters(request, status, submittedBy),
-            transaction);
-
-        await InsertImagesAsync(connection, transaction, id, images);
-        await InsertFossilAreasAsync(connection, transaction, id, request.FossilAreas);
-        if (request.FactSources is not null)
+                cancellationToken, CreateParameters(request, status, submittedBy), transaction));
+        }
+        catch (MySqlException exception) when (ScientificNameDuplicateMatcher.IsNamedUniqueIndexViolation(
+                   exception.Number, exception.Message, ScientificNameUniqueIndex))
         {
-            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources);
+            await transaction.RollbackAsync();
+            var concurrentDuplicate = await FindScientificNameDuplicateAsync(connection, null, request.ScientificName,
+                cancellationToken);
+            if (concurrentDuplicate is null)
+            {
+                throw;
+            }
+
+            return new ExtinctAnimalCreateResult(ExtinctAnimalCreateStatus.DuplicateScientificName, null,
+                concurrentDuplicate);
         }
 
-        await transaction.CommitAsync();
-        return new ExtinctAnimalCreateResult(ExtinctAnimalCreateStatus.Created, await GetByIdAsync(id, Role.Admin));
+        await InsertImagesAsync(connection, transaction, id, images, cancellationToken);
+        await InsertFossilAreasAsync(connection, transaction, id, request.FossilAreas, cancellationToken);
+        if (request.FactSources is not null)
+        {
+            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new ExtinctAnimalCreateResult(ExtinctAnimalCreateStatus.Created,
+            await GetByIdAsync(id, Role.Admin, cancellationToken));
     }
 
     public async Task<ExtinctAnimalWriteResult> UpdateAsync(int id, CreateExtinctAnimalRequest request,
-        IReadOnlyList<AnimalImage> images, Role editor)
+        IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        await connection.OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        var existing = await connection.QuerySingleOrDefaultAsync<ExtinctAnimal>(
+        var existing = await connection.QuerySingleOrDefaultAsync<ExtinctAnimal>(Command(
             "SELECT id, scientific_name AS ScientificName, status FROM extinct_animals WHERE id = @Id FOR UPDATE",
-            new { Id = id },
-            transaction);
+            cancellationToken, new { Id = id }, transaction));
         if (existing is null)
         {
             await transaction.RollbackAsync();
@@ -173,11 +238,10 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
             return new ExtinctAnimalWriteResult(ExtinctAnimalWriteStatus.Forbidden, null);
         }
 
-        var storedImages = await connection.QueryAsync<ExtinctAnimalImage>(
+        var storedImages = await connection.QueryAsync<ExtinctAnimalImage>(Command(
             "SELECT id, url, license_name, license_url, openverse_id FROM extinct_animal_images " +
             "WHERE extinct_animal_id = @Id FOR UPDATE",
-            new { Id = id },
-            transaction);
+            cancellationToken, new { Id = id }, transaction));
         var storedImagesById = storedImages.ToDictionary(image => image.Id);
         if (images.Any(image => image.Id != 0
                                 && (!storedImagesById.TryGetValue(image.Id, out var storedImage)
@@ -190,7 +254,8 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
         if (!string.Equals(existing.ScientificName?.Trim(), request.ScientificName?.Trim(),
                 StringComparison.OrdinalIgnoreCase))
         {
-            var duplicate = await FindScientificNameDuplicateAsync(connection, transaction, request.ScientificName, id);
+            var duplicate = await FindScientificNameDuplicateAsync(connection, transaction, request.ScientificName,
+                cancellationToken, id);
             if (duplicate is not null)
             {
                 await transaction.RollbackAsync();
@@ -219,8 +284,10 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
 
         var parameters = ToParameters(request);
         parameters.Add("Id", id);
-        await connection.ExecuteAsync(
-            """
+        try
+        {
+            await connection.ExecuteAsync(Command(
+                """
             UPDATE extinct_animals SET
                 common_name = @CommonName,
                 scientific_name = @ScientificName,
@@ -251,36 +318,52 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
                 source_url = @SourceUrl
             WHERE id = @Id;
             """,
-            parameters,
-            transaction);
+                cancellationToken, parameters, transaction));
+        }
+        catch (MySqlException exception) when (ScientificNameDuplicateMatcher.IsNamedUniqueIndexViolation(
+                   exception.Number, exception.Message, ScientificNameUniqueIndex))
+        {
+            await transaction.RollbackAsync();
+            var concurrentDuplicate = await FindScientificNameDuplicateAsync(connection, null, request.ScientificName,
+                cancellationToken, id);
+            if (concurrentDuplicate is null)
+            {
+                throw;
+            }
 
-        await connection.ExecuteAsync("DELETE FROM extinct_animal_images WHERE extinct_animal_id = @Id", new { Id = id },
-            transaction);
-        await InsertImagesAsync(connection, transaction, id, images);
-        await connection.ExecuteAsync("DELETE FROM extinct_animal_fossil_areas WHERE extinct_animal_id = @Id", new { Id = id },
-            transaction);
-        await InsertFossilAreasAsync(connection, transaction, id, request.FossilAreas);
+            return new ExtinctAnimalWriteResult(ExtinctAnimalWriteStatus.DuplicateScientificName, null,
+                concurrentDuplicate);
+        }
+
+        await connection.ExecuteAsync(Command("DELETE FROM extinct_animal_images WHERE extinct_animal_id = @Id",
+            cancellationToken, new { Id = id }, transaction));
+        await InsertImagesAsync(connection, transaction, id, images, cancellationToken);
+        await connection.ExecuteAsync(Command("DELETE FROM extinct_animal_fossil_areas WHERE extinct_animal_id = @Id",
+            cancellationToken, new { Id = id }, transaction));
+        await InsertFossilAreasAsync(connection, transaction, id, request.FossilAreas, cancellationToken);
         if (request.FactSources is not null)
         {
-            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources);
+            await ReplaceFactSourcesAsync(connection, transaction, id, request.FactSources, cancellationToken);
         }
         else
         {
-            await RemoveObsoleteFactSourcesAsync(connection, transaction, id, request);
+            await RemoveObsoleteFactSourcesAsync(connection, transaction, id, request, cancellationToken);
         }
 
-        await transaction.CommitAsync();
-        return new ExtinctAnimalWriteResult(ExtinctAnimalWriteStatus.Updated, await GetByIdAsync(id, Role.Admin));
+        await transaction.CommitAsync(cancellationToken);
+        return new ExtinctAnimalWriteResult(ExtinctAnimalWriteStatus.Updated,
+            await GetByIdAsync(id, Role.Admin, cancellationToken));
     }
 
-    public async Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly)
+    public async Task<ExtinctAnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+        CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var affected = await connection.ExecuteAsync(
+        var affected = await connection.ExecuteAsync(Command(
             pendingTesterOnly
                 ? "DELETE FROM extinct_animals WHERE id = @Id AND status = 'pending' AND submitted_by = 'tester'"
                 : "DELETE FROM extinct_animals WHERE id = @Id",
-            new { Id = id });
+            cancellationToken, new { Id = id }));
         if (affected > 0)
         {
             return new ExtinctAnimalDeleteResult(ExtinctAnimalDeleteStatus.Deleted);
@@ -291,66 +374,86 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
             return new ExtinctAnimalDeleteResult(ExtinctAnimalDeleteStatus.NotFound);
         }
 
-        var exists = await connection.ExecuteScalarAsync<int>(
+        var exists = await connection.ExecuteScalarAsync<int>(Command(
             "SELECT COUNT(*) FROM extinct_animals WHERE id = @Id",
-            new { Id = id });
+            cancellationToken, new { Id = id }));
         return new ExtinctAnimalDeleteResult(exists == 0 ? ExtinctAnimalDeleteStatus.NotFound : ExtinctAnimalDeleteStatus.Forbidden);
     }
 
-    public async Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync()
+    public async Task<IReadOnlyList<ExtinctAnimalNameRow>> ListNamesAsync(CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<ExtinctAnimalNameRow>(
+        var rows = await connection.QueryAsync<ExtinctAnimalNameRow>(Command(
             "SELECT id AS Id, common_name AS CommonName, scientific_name AS ScientificName, status AS Status " +
-            "FROM extinct_animals");
+            "FROM extinct_animals", cancellationToken));
         return rows.AsList();
     }
 
-    public async Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync()
+    public async Task<IReadOnlyList<ExtinctAnimal>> GetPendingAsync(CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var rows = await connection.QueryAsync<ExtinctAnimal>(
+        var rows = await connection.QueryAsync<ExtinctAnimal>(Command(
             $"{SelectExtinctAnimals} WHERE d.status = @Status ORDER BY d.created_at, d.id",
-            new { Status = AnimalStatus.Pending });
+            cancellationToken, new { Status = AnimalStatus.Pending }));
         var dinosaurs = rows.ToList();
-        await LoadFossilAreasAsync(connection, dinosaurs);
+        await LoadFossilAreasAsync(connection, dinosaurs, cancellationToken);
         SetThumbnails(dinosaurs);
         return dinosaurs;
     }
 
-    public async Task<ExtinctAnimalReviewResult> ApproveAsync(int id)
+    public async Task<PagedResult<ExtinctAnimal>> GetPendingPageAsync(int page, int pageSize,
+        CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
-        var affected = await connection.ExecuteAsync(
-            "UPDATE extinct_animals SET status = 'approved', reviewed_at = CURRENT_TIMESTAMP, review_note = NULL WHERE id = @Id AND status = 'pending'",
-            new { Id = id });
-        return await GetReviewResultAsync(connection, id, affected);
+        var totalCount = await connection.ExecuteScalarAsync<long>(Command(PendingCountSql, cancellationToken,
+            new { Status = AnimalStatus.Pending }));
+        var rows = await connection.QueryAsync<ExtinctAnimal>(Command(PendingPageSql, cancellationToken,
+            new { Status = AnimalStatus.Pending, PageSize = pageSize, Offset = Offset(page, pageSize) }));
+        var dinosaurs = rows.ToList();
+        await LoadFossilAreasAsync(connection, dinosaurs, cancellationToken);
+        SetThumbnails(dinosaurs);
+        return PagedResult<ExtinctAnimal>.Create(dinosaurs, page, pageSize, totalCount);
     }
 
-    public async Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note)
+    public async Task<ExtinctAnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        var affected = await connection.ExecuteAsync(Command(
+            "UPDATE extinct_animals SET status = 'approved', reviewed_at = CURRENT_TIMESTAMP, review_note = NULL WHERE id = @Id AND status = 'pending'",
+            cancellationToken, new { Id = id }));
+        return await GetReviewResultAsync(connection, id, affected, cancellationToken);
+    }
+
+    public async Task<ExtinctAnimalReviewResult> RejectAsync(int id, string? note,
+        CancellationToken cancellationToken)
     {
         await using var connection = new MySqlConnection(_connectionString);
         var trimmedNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        var affected = await connection.ExecuteAsync(
+        var affected = await connection.ExecuteAsync(Command(
             "UPDATE extinct_animals SET status = 'rejected', reviewed_at = CURRENT_TIMESTAMP, review_note = @Note WHERE id = @Id AND status = 'pending'",
-            new { Id = id, Note = trimmedNote });
-        return await GetReviewResultAsync(connection, id, affected);
+            cancellationToken, new { Id = id, Note = trimmedNote }));
+        return await GetReviewResultAsync(connection, id, affected, cancellationToken);
     }
 
     private static async Task<ScientificNameDuplicate?> FindScientificNameDuplicateAsync(MySqlConnection connection,
-        MySqlTransaction transaction, string? scientificName, int? excludedId = null)
+        MySqlTransaction? transaction, string? scientificName, CancellationToken cancellationToken,
+        int? excludedId = null)
     {
         if (string.IsNullOrWhiteSpace(scientificName))
         {
             return null;
         }
 
-        var matches = await connection.QueryAsync<ScientificNameDuplicate>(
-            "SELECT id AS Id, common_name AS CommonName, scientific_name AS ScientificName, status AS Status " +
-            "FROM extinct_animals WHERE scientific_name IS NOT NULL AND TRIM(scientific_name) <> ''",
-            transaction: transaction);
-        return ScientificNameDuplicateMatcher.Find(scientificName, matches, excludedId);
+        var matches = await connection.QueryAsync<ScientificNameDuplicate>(Command(FindScientificNameDuplicateSql,
+            cancellationToken, new { ScientificName = scientificName.Trim(), ExcludedId = excludedId }, transaction));
+        return matches.FirstOrDefault();
     }
+
+    private static CommandDefinition Command(string sql, CancellationToken cancellationToken,
+        object? parameters = null, MySqlTransaction? transaction = null) =>
+        new(sql, parameters, transaction, cancellationToken: cancellationToken);
+
+    private static long Offset(int page, int pageSize) => ((long)page - 1) * pageSize;
 
     private void SetThumbnails(IEnumerable<ExtinctAnimal> dinosaurs)
     {
@@ -368,16 +471,16 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
     }
 
     private static async Task<ExtinctAnimalReviewResult> GetReviewResultAsync(MySqlConnection connection, int id,
-        int affected)
+        int affected, CancellationToken cancellationToken)
     {
         if (affected > 0)
         {
             return new ExtinctAnimalReviewResult(ExtinctAnimalReviewStatus.Done);
         }
 
-        var status = await connection.QuerySingleOrDefaultAsync<string>(
+        var status = await connection.QuerySingleOrDefaultAsync<string>(Command(
             "SELECT status FROM extinct_animals WHERE id = @Id",
-            new { Id = id });
+            cancellationToken, new { Id = id }));
         return new ExtinctAnimalReviewResult(status is null
             ? ExtinctAnimalReviewStatus.NotFound
             : ExtinctAnimalReviewStatus.NotPending);
@@ -434,12 +537,12 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
     }
 
     private static async Task InsertImagesAsync(MySqlConnection connection, MySqlTransaction transaction,
-        int dinosaurId, IEnumerable<AnimalImage> images)
+        int dinosaurId, IEnumerable<AnimalImage> images, CancellationToken cancellationToken)
     {
         var sortOrder = 0;
         foreach (var image in images)
         {
-            await connection.ExecuteAsync(
+            await connection.ExecuteAsync(Command(
                 """
                 INSERT INTO extinct_animal_images (
                     extinct_animal_id, kind, url, caption, attribution, source_page_url, license_name, license_url,
@@ -448,7 +551,7 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
                     @ExtinctAnimalId, @Kind, @Url, @Caption, @Attribution, @SourcePageUrl, @LicenseName, @LicenseUrl,
                     @OpenverseId, @FocusX, @FocusY, @SortOrder);
                 """,
-                new
+                cancellationToken, new
                 {
                     ExtinctAnimalId = dinosaurId,
                     image.Kind,
@@ -462,32 +565,33 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
                     image.FocusX,
                     image.FocusY,
                     SortOrder = sortOrder++
-                },
-                transaction);
+                }, transaction: transaction));
         }
     }
 
-    private static async Task LoadFactSourcesAsync(MySqlConnection connection, ExtinctAnimal dinosaur)
+    private static async Task LoadFactSourcesAsync(MySqlConnection connection, ExtinctAnimal dinosaur,
+        CancellationToken cancellationToken)
     {
-        var rows = await connection.QueryAsync<AnimalFactSource>(
+        var rows = await connection.QueryAsync<AnimalFactSource>(Command(
             "SELECT fact AS Fact, source_kind AS SourceKind, dataset_key AS DatasetKey, " +
             "label AS Label, source_url AS SourceUrl, detail AS Detail " +
             "FROM extinct_animal_fact_sources WHERE extinct_animal_id = @ExtinctAnimalId ORDER BY fact",
-            new { ExtinctAnimalId = dinosaur.Id });
+            cancellationToken, new { ExtinctAnimalId = dinosaur.Id }));
         dinosaur.FactSources = rows.AsList();
     }
 
     private static async Task ReplaceFactSourcesAsync(MySqlConnection connection, MySqlTransaction transaction,
-        int dinosaurId, IEnumerable<AnimalFactSource> factSources)
+        int dinosaurId, IEnumerable<AnimalFactSource> factSources, CancellationToken cancellationToken)
     {
-        await connection.ExecuteAsync("DELETE FROM extinct_animal_fact_sources WHERE extinct_animal_id = @ExtinctAnimalId",
-            new { ExtinctAnimalId = dinosaurId }, transaction);
+        await connection.ExecuteAsync(Command(
+            "DELETE FROM extinct_animal_fact_sources WHERE extinct_animal_id = @ExtinctAnimalId",
+            cancellationToken, new { ExtinctAnimalId = dinosaurId }, transaction));
         foreach (var source in factSources)
         {
-            await connection.ExecuteAsync(
+            await connection.ExecuteAsync(Command(
                 "INSERT INTO extinct_animal_fact_sources (extinct_animal_id, fact, source_kind, dataset_key, label, source_url, detail) " +
                 "VALUES (@ExtinctAnimalId, @Fact, @SourceKind, @DatasetKey, @Label, @SourceUrl, @Detail)",
-                new
+                cancellationToken, new
                 {
                     ExtinctAnimalId = dinosaurId,
                     source.Fact,
@@ -496,38 +600,39 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
                     source.Label,
                     source.SourceUrl,
                     source.Detail
-                }, transaction);
+                }, transaction));
         }
     }
 
     private static async Task RemoveObsoleteFactSourcesAsync(MySqlConnection connection, MySqlTransaction transaction,
-        int dinosaurId, CreateExtinctAnimalRequest request)
+        int dinosaurId, CreateExtinctAnimalRequest request, CancellationToken cancellationToken)
     {
-        var storedFacts = await connection.QueryAsync<string>(
+        var storedFacts = await connection.QueryAsync<string>(Command(
             "SELECT fact FROM extinct_animal_fact_sources WHERE extinct_animal_id = @ExtinctAnimalId FOR UPDATE",
-            new { ExtinctAnimalId = dinosaurId }, transaction);
+            cancellationToken, new { ExtinctAnimalId = dinosaurId }, transaction));
         foreach (var fact in storedFacts)
         {
             if (!ExtinctAnimalFactSourceValidator.HasValue(request, fact))
             {
-                await connection.ExecuteAsync(
+                await connection.ExecuteAsync(Command(
                     "DELETE FROM extinct_animal_fact_sources WHERE extinct_animal_id = @ExtinctAnimalId AND fact = @Fact",
-                    new { ExtinctAnimalId = dinosaurId, Fact = fact }, transaction);
+                    cancellationToken, new { ExtinctAnimalId = dinosaurId, Fact = fact }, transaction));
             }
         }
     }
 
-    private static async Task LoadFossilAreasAsync(MySqlConnection connection, IReadOnlyList<ExtinctAnimal> dinosaurs)
+    private static async Task LoadFossilAreasAsync(MySqlConnection connection, IReadOnlyList<ExtinctAnimal> dinosaurs,
+        CancellationToken cancellationToken)
     {
         if (dinosaurs.Count == 0)
         {
             return;
         }
 
-        var rows = await connection.QueryAsync<ExtinctAnimalFossilAreaRow>(
+        var rows = await connection.QueryAsync<ExtinctAnimalFossilAreaRow>(Command(
             "SELECT extinct_animal_id AS ExtinctAnimalId, area AS Area, sort_order AS SortOrder " +
             "FROM extinct_animal_fossil_areas WHERE extinct_animal_id IN @Ids ORDER BY extinct_animal_id, sort_order, area",
-            new { Ids = dinosaurs.Select(dinosaur => dinosaur.Id).ToArray() });
+            cancellationToken, new { Ids = dinosaurs.Select(dinosaur => dinosaur.Id).ToArray() }));
         var areasByExtinctAnimal = dinosaurs.Select(dinosaur => dinosaur.Id).Distinct()
             .ToDictionary(id => id, _ => new List<string>());
         foreach (var row in rows.OrderBy(row => row.ExtinctAnimalId).ThenBy(row => row.SortOrder)
@@ -546,16 +651,16 @@ public class ExtinctAnimalRepository : IExtinctAnimalRepository
     }
 
     private static async Task InsertFossilAreasAsync(MySqlConnection connection, MySqlTransaction transaction,
-        int dinosaurId, IReadOnlyList<string> areas)
+        int dinosaurId, IReadOnlyList<string> areas, CancellationToken cancellationToken)
     {
         var sortOrder = 0;
         foreach (var area in areas)
         {
-            await connection.ExecuteAsync(
+            await connection.ExecuteAsync(Command(
                 "INSERT INTO extinct_animal_fossil_areas (extinct_animal_id, area, sort_order) " +
                 "VALUES (@ExtinctAnimalId, @Area, @SortOrder)",
-                new { ExtinctAnimalId = dinosaurId, Area = area, SortOrder = sortOrder++ },
-                transaction);
+                cancellationToken, new { ExtinctAnimalId = dinosaurId, Area = area, SortOrder = sortOrder++ },
+                transaction));
         }
     }
 

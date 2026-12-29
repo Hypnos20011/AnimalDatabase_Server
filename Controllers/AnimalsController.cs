@@ -29,12 +29,17 @@ public class AnimalsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<PagedResult<Animal>>> GetAll(
-        [FromQuery, Range(1, int.MaxValue)] int page = Pagination.DefaultPage,
-        [FromQuery, Range(1, Pagination.MaxPageSize)] int pageSize = Pagination.DefaultPageSize)
+    public async Task<IActionResult> GetAll(
+        [FromQuery, Range(1, int.MaxValue)] int? page = null,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int? pageSize = null)
     {
-        var animals = await _repository.GetPageAsync(HttpContext.GetViewerRole(), page, pageSize,
-            HttpContext.RequestAborted);
+        if (page is null && pageSize is null)
+        {
+            return Ok(await _repository.GetAllAsync(HttpContext.GetViewerRole(), HttpContext.RequestAborted));
+        }
+
+        var animals = await _repository.GetPageAsync(HttpContext.GetViewerRole(), page ?? Pagination.DefaultPage,
+            pageSize ?? Pagination.DefaultPageSize, HttpContext.RequestAborted);
         return Ok(animals);
     }
 

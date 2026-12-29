@@ -38,12 +38,7 @@ public class AnimalWorkflowEndpointTests
 
         using var response = await client.GetAsync("/api/animals");
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var envelope = document.RootElement;
-        var animal = Assert.Single(envelope.GetProperty("items").EnumerateArray());
-        Assert.Equal(1, envelope.GetProperty("page").GetInt32());
-        Assert.Equal(50, envelope.GetProperty("pageSize").GetInt32());
-        Assert.Equal(1, envelope.GetProperty("totalCount").GetInt32());
-        Assert.Equal(1, envelope.GetProperty("totalPages").GetInt32());
+        var animal = Assert.Single(document.RootElement.EnumerateArray());
 
         foreach (var existingField in new[]
                  {
@@ -1611,7 +1606,7 @@ public class AnimalWorkflowEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        var listedAnimals = listDocument.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        var listedAnimals = listDocument.RootElement.EnumerateArray().ToArray();
         Assert.Equal(2, listedAnimals.Length);
         AssertLegSpan(listedAnimals[0], 123.45m, 678.9m);
         AssertLegSpan(listedAnimals[1], null, null);
@@ -1859,7 +1854,7 @@ public class AnimalWorkflowEndpointTests
         repository.AllResult = [repository.Animals[id]];
         using var listResponse = await client.GetAsync("/api/animals");
         using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        Assert.Equal(["weight"], Assert.Single(listDocument.RootElement.GetProperty("items").EnumerateArray())
+        Assert.Equal(["weight"], Assert.Single(listDocument.RootElement.EnumerateArray())
             .GetProperty("unknownFacts").EnumerateArray().Select(value => value.GetString()));
 
         var update = new CreateAnimalRequest
@@ -2338,7 +2333,7 @@ public class AnimalWorkflowEndpointTests
 
         using var listResponse = await client.GetAsync("/api/animals");
         using var animalList = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
-        var animal = Assert.Single(animalList.RootElement.GetProperty("items").EnumerateArray());
+        var animal = Assert.Single(animalList.RootElement.EnumerateArray());
         Assert.Equal(25, animal.GetProperty("thumbnailFocusX").GetInt32());
         Assert.Equal(75, animal.GetProperty("thumbnailFocusY").GetInt32());
 
@@ -2428,7 +2423,7 @@ public class AnimalWorkflowEndpointTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(caller.Role, repository.GetAllViewers.Last());
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            Assert.Equal("Visible", Assert.Single(document.RootElement.GetProperty("items").EnumerateArray())
+            Assert.Equal("Visible", Assert.Single(document.RootElement.EnumerateArray())
                 .GetProperty("commonName").GetString());
         }
     }
@@ -2467,6 +2462,66 @@ public class AnimalWorkflowEndpointTests
         }
 
         Assert.Single(repository.PageCalls);
+    }
+
+    [Fact]
+    public async Task Animal_list_without_paging_values_returns_every_animal_as_an_array()
+    {
+        const int animalCount = Pagination.MaxPageSize + 5;
+        var repository = new FakeAnimalRepository
+        {
+            AllResult = Enumerable.Range(1, animalCount)
+                .Select(id => new Animal { Id = id, CommonName = "Animal " + id, Status = AnimalStatus.Approved })
+                .ToList()
+        };
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/api/animals");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(JsonValueKind.Array, document.RootElement.ValueKind);
+        Assert.Equal(animalCount, document.RootElement.GetArrayLength());
+        Assert.Empty(repository.PageCalls);
+    }
+
+    [Theory]
+    [InlineData("?page=2", 2, Pagination.DefaultPageSize)]
+    [InlineData("?pageSize=2", Pagination.DefaultPage, 2)]
+    public async Task Animal_list_with_one_paging_value_uses_the_default_for_the_other(string query, int page,
+        int pageSize)
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/api/animals" + query);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(page, document.RootElement.GetProperty("page").GetInt32());
+        Assert.Equal(pageSize, document.RootElement.GetProperty("pageSize").GetInt32());
+        Assert.Equal((page, pageSize), Assert.Single(repository.PageCalls));
+    }
+
+    [Fact]
+    public async Task Pending_animal_review_list_without_paging_values_returns_an_array()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Pending);
+        repository.AddAnimal(2, AnimalStatus.Pending);
+        repository.AddAnimal(3, AnimalStatus.Approved);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+        using var request = CreateRequest(HttpMethod.Get, "/api/admin/review/animals", ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([1, 2], document.RootElement.EnumerateArray()
+            .Select(animal => animal.GetProperty("id").GetInt32()).Order());
     }
 
     [Fact]
@@ -2518,7 +2573,7 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         var listBody = await listResponse.Content.ReadAsStringAsync();
         using var listDocument = JsonDocument.Parse(listBody);
-        AssertEnglishTextFields(Assert.Single(listDocument.RootElement.GetProperty("items").EnumerateArray()));
+        AssertEnglishTextFields(Assert.Single(listDocument.RootElement.EnumerateArray()));
 
         using var localizedListResponse = await client.GetAsync("/api/animals?lang=de");
         Assert.Equal(HttpStatusCode.OK, localizedListResponse.StatusCode);

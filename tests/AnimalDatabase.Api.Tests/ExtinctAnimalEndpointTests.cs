@@ -32,19 +32,13 @@ public class ExtinctAnimalEndpointTests
         using var response = await client.GetAsync("/api/extinct?period=jurassic&diet=HERBIVORE");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var envelope = document.RootElement;
-        var dinosaur = Assert.Single(envelope.GetProperty("items").EnumerateArray());
+        var dinosaur = Assert.Single(document.RootElement.EnumerateArray());
         Assert.Equal("Stegosaurus stenops", dinosaur.GetProperty("commonName").GetString());
-        Assert.Equal(1, envelope.GetProperty("page").GetInt32());
-        Assert.Equal(50, envelope.GetProperty("pageSize").GetInt32());
-        Assert.Equal(1, envelope.GetProperty("totalCount").GetInt32());
-        Assert.Equal(1, envelope.GetProperty("totalPages").GetInt32());
         Assert.False(dinosaur.TryGetProperty("factSources", out _));
         Assert.Equal(JsonValueKind.Null, dinosaur.GetProperty("lengthMmMin").ValueKind);
         Assert.Equal("north america", dinosaur.GetProperty("fossilAreas")[0].GetString());
         Assert.Equal((Viewer: (Role?)null, Period: "Jurassic", Diet: "herbivore", Group: (string?)null),
             repository.ListCalls.Single());
-        Assert.Equal((1, 50), Assert.Single(repository.PageCalls));
 
         using var invalid = await client.GetAsync("/api/extinct?period=nope");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
@@ -56,7 +50,7 @@ public class ExtinctAnimalEndpointTests
             Assert.Equal(HttpStatusCode.BadRequest, invalidPage.StatusCode);
         }
 
-        Assert.Single(repository.PageCalls);
+        Assert.Empty(repository.PageCalls);
     }
 
     [Fact]
@@ -118,11 +112,52 @@ public class ExtinctAnimalEndpointTests
 
         using var response = await client.GetAsync("/api/extinct");
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var envelope = document.RootElement;
-        var dinosaur = Assert.Single(envelope.GetProperty("items").EnumerateArray());
+        var dinosaur = Assert.Single(document.RootElement.EnumerateArray());
         Assert.Equal("Visible", dinosaur.GetProperty("commonName").GetString());
-        Assert.Equal(1, envelope.GetProperty("totalCount").GetInt32());
         Assert.Null(repository.ListCalls.Single().Viewer);
+    }
+
+    [Fact]
+    public async Task List_returns_a_filtered_page_when_paging_is_requested()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        repository.Add(Sample(1, "First", "Jurassic", "herbivore"));
+        repository.Add(Sample(2, "Second", "Jurassic", "herbivore"));
+        repository.Add(Sample(3, "Other", "Cretaceous", "carnivore"));
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/extinct?period=jurassic&page=2&pageSize=1");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var envelope = document.RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, Assert.Single(envelope.GetProperty("items").EnumerateArray())
+            .GetProperty("id").GetInt32());
+        Assert.Equal(2, envelope.GetProperty("totalCount").GetInt32());
+        Assert.Equal((2, 1), Assert.Single(repository.PageCalls));
+    }
+
+    [Fact]
+    public async Task Pending_extinct_review_list_without_paging_values_returns_an_array()
+    {
+        var repository = new FakeExtinctAnimalRepository();
+        repository.Add(Sample(1, "First", "Cretaceous", "carnivore", AnimalStatus.Pending));
+        repository.Add(Sample(2, "Second", "Cretaceous", "carnivore", AnimalStatus.Pending));
+        repository.Add(Sample(3, "Approved", "Cretaceous", "carnivore", AnimalStatus.Approved));
+        using var factory = new ApiFactory(settings: new() { ["Extinct:AdminOnly"] = "false" },
+            dinosaurRepository: repository);
+        var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/extinct/review");
+        request.Headers.Add(AdminKey.HeaderName, ApiFactory.TestKey);
+
+        using var response = await client.SendAsync(request);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([1, 2], document.RootElement.EnumerateArray()
+            .Select(dinosaur => dinosaur.GetProperty("id").GetInt32()).Order());
     }
 
     [Fact]

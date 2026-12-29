@@ -23,11 +23,17 @@ public class ExtinctAnimalReviewController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<PagedResult<ExtinctAnimal>>> GetPending(
-        [FromQuery, Range(1, int.MaxValue)] int page = Pagination.DefaultPage,
-        [FromQuery, Range(1, Pagination.MaxPageSize)] int pageSize = Pagination.DefaultPageSize)
+    public async Task<IActionResult> GetPending(
+        [FromQuery, Range(1, int.MaxValue)] int? page = null,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int? pageSize = null)
     {
-        var dinosaurs = await _repository.GetPendingPageAsync(page, pageSize, HttpContext.RequestAborted);
+        if (page is null && pageSize is null)
+        {
+            return Ok(await _repository.GetPendingAsync(HttpContext.RequestAborted));
+        }
+
+        var dinosaurs = await _repository.GetPendingPageAsync(page ?? Pagination.DefaultPage,
+            pageSize ?? Pagination.DefaultPageSize, HttpContext.RequestAborted);
         return Ok(dinosaurs);
     }
 

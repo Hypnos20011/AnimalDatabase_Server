@@ -25,10 +25,10 @@ public class ExtinctAnimalsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<PagedResult<ExtinctAnimal>>> GetAll([FromQuery] string? period,
+    public async Task<IActionResult> GetAll([FromQuery] string? period,
         [FromQuery] string? diet, [FromQuery] string? group,
-        [FromQuery, Range(1, int.MaxValue)] int page = Pagination.DefaultPage,
-        [FromQuery, Range(1, Pagination.MaxPageSize)] int pageSize = Pagination.DefaultPageSize)
+        [FromQuery, Range(1, int.MaxValue)] int? page = null,
+        [FromQuery, Range(1, Pagination.MaxPageSize)] int? pageSize = null)
     {
         if (!ExtinctAnimalPeriodCatalog.TryNormalizeFilter(period, out var normalizedPeriod, out var periodError))
         {
@@ -45,8 +45,15 @@ public class ExtinctAnimalsController : ControllerBase
             return BadRequest(groupError);
         }
 
+        if (page is null && pageSize is null)
+        {
+            return Ok(await _repository.GetAllAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet,
+                normalizedGroup, HttpContext.RequestAborted));
+        }
+
         var dinosaurs = await _repository.GetPageAsync(HttpContext.GetViewerRole(), normalizedPeriod, normalizedDiet,
-            normalizedGroup, page, pageSize, HttpContext.RequestAborted);
+            normalizedGroup, page ?? Pagination.DefaultPage,
+            pageSize ?? Pagination.DefaultPageSize, HttpContext.RequestAborted);
         return Ok(dinosaurs);
     }
 

@@ -46,7 +46,7 @@ CREATE TABLE `animal_images` (
 LOCK TABLES `animal_images` WRITE;
 /*!40000 ALTER TABLE `animal_images` DISABLE KEYS */;
 set autocommit=0;
-INSERT INTO `animal_images` VALUES
+INSERT INTO `animal_images` (`id`, `animal_id`, `kind`, `url`, `caption`, `sort_order`, `created_at`) VALUES
 (1,1,'female','https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Bengal_tiger_%28Panthera_tigris_tigris%29_female_3_crop.jpg/1280px-Bengal_tiger_%28Panthera_tigris_tigris%29_female_3_crop.jpg','Bengal tiger female',1,'2026-10-08 12:05:39'),
 (2,2,'unspecified','https://upload.wikimedia.org/wikipedia/commons/9/9f/Okapia_johnstoni_17zz.jpg','Okapi at a zoo',1,'2026-10-08 12:05:39'),
 (3,3,'unspecified','https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Pardofelis_marmorata_-_James_Eaton_-_339015539_%28cropped%29.jpeg/1280px-Pardofelis_marmorata_-_James_Eaton_-_339015539_%28cropped%29.jpeg','Marbled cat',1,'2026-10-08 12:05:39'),
@@ -571,3 +571,5 @@ WHERE d.`scientific_name` = 'Stegosaurus stenops'
       SELECT 1 FROM `extinct_animal_fossil_areas` areas
       WHERE areas.`extinct_animal_id` = d.`id` AND areas.`area` = 'north america'
   );
+
+commit;

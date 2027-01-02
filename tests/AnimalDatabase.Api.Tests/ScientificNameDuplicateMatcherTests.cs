@@ -8,6 +8,8 @@ public class ScientificNameDuplicateMatcherTests
     [Theory]
     [InlineData("Duplicate entry 'panthera leo' for key 'uq_animals_scientific_name_normalized'", 1062, true)]
     [InlineData("Duplicate entry 'panthera leo' for key 'animals.uq_animals_scientific_name_normalized'", 1062, true)]
+    [InlineData("Duplicate entry 'panthera leo' for key `uq_animals_scientific_name_normalized`", 1062, true)]
+    [InlineData("Duplicate entry 'panthera leo' for key `animals`.`uq_animals_scientific_name_normalized`", 1062, true)]
     [InlineData("Duplicate entry 'panthera leo' for key 'uq_animals_scientific_name_normalized_other'", 1062, false)]
     [InlineData("Duplicate entry 'panthera leo' for key 'uq_animals_scientific_name_normalized'", 1064, false)]
     [InlineData("A different database error", 1062, false)]

@@ -4,6 +4,8 @@ using AnimalDatabase.Api.Hosting;
 using AnimalDatabase.Api.Models;
 using AnimalDatabase.Api.Security;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AnimalDatabase.Api.Tests;
 
@@ -282,13 +284,96 @@ public sealed class SpaPagePreviewTests
         Assert.Null(preview.ImageHeight);
     }
 
-    private static DefaultHttpContext PreviewRequest()
+    [Fact]
+    public async Task RenderAsync_rethrows_when_the_request_is_aborted()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var repository = new CancelledPreviewAnimalRepository();
+        var context = PreviewRequest(repository);
+        context.RequestAborted = cancellation.Token;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            SpaPagePreview.RenderAsync(context, IndexHtml));
+        Assert.Equal(1, repository.LookupCalls);
+    }
+
+    [Fact]
+    public async Task RenderAsync_keeps_the_site_preview_when_lookup_cancels_without_an_aborted_request()
+    {
+        var repository = new CancelledPreviewAnimalRepository();
+        var context = PreviewRequest(repository);
+
+        var html = await SpaPagePreview.RenderAsync(context, IndexHtml);
+
+        Assert.Equal(IndexHtml, html);
+        Assert.Equal(1, repository.LookupCalls);
+    }
+
+    private static DefaultHttpContext PreviewRequest(IAnimalRepository? repository = null)
     {
         var context = new DefaultHttpContext();
         context.Request.Scheme = "https";
         context.Request.Host = new HostString("example.test");
         context.Request.Path = "/animals/12";
+        if (repository is not null)
+        {
+            context.RequestServices = new ServiceCollection()
+                .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
+                .AddSingleton<IAnimalRepository>(repository)
+                .BuildServiceProvider();
+        }
+
         return context;
+    }
+
+    private sealed class CancelledPreviewAnimalRepository : IAnimalRepository
+    {
+        public Task<IReadOnlyList<Animal>> GetAllAsync(Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPageAsync(Role? viewer, int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
+
+        public Task<Animal?> GetByIdAsync(int id, Role? viewer, CancellationToken cancellationToken = default)
+        {
+            LookupCalls++;
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        public int LookupCalls { get; private set; }
+
+        public Task<IReadOnlyList<string>> GetEndemicPlacesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<bool> IsVisibleAsync(int id, Role? viewer, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+        public Task<IReadOnlyList<AnimalImage>> GetImagesByAnimalIdAsync(int animalId, Role? viewer,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AnimalImage>>([]);
+        public Task<IReadOnlyList<string>> GetImageUrlsByAnimalIdAsync(int animalId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+        public Task<IReadOnlyDictionary<string, UsedOnAnimal>> FindUsedImagesAsync(
+            IReadOnlySet<string> identityKeys, Role? viewer, int? excludedAnimalId = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, UsedOnAnimal>>(new Dictionary<string, UsedOnAnimal>());
+        public Task<AnimalCreateResult> CreateAsync(CreateAnimalRequest request, IReadOnlyList<AnimalImage> images,
+            Role submitter, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AnimalWriteResult> UpdateAsync(int id, CreateAnimalRequest request,
+            IReadOnlyList<AnimalImage> images, Role editor, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalDeleteResult> DeleteAsync(int id, bool pendingTesterOnly,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IReadOnlyList<Animal>> GetPendingAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Animal>>([]);
+        public Task<PagedResult<Animal>> GetPendingPageAsync(int page, int pageSize,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(PagedResult<Animal>.Create([], page, pageSize, 0));
+        public Task<AnimalReviewResult> ApproveAsync(int id, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<AnimalReviewResult> RejectAsync(int id, string? note,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }
 

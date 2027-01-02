@@ -28,6 +28,11 @@ public class ScientificNameUniquenessMigrationTests
             schema);
         Assert.Contains("UNIQUE KEY `uq_extinct_animals_scientific_name_normalized` (`scientific_name_normalized`)",
             extinctMigration);
+
+        var readme = File.ReadAllText(Path.Combine(root, "deploy", "README.md"));
+        Assert.Contains("Apply the migration after a backup and", readme);
+        Assert.Contains("before deploying this API. Its index additions are repeatable", readme);
+        Assert.Contains("`Database/scientific_name_uniqueness.sql`", readme);
     }
 
     [Fact]

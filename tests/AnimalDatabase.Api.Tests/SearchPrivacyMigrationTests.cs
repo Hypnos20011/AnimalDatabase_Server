@@ -31,6 +31,12 @@ public class SearchPrivacyMigrationTests
         Assert.Contains("ALTER TABLE searches DROP COLUMN IF EXISTS query_text", migration);
         Assert.True(migration.IndexOf("UPDATE searches", StringComparison.Ordinal) <
                     migration.IndexOf("DROP COLUMN", StringComparison.Ordinal));
+
+        var readme = File.ReadAllText(Path.Combine(root, "deploy", "README.md"));
+        Assert.Contains("only after this API is live", readme);
+        Assert.Contains("The previous API still writes `searches.query_text`", readme);
+        Assert.Contains("`Database/remove_search_query_text.sql` are separate final steps after the new API is healthy",
+            readme);
     }
 
     private static string FindRepositoryRoot()

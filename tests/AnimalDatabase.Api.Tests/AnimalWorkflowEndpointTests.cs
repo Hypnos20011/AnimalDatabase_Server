@@ -2506,6 +2506,52 @@ public class AnimalWorkflowEndpointTests
     }
 
     [Fact]
+    public async Task Animal_list_accepts_the_maximum_page_size()
+    {
+        var repository = new FakeAnimalRepository();
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var response = await client.GetAsync("/api/animals?pageSize=" + Pagination.MaxPageSize);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Pagination.MaxPageSize, document.RootElement.GetProperty("pageSize").GetInt32());
+        Assert.Equal((Pagination.DefaultPage, Pagination.MaxPageSize), Assert.Single(repository.PageCalls));
+    }
+
+    [Fact]
+    public async Task Paged_animal_list_hides_pending_animals_from_visitors_and_passes_the_viewer()
+    {
+        var repository = new FakeAnimalRepository
+        {
+            AllResult =
+            [
+                new Animal { Id = 1, CommonName = "Visible", Status = AnimalStatus.Approved },
+                new Animal { Id = 2, CommonName = "Hidden", Status = AnimalStatus.Pending }
+            ]
+        };
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        using var anonymous = await client.GetAsync("/api/animals?page=1&pageSize=10");
+        using var anonymousDocument = JsonDocument.Parse(await anonymous.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, anonymous.StatusCode);
+        Assert.Equal("Visible", Assert.Single(anonymousDocument.RootElement.GetProperty("items").EnumerateArray())
+            .GetProperty("commonName").GetString());
+        Assert.Equal(1, anonymousDocument.RootElement.GetProperty("totalCount").GetInt32());
+        Assert.Null(repository.GetAllViewers.Last());
+
+        using var testerRequest = CreateRequest(HttpMethod.Get, "/api/animals?page=1&pageSize=10",
+            ApiFactory.TesterKey);
+        using var tester = await client.SendAsync(testerRequest);
+        using var testerDocument = JsonDocument.Parse(await tester.Content.ReadAsStringAsync());
+        Assert.Equal(["Hidden", "Visible"], testerDocument.RootElement.GetProperty("items").EnumerateArray()
+            .Select(animal => animal.GetProperty("commonName").GetString()).Order());
+        Assert.Equal(Role.Tester, repository.GetAllViewers.Last());
+    }
+
+    [Fact]
     public async Task Pending_animal_review_list_without_paging_values_returns_an_array()
     {
         var repository = new FakeAnimalRepository();
@@ -2547,6 +2593,23 @@ public class AnimalWorkflowEndpointTests
         Assert.Equal(1, envelope.GetProperty("pageSize").GetInt32());
         Assert.Equal(2, envelope.GetProperty("totalCount").GetInt32());
         Assert.Equal(2, envelope.GetProperty("totalPages").GetInt32());
+    }
+
+    [Fact]
+    public async Task Pending_animal_review_list_validates_pagination()
+    {
+        var repository = new FakeAnimalRepository();
+        repository.AddAnimal(1, AnimalStatus.Pending);
+        using var host = new TestHost(repository);
+        var client = host.CreateClient();
+
+        foreach (var invalidQuery in new[] { "?page=0", "?pageSize=0", "?pageSize=101", "?page=invalid" })
+        {
+            using var request = CreateRequest(HttpMethod.Get, "/api/admin/review/animals" + invalidQuery,
+                ApiFactory.TestKey);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
     }
 
     [Fact]

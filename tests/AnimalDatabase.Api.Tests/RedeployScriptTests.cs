@@ -3,6 +3,28 @@ using System.Text;
 
 namespace AnimalDatabase.Api.Tests;
 
+public sealed class UnixFactAttribute : FactAttribute
+{
+    public UnixFactAttribute()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip = "These deployment script tests require a Unix environment with Bash and flock.";
+        }
+    }
+}
+
+public sealed class UnixTheoryAttribute : TheoryAttribute
+{
+    public UnixTheoryAttribute()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip = "These deployment script tests require a Unix environment with Bash and flock.";
+        }
+    }
+}
+
 public sealed class RedeployScriptTests : IDisposable
 {
     private const string MasterSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -39,7 +61,7 @@ public sealed class RedeployScriptTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    [Theory]
+    [UnixTheory]
     [InlineData("--ref", "../evil")]
     [InlineData("--ref", "master;id")]
     [InlineData("--ref", "master/")]
@@ -54,7 +76,7 @@ public sealed class RedeployScriptTests : IDisposable
         Assert.DoesNotContain("Fetching ", result.StdOut);
     }
 
-    [Fact]
+    [UnixFact]
     public async Task Redeploy_exits_75_when_no_wait_and_another_deploy_holds_the_lock()
     {
         var lockFile = Path.Combine(_stateDir, "redeploy.lock");
@@ -84,7 +106,7 @@ public sealed class RedeployScriptTests : IDisposable
         }
     }
 
-    [Fact]
+    [UnixFact]
     public async Task Auto_redeploy_skips_when_master_shas_are_unchanged()
     {
         WriteShaFile("last-attempted-shas", MasterSha);
@@ -96,7 +118,7 @@ public sealed class RedeployScriptTests : IDisposable
         Assert.Contains("No master changes; no deployment needed.", await ReadLogAsync());
     }
 
-    [Fact]
+    [UnixFact]
     public async Task Auto_redeploy_runs_redeploy_and_records_success_when_master_shas_change()
     {
         var result = await RunAutoRedeployAsync();
@@ -107,7 +129,7 @@ public sealed class RedeployScriptTests : IDisposable
         Assert.Contains("AUTO-DEPLOY succeeded:", await ReadLogAsync());
     }
 
-    [Fact]
+    [UnixFact]
     public async Task Auto_redeploy_restores_last_attempted_shas_when_redeploy_lock_is_busy()
     {
         WriteShaFile("last-attempted-shas", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
@@ -122,7 +144,7 @@ public sealed class RedeployScriptTests : IDisposable
         Assert.Contains("AUTO-DEPLOY deferred:", await ReadLogAsync());
     }
 
-    [Fact]
+    [UnixFact]
     public async Task Auto_redeploy_does_not_retry_a_failed_deploy_until_master_changes()
     {
         var failed = await RunAutoRedeployAsync(new Dictionary<string, string?> { ["FAKE_REDEPLOY_EXIT"] = "1" });
@@ -140,7 +162,7 @@ public sealed class RedeployScriptTests : IDisposable
         Assert.Contains("No master changes; no deployment needed.", await ReadLogAsync());
     }
 
-    [Fact]
+    [UnixFact]
     public async Task Auto_redeploy_does_not_deploy_when_github_sha_lookup_fails()
     {
         WriteFakeGit(success: false);
